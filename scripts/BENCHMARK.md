@@ -355,3 +355,30 @@ The backend suite passed 1,675 tests with one expected failure; prefix/auth and
 extra action restrictions intentionally continue to return 403 for its blocked
 manual-search/rename document paths. The 404 browser checks for those paths use
 the normal application's production/dev servers.
+
+#### Verified banner coverage — 2026-11-28
+
+The completed enrichment provides **990 genuine banners for 1,000 real shows**:
+409 existing TVmaze banners were retained and 581 matching TheTVDB banners were
+added. All 1,000 poster checksums and all 990 banner checksums/dimensions passed
+validation. Each TVDB banner's native TVmaze filename, external TVDB identity and
+verified source-gallery link were checked. A final resume classified known 404
+lookups from their recorded evidence without requesting those pages repeatedly;
+no transient fetch failures remain.
+
+Ten shows remain without verified banners from these sources:
+
+| Reason | Shows |
+| --- | --- |
+| No external TVDB ID in the source metadata (5) | The Daily Show with Jon Stewart; Spartacus: Gods of the Arena; Justice League Unlimited; Hitler the Junkie; Naked and Afraid: Uncensored |
+| Supplied TVDB ID resolves to a missing page, HTTP 404 (3) | Mr. Selfridge; Switched at Birth; The Nine Lives of Chloe King |
+| Verified TVDB page has no series-banner gallery images (2) | Hair Jacked; My Crazy Love |
+
+No replacement identities or artwork were guessed for these gaps. The complete
+outside-Git audit is `banner-coverage-validation.json` in the real benchmark data
+directory; per-show source evidence is in `banner-enrichment/`. Validation also
+confirmed that every source episode ID still matches SQLite, all 1,000 shows are
+paused with default skipped status, all 164,054 episodes are skipped with no
+media files, and all scheduler/job queues remain disabled/empty. The live cache
+was updated without restarting the server; refresh an existing browser page to
+retry previously missing images.

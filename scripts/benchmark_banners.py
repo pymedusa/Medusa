@@ -207,6 +207,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         jobs = []
         existing = 0
+        sources = {}
         seen = set()
         if len(catalogue['entries']) != catalogue['shows']:
             raise ValueError('Catalogue count mismatch')
@@ -223,6 +224,8 @@ def main():
                 raise ValueError('Catalogue record identity mismatch')
             if 'banner' in record['artwork']:
                 existing += 1
+                provider = record['artwork']['banner'].get('provider', 'TVmaze')
+                sources[provider] = sources.get(provider, 0) + 1
             else:
                 # Episode payloads are irrelevant to artwork and need not stay resident.
                 jobs.append((path, {'show': record['show']}))
@@ -314,13 +317,22 @@ def main():
                     report.update(processed=completed, added=added, noBanner=missing, failed=failed)
                     write_manifest(directory / 'banner-enrichment-report.json', report)
                     print(f'{completed}/{len(jobs)} checked; {added} added; {missing} unavailable; {failed} failed', flush=True)
+        sources['TheTVDB'] = sources.get('TheTVDB', 0) + added
         report.update(complete=True, processed=len(jobs), added=added, noBanner=missing, failed=failed,
+                      bannerSources=sources, totalBanners=existing + added,
                       finishedAt=datetime.now(timezone.utc).isoformat())
         write_manifest(directory / 'banner-enrichment-report.json', report)
         catalogue['banners'] = existing + added
-        catalogue['bannerEnrichment'] = {'provider': 'TheTVDB', 'added': added, 'totalBanners': existing + added,
+        catalogue['bannerEnrichment'] = {'provider': 'TheTVDB', 'added': sources['TheTVDB'], 'totalBanners': existing + added,
                                          'report': 'banner-enrichment-report.json', 'finishedAt': report['finishedAt']}
         write_manifest(catalogue_path, catalogue)
+        runtime_path = directory / 'benchmark-report.json'
+        if runtime_path.exists():
+            runtime = json.loads(runtime_path.read_text())
+            if runtime.get('dataDir') == str(directory):
+                runtime['genuineBanners'] = existing + added
+                runtime['bannerSources'] = sources
+                write_manifest(runtime_path, runtime)
         print(json.dumps({key: value for key, value in report.items() if key != 'results'}), flush=True)
 
 
