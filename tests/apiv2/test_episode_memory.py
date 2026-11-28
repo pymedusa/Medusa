@@ -273,3 +273,17 @@ def test_backlog_hydrates_only_sql_eligible_rows(episode_library, monkeypatch):
     assert [episode.episode for episode in wanted[1]] == [2, 4]
     assert len(library.queries) == 1
     assert set(library.show.episodes[1]) == {2, 4}
+
+
+
+def test_metadata_batch_is_scoped_to_indexer(episode_library, monkeypatch):
+    """Metadata must not touch another indexer's show with the same numeric ID."""
+    library = episode_library
+    library.connection.execute("UPDATE tv_episodes SET location = '/media/two.mkv' WHERE episode = 2")
+    other = {**library.base, 'indexer': 1, 'episode': 99, 'location': '/media/other.mkv'}
+    library.connection.execute(f'INSERT INTO tv_episodes VALUES ({",".join("?" for _ in other)})', list(other.values()))
+    written = []
+    monkeypatch.setattr(Episode, 'create_meta_files', lambda self: written.append((self.indexer, self.episode)))
+    library.show._Series__write_episode_nfos()
+    assert written == [(3, 2)]
+    assert len(library.queries) == 1

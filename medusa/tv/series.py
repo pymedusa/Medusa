@@ -1072,28 +1072,7 @@ class Series(TV):
         log.debug('{id}: Writing NFOs for all episodes',
                   {'id': self.series_id})
 
-        main_db_con = db.DBConnection()
-        sql_results = main_db_con.select(
-            'SELECT '
-            '  season, '
-            '  episode '
-            'FROM '
-            '  tv_episodes '
-            'WHERE '
-            '  showid = ? '
-            "  AND location != ''", [self.series_id])
-
-        for ep_result in sql_results:
-            log.debug(
-                u'{id}: Retrieving/creating episode {ep}', {
-                    'id': self.series_id,
-                    'ep': episode_num(ep_result['season'], ep_result['episode'])
-                }
-            )
-            cur_ep = self.get_episode(ep_result['season'], ep_result['episode'])
-            if not cur_ep:
-                continue
-
+        for cur_ep in self.get_all_episodes(has_location=True):
             cur_ep.create_meta_files()
 
     def update_metadata(self):
