@@ -69,7 +69,17 @@ it.each([
     );
     mount(
       <NamingPreview
-        config={{ postProcessing: { naming: { pattern: "%SN & %EN", animeNamingType: 2 } } }}
+        config={{
+          postProcessing: {
+            naming: {
+              pattern: "%SN & %EN",
+              patternAnime: "%SN & %EN",
+              patternSports: "%SN & %EN",
+              patternAirByDate: "%SN & %EN",
+              animeNamingType: 2,
+            },
+          },
+        }}
       />,
     );
     expect(webRequest).not.toHaveBeenCalled();

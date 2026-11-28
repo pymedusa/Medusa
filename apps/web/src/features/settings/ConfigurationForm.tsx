@@ -1,6 +1,6 @@
 import { numericSettingLimits } from "./setting-limits";
 import { settingOptionDependency } from "./setting-options";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -10,6 +10,8 @@ import {
   fieldKey,
   formSchema,
   initialValues,
+  mergePatch,
+  setPath,
   type ConfigObject,
   type FieldSpec,
 } from "./configuration";
@@ -21,11 +23,13 @@ export function ConfigurationForm({
   data,
   title = "Settings",
   onSave,
+  renderExtra,
 }: {
   specs: FieldSpec[];
   data: ConfigObject;
   title?: string;
   onSave?: (patch: ConfigObject) => Promise<unknown>;
+  renderExtra?: (draft: ConfigObject) => ReactNode;
 }) {
   const queryClient = useQueryClient();
   const [validationError, setValidationError] = useState("");
@@ -119,6 +123,15 @@ export function ConfigurationForm({
           </fieldset>
         </section>
       ))}
+      {renderExtra && (
+        <form.Subscribe selector={(state) => state.values}>
+          {(value) => {
+            const draft: ConfigObject = {};
+            for (const spec of specs) setPath(draft, spec.path, value.fields[fieldKey(spec.path)]);
+            return renderExtra(mergePatch(data, draft));
+          }}
+        </form.Subscribe>
+      )}
     </form>
   );
 }

@@ -56,3 +56,40 @@ it("device notifications expose device discovery without a duplicate raw device 
   expect(screen.getAllByLabelText("Pushbullet device")).toHaveLength(1);
   expect(webRequest).not.toHaveBeenCalled();
 });
+
+it("previews unsaved naming patterns and multi-episode choices without saving configuration", async () => {
+  vi.mocked(webRequest).mockImplementation(async (path) =>
+    path.includes("isNamingValid") ? "valid" : "Fixture result",
+  );
+  mount("postProcessing", "Episode Naming", {
+    postprocessing: {
+      naming: {
+        pattern: "%SN - %EN",
+        patternAnime: "%SN - %AB",
+        multiEp: 1,
+        animeMultiEp: 2,
+        animeNamingType: 1,
+      },
+      multiEpStrings: { 1: "Repeat", 2: "Extend" },
+    },
+  });
+  fireEvent.change(screen.getByLabelText("Pattern"), { target: { value: "%SN - Draft %EN" } });
+  fireEvent.change(screen.getByLabelText("Multi ep"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Preview naming" }));
+  expect(await screen.findByText("Valid pattern")).toBeInTheDocument();
+  const url = new URL(String(vi.mocked(webRequest).mock.calls[0]?.[0]), "https://fixture.invalid/");
+  expect(url.searchParams.get("pattern")).toBe("%SN - Draft %EN");
+  expect(url.searchParams.get("multi")).toBe("2");
+  expect(api).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Show type"), { target: { value: "anime" } });
+  expect(screen.queryByText("Valid pattern")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Preview naming" }));
+  await waitFor(() => expect(webRequest).toHaveBeenCalledTimes(4));
+  const anime = new URL(
+    String(vi.mocked(webRequest).mock.calls[2]?.[0]),
+    "https://fixture.invalid/",
+  );
+  expect(anime.searchParams.get("pattern")).toBe("%SN - %AB");
+  expect(anime.searchParams.get("multi")).toBe("2");
+  expect(anime.searchParams.get("anime_type")).toBe("1");
+});

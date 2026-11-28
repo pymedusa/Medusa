@@ -68,7 +68,6 @@ export function SettingsSection({
         <ShowNotifications />
       </>
     ),
-    "postProcessing/Episode Naming": <NamingPreview config={data} />,
   };
   return (
     <section id={tab}>
@@ -77,7 +76,17 @@ export function SettingsSection({
         <ProvidersPage key={tab} tab={tab} />
       )}
       {specs.length > 0 && (
-        <ConfigurationForm key={unique} title={title} data={data} specs={specs} />
+        <ConfigurationForm
+          key={unique}
+          title={title}
+          data={data}
+          specs={specs}
+          renderExtra={
+            unique === "postProcessing/Episode Naming"
+              ? (draft) => <NamingPreview config={draft} />
+              : undefined
+          }
+        />
       )}
       {after[unique]}
     </section>
