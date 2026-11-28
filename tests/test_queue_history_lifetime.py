@@ -94,7 +94,6 @@ def test_queue_and_search_histories_share_one_bounded_snapshot(create_tvshow):
     assert [item.name for item in queue.history] == ['1', '2']
 
 
-
 def test_completed_history_observes_later_show_deletion(create_tvshow, monkeypatch):
     """A completed snapshot must not freeze the recently-deleted flag."""
     from medusa import app
