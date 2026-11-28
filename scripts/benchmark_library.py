@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import gc
 import html
 import ipaddress
 import json
@@ -338,6 +339,9 @@ def main():
         sys.addaudithook(offline_only)
         app, _application = initialize(directory, options.port)
         report = seed(app, directory, 0 if catalogue else options.shows, options.episodes_per_show, fixture, catalogue)
+        # The running app retains only its normal Series objects, not offline import JSON.
+        del catalogue, fixture
+        gc.collect()
         if options.seed_only:
             print(json.dumps(report), flush=True)
         else:
