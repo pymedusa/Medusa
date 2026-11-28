@@ -270,3 +270,65 @@ it("uses the native properFinder scheduler state instead of showing an idle task
   await waitFor(() => expect(within(section).getByText("Currently running")).toBeInTheDocument());
   expect(within(section).getByText(/Next run: 3 min/)).toBeInTheDocument();
 });
+
+it("backlog groups shows and targets only the selected episode for automatic and manual searches", async () => {
+  const fallback = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.startsWith("internal/getEpisodeBacklog"))
+      return [
+        {
+          slug: "tvdb1",
+          name: "First Show",
+          episodeCount: { wanted: 1, quality: 1 },
+          episodes: [
+            {
+              slug: "s02e03",
+              season: 2,
+              episode: 3,
+              name: "Wanted episode",
+              statusString: "Wanted",
+            },
+            {
+              slug: "s02e04",
+              season: 2,
+              episode: 4,
+              name: "Downloaded episode",
+              statusString: "Downloaded",
+            },
+          ],
+        },
+      ];
+    return fallback(path, options);
+  });
+  mount(<ManagementPage section="backlog" />);
+  await screen.findByText("Wanted episode");
+  expect(screen.getByRole("link", { name: "First Show" })).toHaveAttribute(
+    "href",
+    "/home/displayShow?showslug=tvdb1",
+  );
+  expect(screen.getByRole("link", { name: "Edit Show" })).toHaveAttribute(
+    "href",
+    "/home/editShow?showslug=tvdb1",
+  );
+  expect(screen.getByRole("link", { name: "Manual search s02e03" })).toHaveAttribute(
+    "href",
+    "/home/snatchSelection?showslug=tvdb1&season=2&episode=3&manual_search_type=episode",
+  );
+  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Archive episode" })).toHaveLength(1);
+  const scroll = vi.fn();
+  document.getElementById("show-tvdb1")!.scrollIntoView = scroll;
+  fireEvent.change(screen.getByLabelText("Jump to Show"), { target: { value: "tvdb1" } });
+  expect(scroll).toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Search s02e03" }));
+  await waitFor(() =>
+    expect(requestBody("search/backlog")).toEqual({ showSlug: "tvdb1", episodes: ["s02e03"] }),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Archive episode" })).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Archive episode" }));
+  await waitFor(() =>
+    expect(requestBody("series/tvdb1/episodes")).toEqual({ s02e04: { status: 6 } }),
+  );
+});

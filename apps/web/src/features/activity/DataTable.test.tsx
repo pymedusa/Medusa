@@ -33,3 +33,17 @@ it("reports selected row identifiers", async () => {
   await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
   expect(onSelectionChange).toHaveBeenCalledWith({ one: true });
 });
+it("shows every row without pagination when the original screen is unpaginated", () => {
+  render(
+    <DataTable
+      data={Array.from({ length: 40 }, (_, id) => ({ id, title: `Episode ${id}` }))}
+      fields={fields}
+      caption="Episodes"
+      pagination={false}
+      filter={false}
+    />,
+  );
+  expect(screen.getByText("Episode 39")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+});

@@ -13,6 +13,8 @@ type Field = { key: string; label: string; render?: (row: Row) => ReactNode; sor
 type Props = {
   data: Row[];
   remote?: RemoteTable;
+  pagination?: boolean;
+  filter?: boolean;
   fields: Field[];
   caption: string;
   selected?: RowSelectionState;
@@ -27,6 +29,8 @@ export function DataTable({
   onSelectionChange,
   rowId,
   remote,
+  pagination = true,
+  filter = true,
 }: Props) {
   const columns = useMemo<DataColumn[]>(() => {
     const result: DataColumn[] = fields.map((item) => ({
@@ -53,10 +57,11 @@ export function DataTable({
     onSelectionChange,
     rowId,
     remote,
+    pagination,
   );
   return (
     <div className="panel">
-      {!remote && (
+      {!remote && filter && (
         <label className="field">
           Filter {caption.toLowerCase()}
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -116,30 +121,32 @@ export function DataTable({
         </table>
       </div>
       {data.length === 0 && <p className="muted py-6">No {caption.toLowerCase()} to display.</p>}
-      <div className="toolbar">
-        <button
-          type="button"
-          className="button secondary"
-          disabled={!table.getCanPreviousPage()}
-          onClick={() => table.previousPage()}
-        >
-          Previous
-        </button>
-        <span>
-          Page {table.state.pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
-        </span>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={!table.getCanNextPage()}
-          onClick={() => table.nextPage()}
-        >
-          Next
-        </button>
-        <span className="muted">
-          {remote?.total ?? table.getFilteredRowModel().rows.length} records
-        </span>
-      </div>
+      {pagination && (
+        <div className="toolbar">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.previousPage()}
+          >
+            Previous
+          </button>
+          <span>
+            Page {table.state.pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
+          </span>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!table.getCanNextPage()}
+            onClick={() => table.nextPage()}
+          >
+            Next
+          </button>
+          <span className="muted">
+            {remote?.total ?? table.getFilteredRowModel().rows.length} records
+          </span>
+        </div>
+      )}
     </div>
   );
 }

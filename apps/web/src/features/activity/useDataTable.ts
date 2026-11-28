@@ -48,6 +48,7 @@ export function useDataTable(
   onSelectionChange: ((value: RowSelectionState) => void) | undefined,
   rowId: ((row: Row, index: number) => string) | undefined,
   remote?: RemoteTable,
+  pagination = true,
 ) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState("");
@@ -60,7 +61,7 @@ export function useDataTable(
     globalFilterFn: "includesString",
     manualSorting: Boolean(remote),
     manualFiltering: Boolean(remote),
-    manualPagination: Boolean(remote),
+    manualPagination: Boolean(remote) || !pagination,
     rowCount: remote?.total,
     state: {
       sorting: remote?.sorting ?? sorting,
@@ -69,7 +70,7 @@ export function useDataTable(
       ...(remote ? { pagination: remote.pagination } : {}),
     },
     onSortingChange: remote?.onSortingChange ?? setSorting,
-    onPaginationChange: remote?.onPaginationChange,
+    ...(remote ? { onPaginationChange: remote.onPaginationChange } : {}),
     onGlobalFilterChange: setSearch,
     onRowSelectionChange: (updater) =>
       onSelectionChange?.(typeof updater === "function" ? updater(selected ?? {}) : updater),

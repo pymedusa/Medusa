@@ -1,11 +1,9 @@
-import { DisplayDate } from "../../components/DisplayDate";
+import { BacklogShow } from "./BacklogShow";
 import { queryKeys } from "../../lib/query-keys";
 import { useBacklogPreferences } from "./useBacklogPreferences";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import { DataTable } from "../activity/DataTable";
 import { jsonBody, message, rows, text } from "../activity/data";
-import type { Row } from "../activity/data";
 export function BacklogPage() {
   const client = useQueryClient();
   const { period, status, layout, save } = useBacklogPreferences();
@@ -15,13 +13,24 @@ export function BacklogPage() {
     queryFn: () => api<unknown>(`internal/getEpisodeBacklog?period=${period}&status=${status}`),
   });
   const mutation = useMutation({
-    mutationFn: ({ show, episode }: { show: string; episode?: string }) =>
-      episode
+    mutationFn: ({
+      show,
+      episode,
+      archive,
+    }: {
+      show: string;
+      episode?: string;
+      archive?: boolean;
+    }) =>
+      archive && episode
         ? api(`series/${show}/episodes`, {
             ...jsonBody({ [episode]: { status: 6 } }),
             method: "PATCH",
           })
-        : api("search/backlog", { ...jsonBody({ showSlug: show }), method: "PUT" }),
+        : api("search/backlog", {
+            ...jsonBody({ showSlug: show, ...(episode ? { episodes: [episode] } : {}) }),
+            method: "PUT",
+          }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["backlog"] });
     },
@@ -33,40 +42,6 @@ export function BacklogPage() {
       showSlug: show.slug,
     })),
   );
-  const fields = [
-    { key: "showName", label: "Show" },
-    { key: "slug", label: "Episode" },
-    { key: "name", label: "Title" },
-    { key: "statusString", label: "Status" },
-    { key: "qualityString", label: "Quality" },
-    { key: "airdate", label: "Aired", render: (row: Row) => <DisplayDate value={row.airdate} /> },
-    {
-      key: "actions",
-      label: "Actions",
-      render: (row: Row) => (
-        <div className="toolbar">
-          <button
-            type="button"
-            className="button secondary"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate({ show: String(row.showSlug) })}
-          >
-            Search show
-          </button>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={mutation.isPending}
-            onClick={() =>
-              mutation.mutate({ show: String(row.showSlug), episode: String(row.slug) })
-            }
-          >
-            Archive episode
-          </button>
-        </div>
-      ),
-    },
-  ];
   return (
     <section>
       <div className="page-heading">
@@ -74,6 +49,26 @@ export function BacklogPage() {
         <p className="muted">Wanted episodes and releases that can be upgraded.</p>
       </div>
       <div className="toolbar">
+        <label className="field">
+          Jump to Show
+          <select
+            defaultValue=""
+            onChange={(event) =>
+              document
+                .getElementById(`show-${event.target.value}`)
+                ?.scrollIntoView({ block: "start" })
+            }
+          >
+            <option value="" disabled>
+              --select show--
+            </option>
+            {rows(query.data).map((show) => (
+              <option key={String(show.slug)} value={String(show.slug)}>
+                {text(show.name)}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="field">
           Aired within
           <select
@@ -121,7 +116,14 @@ export function BacklogPage() {
       <p className="muted">
         {text(data.length)} episodes in {rows(query.data).length} shows
       </p>
-      <DataTable data={data} fields={fields} caption="Backlog episodes" />
+      {rows(query.data).map((show) => (
+        <BacklogShow
+          key={String(show.slug)}
+          show={show}
+          pending={mutation.isPending}
+          onAction={mutation.mutate}
+        />
+      ))}
     </section>
   );
 }
