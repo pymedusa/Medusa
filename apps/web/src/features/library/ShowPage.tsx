@@ -23,6 +23,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState("Main");
+  const [visitedTabs, setVisitedTabs] = useState(["Main"]);
   const show = useShowDocument(slug);
   const action = useMutation({
     mutationFn: (operation: "pause" | "update" | "rescan" | "remove") => {
@@ -78,27 +79,34 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
                 aria-controls={`show-settings-${name.replaceAll(" ", "-")}`}
                 id={`show-tab-${name.replaceAll(" ", "-")}`}
                 key={name}
-                onClick={() => setTab(name)}
+                onClick={() => {
+                  setTab(name);
+                  setVisitedTabs((tabs) => (tabs.includes(name) ? tabs : [...tabs, name]));
+                }}
               >
                 {name}
               </button>
             ))}
           </div>
-          <div
-            role="tabpanel"
-            id={`show-settings-${tab.replaceAll(" ", "-")}`}
-            aria-labelledby={`show-tab-${tab.replaceAll(" ", "-")}`}
-          >
-            {tab === "Main" && <ShowEditForm key={slug} show={current} />}
-            {tab === "Format" && <ShowAdvancedForm key={slug} show={current} />}
-            {tab === "Advanced" && (
-              <>
-                <AliasesEditor slug={slug} />
-                <ChangeIndexerPanel show={current} />
-              </>
-            )}
-            {tab === "Search Templates" && <SearchTemplatesEditor key={slug} show={current} />}
-          </div>
+          {visitedTabs.map((panel) => (
+            <div
+              key={`${slug}:${panel}`}
+              role="tabpanel"
+              hidden={tab !== panel}
+              id={`show-settings-${panel.replaceAll(" ", "-")}`}
+              aria-labelledby={`show-tab-${panel.replaceAll(" ", "-")}`}
+            >
+              {panel === "Main" && <ShowEditForm key={slug} show={current} />}
+              {panel === "Format" && <ShowAdvancedForm key={slug} show={current} />}
+              {panel === "Advanced" && (
+                <>
+                  <AliasesEditor slug={slug} />
+                  <ChangeIndexerPanel show={current} />
+                </>
+              )}
+              {panel === "Search Templates" && <SearchTemplatesEditor key={slug} show={current} />}
+            </div>
+          ))}
         </>
       ) : (
         <>

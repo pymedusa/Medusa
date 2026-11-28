@@ -169,3 +169,25 @@ it("reports show loading errors without rendering editable controls", async () =
   expect(await screen.findByRole("alert")).toHaveTextContent("Database unavailable");
   expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
 });
+
+it("retains unsaved drafts independently across all visited show-edit tabs", async () => {
+  const user = userEvent.setup();
+  renderLibrary(<ShowPage slug="tvmaze83" mode="edit" />);
+  const required = await screen.findByLabelText("Required release words (comma separated)");
+  await user.type(required, "WEB-DL");
+  await user.click(screen.getByRole("tab", { name: "Format" }));
+  const lists = screen.getByLabelText(/Show lists/);
+  await user.type(lists, "Favorites");
+  await user.click(screen.getByRole("tab", { name: "Search Templates" }));
+  await user.click(screen.getByRole("button", { name: "Add custom template" }));
+  await user.clear(screen.getByLabelText("Title"));
+  await user.type(screen.getByLabelText("Title"), "Unsaved template");
+  await user.click(screen.getByRole("tab", { name: "Main" }));
+  expect(screen.getByLabelText("Required release words (comma separated)")).toHaveValue("WEB-DL");
+  expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+  await user.click(screen.getByRole("tab", { name: "Format" }));
+  expect(screen.getByLabelText(/Show lists/)).toHaveValue("Favorites");
+  await user.click(screen.getByRole("tab", { name: "Search Templates" }));
+  expect(screen.getByLabelText("Title")).toHaveValue("Unsaved template");
+  expect(vi.mocked(api).mock.calls.every(([, options]) => !options?.method)).toBe(true);
+});
