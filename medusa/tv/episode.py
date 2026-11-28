@@ -1443,7 +1443,8 @@ class Episode(TV):
                 # Every record in the transaction is durable before any is marked clean.
                 for episode in dirty:
                     episode.reset_dirty()
-                events = [episode.to_json() for episode in dirty]
+                if ws.has_clients():
+                    events = [episode.to_json() for episode in dirty]
             for event in events:
                 ws.Message('episodeUpdated', event).push()
 
@@ -1472,7 +1473,8 @@ class Episode(TV):
         folder_sizes.invalidate(getattr(self.series, 'location', ''))
 
         # Push an update with the updated episode to any open Web UIs through the WebSocket
-        ws.Message('episodeUpdated', self.to_json()).push()
+        if ws.has_clients():
+            ws.Message('episodeUpdated', self.to_json()).push()
 
         self.reset_dirty()
 

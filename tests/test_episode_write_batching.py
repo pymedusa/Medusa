@@ -83,6 +83,7 @@ def episode_writer(monkeypatch, create_tvshow):
         return SimpleNamespace(push=lambda: None)
 
     monkeypatch.setattr('medusa.tv.episode.ws.Message', publish)
+    monkeypatch.setattr('medusa.tv.episode.ws.has_clients', lambda: True)
     yield show, database, events, numbering
     database.connection.close()
 
@@ -229,3 +230,19 @@ def test_indexer_load_does_not_hold_lock_around_file_quality_inspection(episode_
     monkeypatch.setattr(Episode, 'update_status_quality', update_quality)
     show.load_episodes_from_indexer(tvapi=metadata(1))
     assert database.connection.execute('SELECT name FROM tv_episodes').fetchone()['name'] == 'Quality inspected'
+
+
+def test_unobserved_episode_writes_skip_payload_hydration(episode_writer, monkeypatch):
+    """Persist both standalone and batch changes without building unused events."""
+    show, database, events, _ = episode_writer
+    monkeypatch.setattr('medusa.tv.episode.ws.has_clients', lambda: False)
+    serialization = Mock(side_effect=AssertionError('Unobserved payload was built'))
+    monkeypatch.setattr(Episode, 'to_json', serialization)
+    show.load_episodes_from_indexer(tvapi=metadata(2))
+    episode = show.get_all_episodes()[0]
+    episode.name = 'Saved without subscribers'
+    episode.save_to_db()
+    assert not episode.dirty
+    assert database.connection.execute('SELECT name FROM tv_episodes WHERE episode=1').fetchone()['name'] == episode.name
+    serialization.assert_not_called()
+    assert not events
