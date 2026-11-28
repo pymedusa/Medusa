@@ -1,7 +1,8 @@
+import { ServerPathInput } from "../../components/ServerPathInput";
 import { DisplayDate } from "../../components/DisplayDate";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, webRequest } from "../../lib/api";
 import { DataTable } from "./DataTable";
 import { jsonBody, message, rows, record, text } from "./data";
 import type { Row } from "./data";
@@ -24,8 +25,28 @@ const toggles = [
 ] as const;
 export function PostProcessPage() {
   const client = useQueryClient();
+  const config = useQuery({
+    queryKey: ["postprocess-settings"],
+    queryFn: () => api<Row>("config/postprocessing"),
+  });
+  const search = useQuery({
+    queryKey: ["search-settings"],
+    queryFn: () => api<Row>("config/search"),
+  });
   const mutation = useMutation({
-    mutationFn: (body: unknown) => api<Row>("postprocess", jsonBody(body)),
+    mutationFn: async ({ body, runSync }: { body: Row; runSync: boolean }) => {
+      if (!runSync) return api<Row>("postprocess", jsonBody(body));
+      const params = new URLSearchParams(
+        Object.entries({ ...body, run_sync: true }).map(([key, value]) => [key, String(value)]),
+      );
+      const result = await webRequest<Row>("home/postprocess/processEpisode", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+      if (result.status === "error") throw new Error(text(result.message));
+      return result;
+    },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["postprocess-queue"] });
     },
@@ -37,16 +58,20 @@ export function PostProcessPage() {
   });
   const form = useForm({
     defaultValues: {
-      proc_dir: "",
-      process_method: "copy",
+      proc_dir: String(config.data?.showDownloadDir ?? ""),
+      process_method: String(config.data?.processMethod ?? "copy"),
       force: false,
       is_priority: false,
       delete_on: false,
       failed: false,
       ignore_subs: false,
     },
-    onSubmit: async ({ value }) => {
-      await mutation.mutateAsync({ ...value, proc_type: "manual" });
+    onSubmitMeta: { runSync: false },
+    onSubmit: async ({ value, meta }) => {
+      await mutation.mutateAsync({
+        body: { ...value, proc_type: "manual" },
+        runSync: meta.runSync,
+      });
       void queue.refetch();
     },
   });
@@ -65,20 +90,24 @@ export function PostProcessPage() {
         className="panel space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          void form.handleSubmit();
+          const submitter = (event.nativeEvent as SubmitEvent)
+            .submitter as HTMLButtonElement | null;
+          void form.handleSubmit({ runSync: submitter?.value === "sync" }).catch(() => {});
         }}
       >
         <form.Field name="proc_dir">
           {(field) => (
-            <label className="field">
-              Source folder
-              <input
+            <div className="field">
+              <label htmlFor="postprocess-folder">Source folder</label>
+              <ServerPathInput
+                id="postprocess-folder"
+                label="Source folder"
                 required
                 value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="/downloads/completed"
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
               />
-            </label>
+            </div>
           )}
         </form.Field>
         <form.Field name="process_method">
@@ -89,7 +118,14 @@ export function PostProcessPage() {
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
               >
-                {["copy", "move", "hardlink", "symlink"].map((method) => (
+                {[
+                  "copy",
+                  "move",
+                  "hardlink",
+                  "symlink",
+                  "keeplink",
+                  ...(config.data?.reflinkAvailable ? ["reflink"] : []),
+                ].map((method) => (
                   <option key={method}>{method}</option>
                 ))}
               </select>
@@ -102,6 +138,11 @@ export function PostProcessPage() {
               <label className="flex items-center gap-3">
                 <input
                   type="checkbox"
+                  disabled={
+                    (toggle.key === "failed" &&
+                      !record(record(search.data?.general).failedDownloads).enabled) ||
+                    (toggle.key === "ignore_subs" && !config.data?.ignoreSubs)
+                  }
                   checked={field.state.value}
                   onChange={(event) => field.handleChange(event.target.checked)}
                 />
@@ -110,15 +151,41 @@ export function PostProcessPage() {
             )}
           </form.Field>
         ))}
-        <button className="button" type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Queuing…" : "Start processing"}
-        </button>
+        <div className="toolbar">
+          <button
+            className="button"
+            type="submit"
+            value="sync"
+            disabled={mutation.isPending || config.isPending}
+          >
+            Process
+          </button>
+          <button
+            className="button"
+            type="submit"
+            value="async"
+            disabled={mutation.isPending || config.isPending}
+          >
+            Process Async
+          </button>
+          {mutation.isPending && <output>Processing…</output>}
+        </div>
+        {(config.error || search.error) && (
+          <p role="alert" className="error">
+            {message(config.error ?? search.error)}
+          </p>
+        )}
         {mutation.error && (
           <p role="alert" className="error">
             {message(mutation.error)}
           </p>
         )}
-        {mutation.isSuccess && <output className="success">{text(mutation.data?.message)}</output>}
+        {mutation.isSuccess &&
+          (Array.isArray(mutation.data?.output) ? (
+            <pre className="whitespace-pre-wrap">{mutation.data.output.map(text).join("\n")}</pre>
+          ) : (
+            <output className="success">{text(mutation.data?.message)}</output>
+          ))}
       </form>
       {queue.error && (
         <p role="alert" className="error">

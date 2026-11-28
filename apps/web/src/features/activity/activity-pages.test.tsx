@@ -77,6 +77,14 @@ beforeEach(() => {
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (options?.method) return { message: "Fixture operation accepted" };
     if (path === "config/layout") return layout;
+    if (path === "config/postprocessing")
+      return {
+        showDownloadDir: "/configured/downloads",
+        processMethod: "move",
+        ignoreSubs: true,
+        reflinkAvailable: true,
+      };
+    if (path === "config/search") return { general: { failedDownloads: { enabled: true } } };
     if (path === "config/system") return system;
     if (path.startsWith("schedule?")) return { today: [episode] };
     if (path.startsWith("history?"))
@@ -210,7 +218,7 @@ it("manual processing submits explicit flags and displays queue output without p
   });
   fireEvent.change(screen.getByLabelText("Process method"), { target: { value: "hardlink" } });
   fireEvent.click(screen.getByLabelText("Skip associated subtitles check"));
-  fireEvent.click(screen.getByRole("button", { name: "Start processing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Process Async" }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith("postprocess", expect.objectContaining({ method: "POST" })),
   );
@@ -357,4 +365,34 @@ it("history uses one server paginator, global sort and remote filters", async ()
       new URL(vi.mocked(apiPage).mock.calls.at(-1)![0], "http://fixture/").searchParams.get("sort"),
     ).not.toBe('[{"field":"actionDate","type":"desc"}]'),
   );
+});
+
+it("manual processing restores configured defaults, available methods and synchronous output", async () => {
+  vi.mocked(webRequest).mockResolvedValue({
+    status: "success",
+    output: ["Processed fixture safely", "Finished"],
+  });
+  mount(<PostProcessPage />);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Source folder")).toHaveValue("/configured/downloads"),
+  );
+  expect(screen.getByLabelText("Process method")).toHaveValue("move");
+  expect(screen.getByRole("button", { name: "Browse" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "keeplink" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "reflink" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Process" }));
+  await screen.findByText(/Processed fixture safely/);
+  const request = vi
+    .mocked(webRequest)
+    .mock.calls.find(([path]) => path === "home/postprocess/processEpisode")!;
+  expect(request[1]?.method).toBe("POST");
+  expect(new URLSearchParams(String(request[1]?.body)).get("run_sync")).toBe("true");
+  expect(new URLSearchParams(String(request[1]?.body)).get("proc_dir")).toBe(
+    "/configured/downloads",
+  );
+  expect(
+    vi
+      .mocked(api)
+      .mock.calls.some(([path, options]) => path === "postprocess" && options?.method === "POST"),
+  ).toBe(false);
 });
