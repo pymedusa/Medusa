@@ -122,7 +122,10 @@ export function LibraryTable({
       <table
         data-library-show-count={table.getRowModel().rows.length}
         aria-rowcount={table.getRowModel().rows.length + 2}
-        style={{ minWidth: table.getTotalSize() }}
+        style={{
+          minWidth: table.getTotalSize(),
+          width: layout === "banner" ? table.getTotalSize() : undefined,
+        }}
       >
         <colgroup>
           {visibleColumns.map((column) => (

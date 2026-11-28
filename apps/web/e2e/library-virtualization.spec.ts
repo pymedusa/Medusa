@@ -163,6 +163,28 @@ for (const layout of ["small", "banner", "simple"] as const) {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
+    if (layout === "banner") {
+      await table.getByRole("button", { name: "Show", exact: true }).click();
+      await expect(table.getByRole("columnheader", { name: "Show", exact: true })).toHaveAttribute(
+        "aria-sort",
+        "ascending",
+      );
+      for (const width of [390, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect.poll(() => columnWidths(table)).toEqual(initial);
+        await scrollToLast(page, layout);
+        const image = table
+          .locator('tbody tr[data-index] td[data-column="Show"] .show-poster')
+          .first();
+        await expect(image).toHaveCSS("width", "350px");
+        const imageBounds = await image.boundingBox();
+        const headerBounds = await table
+          .getByRole("columnheader", { name: "Show", exact: true })
+          .boundingBox();
+        expect(headerBounds!.width - imageBounds!.width).toBeGreaterThanOrEqual(10);
+        expect(headerBounds!.width - imageBounds!.width).toBeLessThanOrEqual(12);
+      }
+    }
     expect(errors).toEqual([]);
   });
 }

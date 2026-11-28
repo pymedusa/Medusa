@@ -337,7 +337,7 @@
 .legacy-library-table.layout-banner .poster-placeholder {
     display: block;
     width: 350px;
-    max-width: 35vw;
+    max-width: 350px;
     height: auto;
     aspect-ratio: 5.4;
 }
