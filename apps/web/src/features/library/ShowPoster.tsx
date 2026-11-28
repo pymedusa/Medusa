@@ -5,16 +5,19 @@ export function ShowPoster({
   slug,
   title,
   type = "poster",
+  hideWhenMissing = false,
 }: {
   slug: string;
   title: string;
   type?: "poster" | "banner";
+  hideWhenMissing?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const match = /^(\D+)(\d+)$/.exec(slug);
   const source = match
     ? `${webRoot}/cache/images/${encodeURIComponent(match[1] ?? "")}/${match[2]}.${type}.jpg`
     : null;
+  if ((!source || failed === source) && hideWhenMissing) return null;
   if (!source || failed === source)
     return (
       <div className="poster-placeholder" aria-hidden="true">

@@ -191,8 +191,14 @@
 }
 .legacy-show-details {
     display: flex;
-    gap: 24px;
+    gap: 15px;
     margin-bottom: 20px;
+    padding: 10px;
+    background: rgb(61 61 61 / 80%);
+    box-shadow: 3px 3px 3px rgb(18 18 18 / 50%);
+}
+[data-theme="light"] .legacy-show-details {
+    background: rgb(240 240 240 / 80%);
 }
 .legacy-show-details > .show-poster,
 .legacy-show-details > .poster-placeholder {
@@ -369,6 +375,9 @@
     height: auto;
     aspect-ratio: 5.4;
 }
+.show-summary-banner:empty {
+    display: none;
+}
 .show-genres {
     display: flex;
     gap: 5px;
@@ -387,16 +396,27 @@
     border: 0;
     width: auto;
     font-size: 14px;
+    line-height: 20px;
+}
+.legacy-show-details .summaryTable,
+.legacy-show-details .summaryTable th,
+.legacy-show-details .show-flags-table,
+.legacy-show-details .show-flags-table th {
+    background: transparent;
+    color: inherit;
 }
 .summaryTable th,
 .summaryTable td {
     border: 0;
-    padding: 2px 6px 2px 0;
+    padding: 0;
     text-align: left;
+    overflow-wrap: anywhere;
 }
 .summaryTable th {
+    width: 150px;
+    padding: 0 6px 1px 0;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 400;
     vertical-align: top;
 }
 .summaryTable .show-plot {
@@ -472,12 +492,14 @@
 .show-status-flags th,
 .show-status-flags td {
     border: 0;
-    padding: 2px 3px;
-    font-size: 13px;
+    padding: 0;
+    font-size: 14px;
+    line-height: 20px;
     white-space: nowrap;
 }
 .show-status-flags th {
     text-align: left;
+    padding: 0 6px 1px 0;
 }
 .show-status-flags button {
     padding: 0;

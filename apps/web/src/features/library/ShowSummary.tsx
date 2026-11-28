@@ -15,7 +15,7 @@ export function ShowSummary({ show }: { show: LibraryShow }) {
       <ShowPoster slug={show.id.slug} title={show.title} />
       <div className="show-info-container">
         <div className="show-summary-banner">
-          <ShowPoster slug={show.id.slug} title={show.title} type="banner" />
+          <ShowPoster slug={show.id.slug} title={show.title} type="banner" hideWhenMissing />
         </div>
         <div className="show-metadata-badges">
           {show.rating?.imdb && (

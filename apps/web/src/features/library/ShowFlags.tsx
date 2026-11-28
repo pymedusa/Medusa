@@ -25,7 +25,7 @@ export function ShowFlags({ show }: { show: LibraryShow }) {
   });
   return (
     <div className="show-status-flags">
-      <table>
+      <table className="show-flags-table">
         <tbody>
           {show.language && (
             <tr>
