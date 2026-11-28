@@ -343,7 +343,7 @@ class HistoryHandler(ApiController):
 def read_history_page(database, sql_from, params, order_by, page, limit, compact, total_rows=None):
     """Page rows or compact group keys in SQLite before loading event payloads."""
     offset = (page - 1) * limit
-    cap = int(total_rows) if total_rows is not None else -1
+    cap = int(total_rows) if total_rows not in (None, '') else -1
     if not compact:
         count = database.select('SELECT COUNT(*) AS total' + sql_from, params)[0]['total']
         if cap >= 0:

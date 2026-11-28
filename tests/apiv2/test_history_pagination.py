@@ -45,7 +45,7 @@ def history_database(monkeypatch):
 def reference_page(database, sql_from, args, ordering, page, limit, compact, cap):
     """Model the previous materialize/group/slice contract for differential checks."""
     sql = 'SELECT rowid, *' + sql_from + ' ORDER BY ' + ordering
-    if cap is not None:
+    if cap not in (None, ''):
         sql += ' LIMIT ?'
         args = args + [cap]
     items = [dict(row) for row in database.connection.execute(sql, args)]
@@ -62,7 +62,7 @@ def reference_page(database, sql_from, args, ordering, page, limit, compact, cap
 
 @pytest.mark.parametrize('compact', [False, True])
 @pytest.mark.parametrize('ordering', ['rowid ASC', 'date DESC, rowid ASC', 'quality ASC, rowid ASC', 'size DESC, rowid ASC'])
-@pytest.mark.parametrize('cap', [None, 0, 11, -1])
+@pytest.mark.parametrize('cap', [None, '', 0, 11, -1])
 def test_history_sql_pages_match_original_groups_and_order(history_database, compact, ordering, cap):
     """Keep total caps, first-event group order, ties and every selected event."""
     for page in (1, 2, 99):
