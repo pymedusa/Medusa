@@ -35,7 +35,11 @@ def history_database(monkeypatch):
         calls.append((sql, args, len(result)))
         return result
 
-    database = SimpleNamespace(select=select, connection=connection, calls=calls)
+    def mass_action(statements, fetchall=False):
+        with connection:
+            return [select(sql, args) for sql, args in statements]
+
+    database = SimpleNamespace(select=select, mass_action=mass_action, connection=connection, calls=calls)
     monkeypatch.setattr(db, 'DBConnection', lambda *args, **kwargs: database)
     monkeypatch.setattr(Series, 'find_by_identifier', lambda identifier: SimpleNamespace(title='Fixture show'))
     yield database
@@ -116,7 +120,7 @@ async def test_history_show_filter_empty_and_last_contract(history_database, htt
     assert response.status_code == 200
     assert response.json() == []
     assert response.headers['X-Pagination-Count'] == '0'
-    assert len(history_database.calls) == 1
+    assert len(history_database.calls) == 2
     response = await http_client.get(create_url('/history', last='true'), **auth_headers)
     assert response.status_code == 200
     assert response.json()['date'] == 20261128000089
@@ -129,3 +133,36 @@ def test_compact_history_excludes_empty_identity_fields(history_database, key):
     expected = reference_page(history_database, ' FROM history', [], 'rowid ASC', 1, 1, True, None)
     actual = read_history_page(history_database, ' FROM history', [], 'rowid ASC', 1, 1, True)
     assert actual == expected
+
+
+@pytest.mark.parametrize('compact', [False, True])
+def test_history_count_and_rows_share_a_snapshot(tmp_path, monkeypatch, real_database_classes, compact):
+    """A concurrent deletion cannot split the count from the returned page."""
+    from medusa import app
+    monkeypatch.setattr(app, 'DATA_DIR', str(tmp_path))
+    monkeypatch.setattr(db, 'db_cons', {})
+    monkeypatch.setattr(db, 'db_locks', {})
+    database = db.DBConnection('history-snapshot.db')
+    database.select('PRAGMA journal_mode=WAL')
+    database.action('CREATE TABLE history (indexer_id NUMERIC, showid NUMERIC, season NUMERIC, episode NUMERIC, quality NUMERIC)')
+    database.action('INSERT INTO history VALUES (3,83,1,2,1)')
+    writer = sqlite3.connect(database.path)
+    original = database._execute
+
+    def delete_after_count(sql, *args, **kwargs):
+        result = original(sql, *args, **kwargs)
+        if 'COUNT(*) AS total' in sql:
+            writer.execute('DELETE FROM history')
+            writer.commit()
+        return result
+
+    monkeypatch.setattr(database, '_execute', delete_after_count)
+    try:
+        rows, count = read_history_page(database, ' FROM history', [], 'rowid ASC', 1, 1, compact)
+        assert count == 1
+        assert len(rows) == 1
+        assert rows[0]['episode'] == 2
+        assert database.select('SELECT * FROM history') == []
+    finally:
+        writer.close()
+        database.connection.close()

@@ -345,17 +345,13 @@ def read_history_page(database, sql_from, params, order_by, page, limit, compact
     offset = (page - 1) * limit
     cap = int(total_rows) if total_rows not in (None, '') else -1
     if not compact:
-        count = database.select('SELECT COUNT(*) AS total' + sql_from, params)[0]['total']
-        if cap >= 0:
-            count = min(count, cap)
-        size = min(limit, max(0, count - offset))
-        if not size:
-            return [], count
-        result = database.select(
-            'SELECT rowid, *' + sql_from + f' ORDER BY {order_by} LIMIT ? OFFSET ?',
-            params + [size, offset],
-        )
-        return result, count
+        size = limit if cap < 0 else min(limit, max(0, cap - offset))
+        totals, result = database.mass_action([
+            ['SELECT COUNT(*) AS total' + sql_from, params],
+            ['SELECT rowid, *' + sql_from + f' ORDER BY {order_by} LIMIT ? OFFSET ?', params + [size, offset]],
+        ], fetchall=True)
+        count = totals[0]['total']
+        return result, min(count, cap) if cap >= 0 else count
 
     keys = ('indexer_id', 'showid', 'season', 'episode', 'quality')
     key_sql = ', '.join(keys)
@@ -366,22 +362,19 @@ def read_history_page(database, sql_from, params, order_by, page, limit, compact
         source += f' ORDER BY {order_by} LIMIT ?'
         source_params.append(cap)
     valid = ' AND '.join(f"(COALESCE({key}, 0) != 0 AND {key} != '')" for key in keys[:-1])
-    count = database.select(
-        f'WITH source AS ({source}) SELECT COUNT(*) AS total FROM '
-        f'(SELECT {key_sql} FROM source WHERE {valid} GROUP BY {key_sql})',
-        source_params,
-    )[0]['total']
-    if offset >= count:
-        return [], count
+    count_query = (f'WITH source AS ({source}) SELECT COUNT(*) AS total FROM '
+                   f'(SELECT {key_sql} FROM source WHERE {valid} GROUP BY {key_sql})')
     direction = order_by.split()[1].rstrip(',')
     joins = ' AND '.join(f'r.{key} IS g.{key}' for key in keys)
-    result = database.select(
+    page_query = (
         f'WITH source AS ({source}), '
         f'ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY sort_value {direction}, history_rowid ASC) AS position FROM source), '
         f'groups AS (SELECT {key_sql}, MIN(position) AS first_position FROM ranked WHERE {valid} GROUP BY {key_sql}), '
         'selected_groups AS (SELECT * FROM groups ORDER BY first_position LIMIT ? OFFSET ?) '
         f'SELECT h.rowid, h.* FROM ranked r JOIN selected_groups g ON {joins} '
-        'JOIN history h ON h.rowid = r.history_rowid ORDER BY g.first_position, r.position',
-        source_params + [limit, offset],
+        'JOIN history h ON h.rowid = r.history_rowid ORDER BY g.first_position, r.position'
     )
-    return result, count
+    totals, result = database.mass_action([
+        [count_query, source_params], [page_query, source_params + [limit, offset]],
+    ], fetchall=True)
+    return result, totals[0]['total']
