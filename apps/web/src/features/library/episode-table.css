@@ -81,18 +81,38 @@
 }
 .episode-table {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
+    border-collapse: separate;
+    border-spacing: 0;
+    color: #000;
+    text-align: left;
+    font-size: 13px;
 }
 .episode-table th,
 .episode-table td {
-    padding: 5px;
-    border: 1px solid var(--line, #555);
+    padding: 4px;
+    border: 0;
+    border-top: 1px solid #222;
+    border-left: 1px solid #222;
     vertical-align: middle;
 }
-.episode-table thead th {
-    background: var(--surface, #333);
+.episode-table th:first-child,
+.episode-table td:first-child {
+    border-left: none;
+}
+.episode-table th {
+    background: #333;
+    color: #fff;
+    font-weight: normal;
+    text-align: center;
+    text-shadow: -1px -1px 0 rgb(0 0 0 / 30%);
     white-space: nowrap;
+}
+.episode-table thead th[aria-sort="ascending"],
+.episode-table thead th[aria-sort="descending"] {
+    background: #555;
+}
+.episode-table tr:hover {
+    opacity: 0.8;
 }
 .episode-table thead .plain-button {
     padding: 0;
@@ -107,7 +127,7 @@
     padding: 1px 3px;
 }
 .episode-table .episode-season-heading th {
-    padding: 7px 5px;
+    padding: 4px;
     text-align: left;
     background: #333;
     color: #fff;
@@ -123,37 +143,46 @@
     vertical-align: baseline;
 }
 .episode-table .episode-season-footer td {
-    background: var(--surface, #333);
-    padding: 6px;
-    font-weight: 600;
+    background: #333;
+    color: #fff;
+    padding: 4px;
+    font-weight: normal;
+    text-shadow: -1px -1px 0 rgb(0 0 0 / 30%);
 }
-.episode-table tbody + tbody {
-    border-top: 25px solid transparent;
+.episode-table .episode-season-spacer td {
+    height: 25px;
+    border: 0;
+    padding: 0;
+    background: var(--canvas);
 }
-.episode-state-unaired {
+.show-episode-tables .episode-state-unaired {
     background: #f5f1e4;
     color: #584b20;
 }
-.episode-state-skipped {
+.show-episode-tables .episode-state-skipped {
     background: #bedeed;
     color: #1d5068;
 }
-.episode-state-preferred,
-.episode-state-downloaded {
+.show-episode-tables .episode-state-preferred,
+.show-episode-tables .episode-state-archived {
     background: #c3e3c8;
     color: #295730;
 }
-.episode-state-allowed {
+.show-episode-tables .episode-state-allowed,
+.show-episode-tables .episode-state-downloaded {
     background: #ffda8a;
     color: #765100;
 }
-.episode-state-wanted {
+.show-episode-tables .episode-state-wanted {
     background: #ffb0b0;
     color: #890000;
 }
-.episode-state-snatched {
+.show-episode-tables .episode-state-snatched {
     background: #ebc1ea;
-    color: #653364;
+    color: #652164;
+}
+.show-episode-tables .episode-state-failed {
+    background: #f99;
 }
 .episode-table .plain-button {
     min-height: 18px;
@@ -161,8 +190,7 @@
     color: inherit;
 }
 .episode-status-cell,
-.episode-search-actions,
-.episode-title-cell {
+.episode-search-actions {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -171,6 +199,23 @@
     flex-wrap: wrap;
 }
 .episode-search-actions {
+    white-space: nowrap;
+}
+.episode-title-cell {
+    display: block;
+}
+.episode-plot {
+    float: right;
+    top: 2px;
+    margin-left: 5px;
+}
+.episode-plot summary {
+    list-style: none;
+}
+.episode-plot summary::-webkit-details-marker {
+    display: none;
+}
+.episode-air-date {
     white-space: nowrap;
 }
 .episode-plot,
@@ -196,6 +241,7 @@
 .episode-plot p {
     position: absolute;
     z-index: 3;
+    right: 0;
 }
 .episode-subtitle-tools summary img {
     display: inline-block;
@@ -224,7 +270,59 @@
 .episode-table tbody tr[class*="episode-state-"] {
     color: #000;
 }
-.episode-table .episode-season-footer td {
-    background: #333;
+.episode-quality {
+    font:
+        12px/13px "Open Sans",
+        verdana,
+        sans-serif;
+    background-image: linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 8%),
+        rgb(255 255 255 / 0%) 50%,
+        rgb(0 0 0 / 0%) 50%,
+        rgb(0 0 0 / 25%)
+    );
+    box-shadow:
+        inset 0 1px rgb(255 255 255 / 10%),
+        inset 0 -1px 3px rgb(0 0 0 / 30%),
+        inset 0 0 0 1px rgb(255 255 255 / 8%),
+        0 1px 2px rgb(0 0 0 / 15%);
+    text-shadow: 0 1px rgb(0 0 0 / 80%);
     color: #fff;
+    display: inline-block;
+    padding: 2px 4px;
+    text-align: center;
+    vertical-align: baseline;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+.episode-quality.hdtv,
+.episode-quality.hdwebdl,
+.episode-quality.hdbluray {
+    background-color: #5b990d;
+}
+.episode-quality.fullhdtv,
+.episode-quality.fullhdwebdl,
+.episode-quality.fullhdbluray {
+    background-color: #2672b6;
+}
+.episode-quality.uhd4ktv,
+.episode-quality.uhd4kwebdl,
+.episode-quality.uhd4kbluray {
+    background-color: #7500ff;
+}
+.episode-quality.uhd8ktv,
+.episode-quality.uhd8kwebdl,
+.episode-quality.uhd8kbluray {
+    background-color: #410077;
+}
+.episode-quality.rawhdtv {
+    background-color: #cd7300;
+}
+.episode-quality.sdtv,
+.episode-quality.sddvd {
+    background-color: #be2625;
+}
+.episode-quality.unknown {
+    background-color: #999;
 }

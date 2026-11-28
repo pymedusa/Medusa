@@ -5,15 +5,18 @@ export function EpisodeStatusCell({
   slug,
   episode,
   quality,
+  qualityKey,
 }: {
   slug: string;
   episode: Episode;
   quality: string;
+  qualityKey: string;
 }) {
   const update = useEpisodeOperations(slug);
   return (
     <span className="episode-status-cell">
-      {!!episode.quality && <span className="show-quality">{quality}</span>} {episode.status}
+      {!!episode.quality && <span className={`episode-quality ${qualityKey}`}>{quality}</span>}{" "}
+      {episode.status}
       {episode.status !== "Unaired" && (
         <button
           type="button"

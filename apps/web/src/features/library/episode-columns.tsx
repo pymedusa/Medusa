@@ -7,12 +7,15 @@ import { EpisodeSceneCell } from "./EpisodeSceneCell";
 import { EpisodeSubtitlesCell } from "./EpisodeSubtitlesCell";
 import { EpisodeSearchActions } from "./EpisodeSearchActions";
 import { episodeFileSize, type EpisodeColumn } from "./episode-table-features";
+import { episodeAirDate, type EpisodeDateFormat } from "./episode-air-date";
 export interface EpisodeColumnOptions {
   slug: string;
   anime?: boolean;
   scene?: boolean;
   subtitles?: boolean;
   qualities: Map<number, string>;
+  qualityKeys?: Map<number, string>;
+  dateFormat?: EpisodeDateFormat;
 }
 export function createEpisodeColumns(options: EpisodeColumnOptions): EpisodeColumn[] {
   const columns: EpisodeColumn[] = [
@@ -99,7 +102,13 @@ export function createEpisodeColumns(options: EpisodeColumnOptions): EpisodeColu
       sortFn: "basic",
       cell: ({ row }) => episodeFileSize(row.original.file?.size ?? 0),
     },
-    { id: "airDate", accessorKey: "airDate", header: "Air date" },
+    {
+      id: "airDate",
+      accessorFn: (episode) => episodeAirDate(episode.airDate, options.dateFormat),
+      header: "Air date",
+      enableSorting: false,
+      cell: ({ getValue }) => <span className="episode-air-date">{String(getValue())}</span>,
+    },
   );
   if (options.subtitles)
     columns.push({
@@ -118,6 +127,7 @@ export function createEpisodeColumns(options: EpisodeColumnOptions): EpisodeColu
           slug={options.slug}
           episode={row.original}
           quality={options.qualities.get(row.original.quality ?? 0) ?? "Unknown"}
+          qualityKey={options.qualityKeys?.get(row.original.quality ?? 0) ?? "unknown"}
         />
       ),
     },

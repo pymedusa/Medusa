@@ -15,10 +15,11 @@ export function useEpisodeTable(
   setSelection: (updater: Updater<RowSelectionState>) => void,
   paginate: boolean,
 ) {
-  const { slug, anime, scene, subtitles, qualities } = options;
+  const { slug, anime, scene, subtitles, qualities, qualityKeys, dateFormat } = options;
   const columns = useMemo(
-    () => createEpisodeColumns({ slug, anime, scene, subtitles, qualities }),
-    [slug, anime, scene, subtitles, qualities],
+    () =>
+      createEpisodeColumns({ slug, anime, scene, subtitles, qualities, qualityKeys, dateFormat }),
+    [slug, anime, scene, subtitles, qualities, qualityKeys, dateFormat],
   );
   const [search, setSearch] = useState("");
   const [sorting, setSorting] = useState<SortingState>(() => {

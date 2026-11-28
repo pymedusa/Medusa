@@ -75,6 +75,9 @@ export function EpisodeSeasonRows({
           )}
         </td>
       </tr>
+      <tr className="episode-season-spacer" aria-hidden="true">
+        <td colSpan={columnCount}>&nbsp;</td>
+      </tr>
     </tbody>
   );
 }

@@ -56,8 +56,8 @@ function setup(episodes = fixtures, navigation = false) {
       return {
         qualities: {
           values: [
-            { value: 4, name: "HDTV" },
-            { value: 16, name: "1080p WEB-DL" },
+            { value: 4, name: "HDTV", key: "hdtv" },
+            { value: 16, name: "1080p WEB-DL", key: "fullhdwebdl" },
           ],
         },
       };
@@ -94,6 +94,7 @@ it("restores season groups, full season totals, named qualities and separate spe
     within(table).getByText("Season contains 2 episodes with total filesize: 3.00 KiB"),
   ).toBeInTheDocument();
   expect(within(table).getByText("HDTV")).toBeInTheDocument();
+  expect(within(table).getByText("HDTV")).toHaveClass("episode-quality", "hdtv");
   expect(screen.getByRole("link", { name: "Manual search Season 2" })).toHaveAttribute(
     "href",
     "/home/snatchSelection?showslug=tvdb123&season=2&episode=1&manual_search_type=season",
