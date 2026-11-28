@@ -236,6 +236,8 @@ class GitUpdateManager(UpdateManager):
             if branch:
                 app.BRANCH = branch
                 return branch
+        # A detached HEAD (or failed lookup) must not retain the configured branch.
+        app.BRANCH = ''
         return ''
 
     def check_for_update(self):
@@ -309,7 +311,7 @@ class GitUpdateManager(UpdateManager):
         if sys.version_info.major == 2:
             return False
 
-        return self._num_commits_ahead <= 0 or self._is_hard_reset_allowed()
+        return bool(self.branch) and (self._num_commits_ahead <= 0 or self._is_hard_reset_allowed())
 
     def update(self):
         """Call git pull origin <branch> in order to update the application.

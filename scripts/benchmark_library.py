@@ -73,7 +73,7 @@ def initialize(directory, port):
         'web_username': '', 'web_password': '', 'launch_browser': 0,
         'use_nzbs': 0, 'use_torrents': 0, 'use_download_handler': 0,
         'auto_update': 0, 'download_propers': 0, 'process_automatically': 0,
-        'root_dirs': '', 'branch': 'master', 'cache_dir': 'cache',
+        'root_dirs': '', 'cache_dir': 'cache',
         'log_dir': 'Logs', 'git_reset': 0,
     })
     application = Application()

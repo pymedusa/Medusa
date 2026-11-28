@@ -241,7 +241,8 @@ class CheckVersion(object):
         """
         if self.runs_in_docker():
             return DockerUpdateManager()
-        elif os.path.isdir(os.path.join(app.PROG_DIR, u'.git')):
+        elif os.path.exists(os.path.join(app.PROG_DIR, u'.git')):
+            # Linked worktrees and submodules use a .git pointer file.
             return GitUpdateManager()
 
         return SourceUpdateManager()
