@@ -112,3 +112,62 @@ Run the fixture and read-only guard checks with:
 ```sh
 .venv/bin/python -m unittest discover -s scripts -p 'test_benchmark_*.py'
 ```
+
+## Varied artwork and decoding stress test
+
+After creating the marked benchmark directory, optionally replace the synthetic
+posters with varied artwork:
+
+```sh
+.venv/bin/python scripts/benchmark_artwork.py
+```
+
+This downloads 1,000 distinct, unmodified TVmaze medium thumbnails into the
+synthetic shows' local cache paths. It does not download TV episodes or change
+their statuses. Source attribution, checksums, dimensions and byte counts are
+recorded in `artwork-manifest.json` outside the repository. The seeder preserves
+these cached images. Use fresh browser caches when comparing image workloads.
+
+The 2026-11-28 sample contains 1,000 unique 210 × 295 JPEGs, totaling 18,940,743
+bytes (18.06 MiB), versus the previous copies of a 2,149-byte placeholder. The
+Simpsons fixture additionally has a 2025 × 3000 poster and a 758 × 140 banner.
+These thumbnails are representative of small grid images, not 1,000 full-size
+posters; original-resolution artwork can cost considerably more to decode.
+
+On the 1280 × 800 local Chromium page, native lazy loading initially loaded 45
+of 1,001 posters. With varied artwork and the extra show, the pre-TanStack-table
+interaction sample had median filtering 32.1 ms, restoring posters 270.3 ms,
+poster sorting 149.7 ms, and table sorting 265.6 ms. Its 120-frame scrolling
+sample had no long tasks or frame intervals above 34 ms. This is a diagnostic
+sample, not a controlled estimate of the image-only performance difference.
+
+Evaluating `apps/web/scripts/benchmark-images.mjs` deliberately changes every
+poster in that document to eager loading and awaits image decoding. In this run,
+85 images had already loaded through earlier scrolling/interactions; the
+remaining images plus decoding completed in 6,145.6 ms locally. All 1,001 decoded
+successfully. There was one frame interval above 34 ms (66.7 ms maximum), and no
+recorded main-thread long tasks during that interval.
+
+The sum of width × height × 4 for these decoded images is 272,100,000 bytes
+(259.5 MiB). This is an RGBA pixel-count estimate, **not measured browser/GPU
+resident memory**. Reloading the document restores normal lazy loading. Raw
+measurements are `ui-images-eager.json` and
+`ui-performance-real-artwork-before-tables.json` in the benchmark directory.
+
+## Live development preview
+
+Keep the offline backend running on 8083, then start a separate Vite frontend:
+
+```sh
+MEDUSA_BACKEND_URL=http://127.0.0.1:8083 \
+MEDUSA_DEV_ORIGIN=https://lake.tail3275e2.ts.net:5243 \
+pnpm --filter @medusa/web dev --port 5244 --strictPort --bypass-lock
+```
+
+`--bypass-lock` permits this intentional second Vite process alongside the main
+library's dev server. Only port 5244 proxies to the benchmark; the default
+backend remains 8081. Tailscale HTTPS port 5243 now proxies to 5244. Both the
+local preview and HTTPS URL use HMR with the protocol/host/port of their browser
+URL, and include development-only TanStack tools. The write guard remains on
+the benchmark backend. Production performance measurements must continue to
+use 8083 directly, because Vite and devtools add development overhead.

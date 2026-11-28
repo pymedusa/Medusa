@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 const devOrigin = process.env.MEDUSA_DEV_ORIGIN
   ? new URL(process.env.MEDUSA_DEV_ORIGIN)
   : undefined;
-const target = "http://127.0.0.1:8081";
+const target = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:8081";
 const apiProxy = Object.fromEntries(
   [
     "/api",
@@ -51,14 +51,13 @@ export default defineConfig({
       ? {
           origin: devOrigin.origin,
           allowedHosts: [devOrigin.hostname],
-          hmr: {
-            protocol: devOrigin.protocol === "https:" ? "wss" : "ws",
-            host: devOrigin.hostname,
-            clientPort: Number(devOrigin.port || (devOrigin.protocol === "https:" ? 443 : 80)),
-          },
         }
       : {}),
-    proxy: { ...apiProxy, ...actionProxy, "/ws": { target: "ws://127.0.0.1:8081", ws: true } },
+    proxy: {
+      ...apiProxy,
+      ...actionProxy,
+      "/ws": { target: target.replace(/^http/, "ws"), ws: true },
+    },
   },
   test: {
     environment: "jsdom",

@@ -43,8 +43,11 @@
   }
   if (!cards().length) throw new Error("Start with the benchmark library in Poster layout");
   const titles = cards().map((card) => card.querySelector(".show-title").textContent);
-  if (titles.length !== 1000 || titles.some((title) => !title.startsWith("Benchmark Show "))) {
-    throw new Error("Expected exactly 1000 synthetic Benchmark Show records");
+  if (
+    titles.filter((title) => title.startsWith("Benchmark Show ")).length !== 1000 ||
+    titles.some((title) => !title.startsWith("Benchmark Show ") && title !== "The Simpsons")
+  ) {
+    throw new Error("Expected 1000 synthetic Benchmark Show records and optional Simpsons fixture");
   }
   const resources = performance
     .getEntriesByType("resource")
