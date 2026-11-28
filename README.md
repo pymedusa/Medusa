@@ -194,6 +194,19 @@ python start.py
 
 Open <http://localhost:8081> after startup.
 
+The Python web server uses FastAPI and Uvicorn. Interactive API documentation is
+available at `/docs`, with its OpenAPI schema at `/openapi.json` (both follow a
+configured web root). API requests support the existing API key, Basic, and JWT
+authentication methods. Browser sessions and live WebSocket notifications retain
+their existing URLs.
+
+Run the application through `start.py` so database initialization and background
+schedulers start alongside the web server. Use one application process per data
+directory; multiple Uvicorn workers would duplicate schedulers and in-memory
+application state. JSON API requests should send `Content-Type: application/json`;
+FastAPI validates request bodies and path parameters before invoking operations.
+
+
 Use the `develop` branch only for testing unreleased changes.
 
 On Windows, create and activate a virtual environment with `py -m venv .venv` and `.venv\Scripts\Activate.ps1` before installing requirements. A minimal equivalent setup is:

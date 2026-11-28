@@ -2,7 +2,6 @@
 """Request handler for logs."""
 from __future__ import unicode_literals
 
-import json
 import logging
 import threading
 from contextlib import contextmanager
@@ -44,7 +43,7 @@ valid_thread_names = [
     'SHOWUPDATER',
     'EPISODEUPDATER',
     'THREAD',
-    'TORNADO',
+    'FASTAPI',
     'DOWNLOADHANDLER',
     'TRAKTCHECKER',
 ]

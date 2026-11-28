@@ -1222,7 +1222,7 @@ class CMD_Logs(ApiCall):
         data = [line for line in read_loglines(formatter=text_type, max_lines=50,
                                                predicate=lambda l: filter_logline(l, min_level=min_level,
                                                                                   thread_name=lambda
-                                                                                  name: name != 'TORNADO'))]
+                                                                                  name: name != 'FASTAPI'))]
         return _responds(RESULT_SUCCESS, data)
 
 
