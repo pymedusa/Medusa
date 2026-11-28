@@ -1,3 +1,4 @@
+import type { SettingOptionContext } from "./setting-options";
 import { fieldKey, type FieldSpec } from "./configuration";
 import { SettingInput } from "./SettingInput";
 export function SettingControl({
@@ -5,21 +6,34 @@ export function SettingControl({
   value,
   onChange,
   onBlur,
+  optionContext,
 }: {
   spec: FieldSpec;
   value: string | boolean;
   onChange: (value: string | boolean) => void;
   onBlur: () => void;
+  optionContext?: SettingOptionContext;
 }) {
   const id = spec.id ?? `setting-${fieldKey(spec.path)}`;
   const labelFor = spec.path === "rootDirs" ? `${id}-add` : id;
   return (
     <div className="setting-row">
-      <label className="control-label" htmlFor={labelFor}>
-        {spec.label}
-      </label>
+      {spec.path === "logs.custom" ? (
+        <span className="control-label">{spec.label}</span>
+      ) : (
+        <label className="control-label" htmlFor={labelFor}>
+          {spec.label}
+        </label>
+      )}
       <div className="setting-content">
-        <SettingInput id={id} spec={spec} value={value} onChange={onChange} onBlur={onBlur} />
+        <SettingInput
+          id={id}
+          spec={spec}
+          value={value}
+          onChange={onChange}
+          onBlur={onBlur}
+          optionContext={optionContext}
+        />
         <p id={`${id}-hint`} className="setting-explanation">
           {spec.hint || (spec.type === "list" ? "One item per line, in priority order." : "")}
         </p>

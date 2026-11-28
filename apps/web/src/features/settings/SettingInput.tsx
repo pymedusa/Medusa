@@ -1,16 +1,38 @@
+import { SettingSelect } from "./SettingSelect";
 import { ServerPathInput } from "../../components/ServerPathInput";
 import { ThemeSelect } from "./ThemeSelect";
 import { RootDirectoryControl } from "./RootDirectoryControl";
 import { DefaultQualityControl } from "./DefaultQualityControl";
-import { choices, displayName, type FieldSpec } from "./configuration";
+import { type FieldSpec } from "./configuration";
+import { CustomLogsControl } from "./CustomLogsControl";
+import { SettingChoiceInput } from "./SettingChoiceInput";
+import {
+  hasDynamicSettingOptions,
+  staticSettingOptions,
+  type SettingOptionContext,
+} from "./setting-options";
 type Props = {
   id: string;
   spec: FieldSpec;
   value: string | boolean;
   onChange: (value: string | boolean) => void;
   onBlur: () => void;
+  optionContext?: SettingOptionContext;
 };
-export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
+export function SettingInput({ id, spec, value, onChange, onBlur, optionContext }: Props) {
+  if (spec.path === "logs.custom")
+    return <CustomLogsControl id={id} value={String(value)} onChange={onChange} />;
+  if (hasDynamicSettingOptions(spec.path))
+    return (
+      <SettingChoiceInput
+        id={id}
+        spec={spec}
+        value={value}
+        onChange={onChange}
+        onBlur={onBlur}
+        optionContext={optionContext}
+      />
+    );
   if (spec.path === "rootDirs")
     return <RootDirectoryControl id={id} value={String(value)} onChange={onChange} />;
   if (spec.path === "showDefaults.quality")
@@ -28,6 +50,8 @@ export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
       "logs.actualLogDir",
       "webInterface.httpsCert",
       "webInterface.httpsKey",
+      "sslCaBundle",
+      "git.path",
     ].includes(spec.path)
   )
     return (
@@ -38,7 +62,13 @@ export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
         value={String(value)}
         onChange={onChange}
         onBlur={onBlur}
-        includeFiles={/https(Cert|Key)$/.test(spec.path)}
+        includeFiles={[
+          "webInterface.httpsCert",
+          "webInterface.httpsKey",
+          "postProcessing.ffmpeg.path",
+          "sslCaBundle",
+          "git.path",
+        ].includes(spec.path)}
       />
     );
   if (spec.path === "layout.themeName")
@@ -56,27 +86,17 @@ export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
         aria-describedby={`${id}-hint`}
       />
     );
-  const options =
-    choices[spec.path] ??
-    spec.options?.map((option) => ({ value: option, label: displayName(option) }));
+  const options = staticSettingOptions(spec);
   if (options)
     return (
-      <select
+      <SettingSelect
         id={id}
-        aria-label={spec.label}
-        value={String(value)}
-        onChange={(event) => onChange(event.target.value)}
+        label={spec.label}
+        value={value}
+        onChange={onChange}
         onBlur={onBlur}
-      >
-        {!options.some((option) => option.value === String(value)) && (
-          <option value={String(value)}>{String(value) || "Not set"}</option>
-        )}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        options={options}
+      />
     );
   if (spec.type === "list")
     return (

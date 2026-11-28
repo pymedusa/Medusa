@@ -1,7 +1,9 @@
+import { settingOptionDependency } from "./setting-options";
 import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { refreshConfiguration } from "../../lib/refresh-configuration";
 import {
   changedPatch,
   displayName,
@@ -33,10 +35,7 @@ export function ConfigurationForm({
       onSave
         ? onSave(patch)
         : api<ConfigObject>("config/main", { method: "PATCH", body: JSON.stringify(patch) }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["configuration"] });
-      await queryClient.invalidateQueries({ queryKey: ["providers"] });
-    },
+    onSuccess: (_result, patch) => refreshConfiguration(queryClient, patch),
   });
   const form = useForm({
     defaultValues: initial,
@@ -80,18 +79,37 @@ export function ConfigurationForm({
           </div>
           <fieldset className="component-group-list">
             <legend className="sr-only">{displayName(group)}</legend>
-            {groupFields.map((spec) => (
-              <form.Field key={spec.path} name={`fields.${fieldKey(spec.path)}`}>
-                {(field) => (
-                  <SettingControl
-                    spec={spec}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    onBlur={field.handleBlur}
-                  />
-                )}
-              </form.Field>
-            ))}
+            {groupFields.map((spec) => {
+              const dependency = settingOptionDependency(spec.path);
+              return (
+                <form.Field key={spec.path} name={`fields.${fieldKey(spec.path)}`}>
+                  {(field) =>
+                    dependency ? (
+                      <form.Subscribe
+                        selector={(state) => state.values.fields[fieldKey(dependency)]}
+                      >
+                        {(dependentValue) => (
+                          <SettingControl
+                            spec={spec}
+                            value={field.state.value}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                            optionContext={{ [dependency]: dependentValue }}
+                          />
+                        )}
+                      </form.Subscribe>
+                    ) : (
+                      <SettingControl
+                        spec={spec}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                    )
+                  }
+                </form.Field>
+              );
+            })}
             <button className="button config_submitter" type="submit" disabled={save.isPending}>
               {save.isPending ? "Saving…" : "Save Changes"}
             </button>
