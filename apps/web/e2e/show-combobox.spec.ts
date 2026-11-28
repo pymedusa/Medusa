@@ -104,7 +104,7 @@ for (const theme of ["dark", "light"]) {
     expect(accessibility.violations).toEqual([]);
     await input.press("Tab");
     await expect(actions.getByRole("link", { name: "Edit", exact: true })).toBeFocused();
-    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(page.getByRole("listbox", { name: "Shows" })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(input).toHaveCSS("height", "25px");
     await input.click();
@@ -128,7 +128,7 @@ for (const mode of ["displayShow", "editShow"]) {
     await input.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/home/${mode}\\?showslug=tvdb910001000$`));
     await expect(input).toHaveValue("Fixture Show 1000");
-    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(page.getByRole("listbox", { name: "Shows" })).toHaveCount(0);
     expect(mutations).toEqual([]);
   });
 }

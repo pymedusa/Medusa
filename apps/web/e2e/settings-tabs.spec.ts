@@ -28,6 +28,7 @@ test.beforeEach(async ({ page }) => {
           showDefaults: { quality: 3 },
         },
         layout: { themeName: "dark" },
+        clients: { nzb: { enabled: true, method: "rss" } },
         postprocessing: { naming: { pattern: "%SN - S%0SE%0E - %EN" } },
         subtitles: { services: [{ name: "OpenSubtitles", enabled: true }] },
         metadata: { metadataProviders: { kodi: { name: "Kodi", id: "kodi", poster: false } } },
@@ -75,13 +76,13 @@ test("deep links, history and section navigation keep active settings content sy
     .locator(".config-tabs")
     .getByRole("link", { name: "Advanced Settings", exact: true })
     .click();
-  await expect(page.getByLabel("Default quality", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("GitHub personal access token", { exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByLabel("Theme", { exact: true })).toBeVisible();
   await page.goForward();
-  await expect(page.getByLabel("Default quality", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("GitHub personal access token", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Default quality", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("GitHub personal access token", { exact: true })).toBeVisible();
   await page.locator(".sub-menu").getByRole("link", { name: "Notifications", exact: true }).click();
   await expect(page.locator('.config-tabs a[aria-current="page"]')).toHaveText(
     "Home Theater / NAS",
