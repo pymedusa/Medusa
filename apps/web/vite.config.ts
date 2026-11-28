@@ -7,13 +7,27 @@ const devOrigin = process.env.MEDUSA_DEV_ORIGIN
   : undefined;
 const target = "http://127.0.0.1:8081";
 const apiProxy = Object.fromEntries(
-  ["/api", "/token", "/getkey", "/browser", "/images", "/image", "/cache"].map((path) => [
-    path,
-    target,
-  ]),
+  [
+    "/api",
+    "/apibuilder",
+    "/token",
+    "/getkey",
+    "/browser",
+    "/images",
+    "/image",
+    "/cache",
+    "/css",
+    "/js",
+    "/fonts",
+    "/calendar",
+    "/logout",
+    "/manage/manageTorrents",
+    "/errorlogs/clearerrors",
+    "/errorlogs/submit_errors",
+  ].map((path) => [path, target]),
 );
 const actionProxy = Object.fromEntries(
-  ["/home", "/config", "/manage", "/errorlogs", "/addShows", "/login", "/logout"].map((path) => [
+  ["/home", "/config", "/manage", "/errorlogs", "/addShows", "/history", "/login"].map((path) => [
     path,
     {
       target,
