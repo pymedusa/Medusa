@@ -1,5 +1,6 @@
 recursive-include medusa *.py
 graft themes
+graft static
 
 graft ext
 graft ext2

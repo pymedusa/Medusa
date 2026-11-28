@@ -51,13 +51,14 @@ from medusa.server.web.router import build_web_router
 from medusa.server.web.core.authentication import require_web_user
 from medusa.ws.handler import websocket_ui
 from medusa.server.proxy import UnixSocketProxyHeadersMiddleware
+from medusa.server.frontend import render_frontend
 
 from fastapi import Depends, FastAPI
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
-from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.staticfiles import StaticFiles
 import uvicorn
 
@@ -327,10 +328,12 @@ class AppWebServer(threading.Thread):
         self.app.add_api_websocket_route(ws_path, websocket_ui)
         self.app.add_api_websocket_route(ws_path + '/{path:path}', websocket_ui)
 
+        self.app.mount(root + '/react', StaticFiles(directory=os.path.join(app.PROG_DIR, 'static', 'web'), check_dir=False), name='react-assets')
+
         self.static_mounts = []
         for url_path, directory in (
             ('images', 'assets/img'), ('css', 'assets/css'),
-            ('js', 'assets/js'), ('fonts', 'assets/fonts'), ('vue/dist', 'vue'),
+            ('js', 'assets/js'), ('fonts', 'assets/fonts'),
         ):
             static = StaticFiles(directory=os.path.join(app.THEME_DATA_ROOT, directory), check_dir=False)
             self.static_mounts.append((static, directory))
@@ -343,13 +346,13 @@ class AppWebServer(threading.Thread):
         async def favicon():
             return FileResponse(os.path.join(app.THEME_DATA_ROOT, 'assets', 'img', 'ico', 'favicon.ico'))
 
-        async def vue_index():
-            return FileResponse(os.path.join(app.THEME_DATA_ROOT, 'index.html'))
+        def legacy_frontend():
+            return HTMLResponse(render_frontend())
 
         self.app.add_api_route(root + '/favicon.ico', favicon, methods=['GET', 'HEAD'], include_in_schema=False)
-        self.app.add_api_route(root + '/vue', vue_index, methods=['GET', 'HEAD'],
+        self.app.add_api_route(root + '/vue', legacy_frontend, methods=['GET', 'HEAD'],
                                dependencies=[Depends(require_web_user)], include_in_schema=False)
-        self.app.add_api_route(root + '/vue/{path:path}', vue_index, methods=['GET', 'HEAD'],
+        self.app.add_api_route(root + '/vue/{path:path}', legacy_frontend, methods=['GET', 'HEAD'],
                                dependencies=[Depends(require_web_user)], include_in_schema=False)
         self.app.include_router(build_web_router(root, self.settings))
 

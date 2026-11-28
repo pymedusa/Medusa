@@ -257,3 +257,35 @@ def test_ipv6_wildcard_listener(asgi_server_options, monkeypatch):
     finally:
         server.shutDown()
     assert not server.is_alive()
+
+
+@pytest.mark.parametrize('web_root', ['', '/medusa'])
+def test_packaged_react_assets_and_legacy_frontend(asgi_server_options, tmp_path, monkeypatch,
+                                                   web_root):
+    from fastapi.testclient import TestClient
+    from medusa import app
+    assets = tmp_path / 'static' / 'web' / 'assets'
+    assets.mkdir(parents=True)
+    (assets / 'app.js').write_text('window.medusa = true;')
+    (assets.parent / 'index.html').write_text(
+        '<html lang="en"><head><script src="./assets/app.js"></script></head>'
+        '<body><div id="root"></div></body></html>')
+    monkeypatch.setattr(app, 'PROG_DIR', str(tmp_path))
+    monkeypatch.setattr(app, 'WEB_USERNAME', '')
+    monkeypatch.setattr(app, 'WEB_PASSWORD', '')
+    asgi_server_options['web_root'] = web_root
+    server = core.AppWebServer(asgi_server_options)
+    with TestClient(server.app) as client:
+        asset = client.get(web_root + '/react/assets/app.js')
+        assert asset.status_code == 200
+        assert asset.text == 'window.medusa = true;'
+        for path in ('/vue', '/vue/', '/vue/home'):
+            page = client.get(web_root + path)
+            assert page.status_code == 200
+            assert web_root + '/react/assets/app.js' in page.text
+            assert 'dist/build.js' not in page.text
+        monkeypatch.setattr(app, 'WEB_USERNAME', 'admin')
+        monkeypatch.setattr(app, 'WEB_PASSWORD', 'secret')
+        unauthorized = client.get(web_root + '/vue', follow_redirects=False)
+        assert unauthorized.status_code == 302
+        assert unauthorized.headers['location'].startswith(web_root + '/login/')

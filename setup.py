@@ -55,7 +55,7 @@ def test_install_requires():
 def packages():
     result = []
 
-    for folder in ('medusa', 'ext', 'lib', 'themes'):
+    for folder in ('medusa', 'ext', 'lib', 'themes', 'static'):
         if os.path.isdir(os.path.join(here, folder)):
             result.append(folder)
 
