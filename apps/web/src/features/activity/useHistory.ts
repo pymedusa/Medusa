@@ -1,13 +1,25 @@
 import { queryKeys } from "../../lib/query-keys";
+import type { SortingState, PaginationState, Updater } from "@tanstack/react-table";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, webRequest } from "../../lib/api";
+import { api, apiPage, webRequest } from "../../lib/api";
 import { refreshConfiguration } from "../../lib/refresh-configuration";
 import { jsonBody, record, rows } from "./data";
 import type { Row } from "./data";
 export function useHistory(downloads: boolean) {
   const client = useQueryClient();
-  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
+  const [sorting, setSorting] = useState<SortingState>([{ id: "actionDate", desc: true }]);
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const page = pagination.pageIndex + 1;
+  function changeFilters(next: Record<string, string>) {
+    setFilters(next);
+    setPagination((value) => ({ ...value, pageIndex: 0 }));
+  }
+  function changeSorting(updater: Updater<SortingState>) {
+    setSorting((value) => (typeof updater === "function" ? updater(value) : updater));
+    setPagination((value) => ({ ...value, pageIndex: 0 }));
+  }
   const [confirm, setConfirm] = useState("");
   const [selectedLayout, setLayout] = useState<string | null>(null);
   const settings = useQuery({
@@ -17,22 +29,30 @@ export function useHistory(downloads: boolean) {
   const layout = downloads
     ? "detailed"
     : (selectedLayout ?? String(settings.data?.history ?? "detailed"));
-  const configuredLimit = Number(settings.data?.historyLimit ?? 100);
-  const limit = Number.isFinite(configuredLimit)
-    ? Math.max(1, Math.min(1000, Math.trunc(configuredLimit)))
-    : 100;
+  const limit = pagination.pageSize;
   const saveLayout = useMutation({
     mutationFn: (value: string) =>
       api("config/main", { ...jsonBody({ layout: { history: value } }), method: "PATCH" }),
     onSuccess: (_result, history) => refreshConfiguration(client, { layout: { history } }),
   });
   const title = downloads ? "Downloads" : "History";
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+    sort: JSON.stringify(
+      sorting.map((item) => ({ field: item.id, type: item.desc ? "desc" : "asc" })),
+    ),
+    filter: JSON.stringify({
+      columnFilters: {
+        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== "")),
+        ...(downloads ? { statusName: 2 } : {}),
+      },
+    }),
+  });
+  if (layout === "compact") params.set("compact", "true");
   const query = useQuery({
-    queryKey: queryKeys.history({ page, downloads, layout, limit }),
-    queryFn: () =>
-      api<unknown>(
-        `history?page=${page}&limit=${limit}${layout === "compact" ? "&compact=true" : ""}${downloads ? `&filter=${encodeURIComponent(JSON.stringify({ columnFilters: { statusName: 2 } }))}` : ""}`,
-      ),
+    queryKey: [...queryKeys.history({ page, downloads, layout, limit }), sorting, filters],
+    queryFn: () => apiPage<Row>(`history?${params}`),
     refetchInterval: downloads ? 15000 : false,
   });
   const mutation = useMutation({
@@ -44,12 +64,20 @@ export function useHistory(downloads: boolean) {
   });
   const data =
     layout === "compact"
-      ? rows(query.data).map((group) => ({ ...record(rows(group.rows)[0]), ...group }))
-      : rows(query.data);
+      ? rows(query.data?.data).map((group) => ({ ...record(rows(group.rows)[0]), ...group }))
+      : rows(query.data?.data);
   return {
     page,
     limit,
-    setPage,
+    filters,
+    changeFilters,
+    remote: {
+      sorting,
+      onSortingChange: changeSorting,
+      pagination,
+      onPaginationChange: setPagination,
+      total: query.data?.total ?? 0,
+    },
     confirm,
     setConfirm,
     layout,

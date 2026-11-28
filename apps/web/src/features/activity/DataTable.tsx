@@ -5,23 +5,33 @@ import type { ReactNode } from "react";
 import { flexRender } from "@tanstack/react-table";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { useDataTable } from "./useDataTable";
-import type { DataColumn } from "./useDataTable";
+import type { DataColumn, RemoteTable } from "./useDataTable";
 import { field, text } from "./data";
 import type { Row } from "./data";
 
-type Field = { key: string; label: string; render?: (row: Row) => ReactNode };
+type Field = { key: string; label: string; render?: (row: Row) => ReactNode; sortable?: boolean };
 type Props = {
   data: Row[];
+  remote?: RemoteTable;
   fields: Field[];
   caption: string;
   selected?: RowSelectionState;
   onSelectionChange?: (value: RowSelectionState) => void;
   rowId?: (row: Row, index: number) => string;
 };
-export function DataTable({ data, fields, caption, selected, onSelectionChange, rowId }: Props) {
+export function DataTable({
+  data,
+  fields,
+  caption,
+  selected,
+  onSelectionChange,
+  rowId,
+  remote,
+}: Props) {
   const columns = useMemo<DataColumn[]>(() => {
     const result: DataColumn[] = fields.map((item) => ({
       id: item.key,
+      enableSorting: item.sortable !== false,
       header: item.label,
       accessorFn: (row) => text(field(row, item.key)),
       cell: ({ row }) =>
@@ -42,13 +52,16 @@ export function DataTable({ data, fields, caption, selected, onSelectionChange, 
     selected,
     onSelectionChange,
     rowId,
+    remote,
   );
   return (
     <div className="panel">
-      <label className="field">
-        Filter {caption.toLowerCase()}
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-      </label>
+      {!remote && (
+        <label className="field">
+          Filter {caption.toLowerCase()}
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <caption className="sr-only">{caption}</caption>
@@ -123,7 +136,9 @@ export function DataTable({ data, fields, caption, selected, onSelectionChange, 
         >
           Next
         </button>
-        <span className="muted">{table.getFilteredRowModel().rows.length} records</span>
+        <span className="muted">
+          {remote?.total ?? table.getFilteredRowModel().rows.length} records
+        </span>
       </div>
     </div>
   );

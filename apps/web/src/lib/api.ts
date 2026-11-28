@@ -97,3 +97,24 @@ export async function fetchAll<T>(path: string): Promise<T[]> {
     if (rows.length < 1000) return results;
   }
 }
+
+/** Read a server-paginated collection without discarding its total count. */
+export async function apiPage<T>(path: string): Promise<{ data: T[]; total: number }> {
+  const token = await sessionToken();
+  const response = await fetch(`${webRoot}/api/v2/${path.replace(/^\//, "")}`, {
+    credentials: "same-origin",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+  });
+  try {
+    const data = await read<T[]>(response);
+    const count = Number(response.headers.get("X-Pagination-Count"));
+    return {
+      data,
+      total:
+        response.headers.has("X-Pagination-Count") && Number.isFinite(count) ? count : data.length,
+    };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) clearSession();
+    throw error;
+  }
+}

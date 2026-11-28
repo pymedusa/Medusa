@@ -8,7 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { api, webRequest } from "../../lib/api";
+import { api, apiPage, webRequest } from "../../lib/api";
 import { ActivityPage } from "./ActivityPage";
 import { ErrorLogsPage } from "./ErrorLogsPage";
 import { HistoryPage } from "./HistoryPage";
@@ -18,7 +18,12 @@ import { SchedulePage } from "./SchedulePage";
 import { StatusPage } from "./StatusPage";
 import { SystemPage } from "./SystemPage";
 
-vi.mock("../../lib/api", () => ({ api: vi.fn(), webRequest: vi.fn(), webRoot: "" }));
+vi.mock("../../lib/api", () => ({
+  api: vi.fn(),
+  apiPage: vi.fn(),
+  webRequest: vi.fn(),
+  webRoot: "",
+}));
 const layout = {
   history: "detailed",
   historyLimit: 25,
@@ -65,6 +70,10 @@ beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   window.history.replaceState({}, "", "/");
   vi.mocked(webRequest).mockResolvedValue({});
+  vi.mocked(apiPage).mockImplementation(async (path) => ({
+    data: (await api(path)) as never[],
+    total: 1,
+  }));
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (options?.method) return { message: "Fixture operation accepted" };
     if (path === "config/layout") return layout;
@@ -315,4 +324,37 @@ it("shows processing paths from queue config objects on both status and manual p
   mount(<PostProcessPage />);
   expect(await screen.findByText("/downloads/nested")).toBeInTheDocument();
   expect(screen.getByText("Output: /downloads/nested")).toBeInTheDocument();
+});
+
+it("history uses one server paginator, global sort and remote filters", async () => {
+  vi.mocked(apiPage).mockResolvedValue({
+    data: [{ episodeTitle: "Remote page", actionDate: "2026-01-02" }],
+    total: 70,
+  });
+  mount(<HistoryPage />);
+  await screen.findByText("Remote page");
+  expect(screen.getAllByRole("button", { name: "Next" })).toHaveLength(1);
+  expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+  expect(
+    new URL(vi.mocked(apiPage).mock.calls.at(-1)![0], "http://fixture/").searchParams.get("sort"),
+  ).toBe('[{"field":"actionDate","type":"desc"}]');
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await waitFor(() => expect(vi.mocked(apiPage).mock.calls.at(-1)![0]).toContain("page=2"));
+  fireEvent.change(screen.getByLabelText("Filter Release"), {
+    target: { value: "outside first batch" },
+  });
+  await waitFor(() => {
+    const params = new URL(vi.mocked(apiPage).mock.calls.at(-1)![0], "http://fixture/")
+      .searchParams;
+    expect(params.get("page")).toBe("1");
+    expect(JSON.parse(params.get("filter")!)).toEqual({
+      columnFilters: { resource: "outside first batch" },
+    });
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Date ↓/ }));
+  await waitFor(() =>
+    expect(
+      new URL(vi.mocked(apiPage).mock.calls.at(-1)![0], "http://fixture/").searchParams.get("sort"),
+    ).not.toBe('[{"field":"actionDate","type":"desc"}]'),
+  );
 });

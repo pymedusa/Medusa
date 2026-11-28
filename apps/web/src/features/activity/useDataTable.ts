@@ -13,7 +13,13 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import type { ColumnDef, RowSelectionState, SortingState } from "@tanstack/react-table";
+import type {
+  ColumnDef,
+  RowSelectionState,
+  SortingState,
+  OnChangeFn,
+  PaginationState,
+} from "@tanstack/react-table";
 import type { Row } from "./data";
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
@@ -28,12 +34,20 @@ export const dataTableFeatures = tableFeatures({
   sortFns: { alphanumeric: sortFn_alphanumeric },
 });
 export type DataColumn = ColumnDef<typeof dataTableFeatures, Row>;
+export type RemoteTable = {
+  sorting: SortingState;
+  onSortingChange: OnChangeFn<SortingState>;
+  pagination: PaginationState;
+  onPaginationChange: OnChangeFn<PaginationState>;
+  total: number;
+};
 export function useDataTable(
   data: Row[],
   columns: DataColumn[],
   selected: RowSelectionState | undefined,
   onSelectionChange: ((value: RowSelectionState) => void) | undefined,
   rowId: ((row: Row, index: number) => string) | undefined,
+  remote?: RemoteTable,
 ) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState("");
@@ -44,8 +58,18 @@ export function useDataTable(
     getRowId: rowId,
     defaultColumn: { sortFn: "alphanumeric" },
     globalFilterFn: "includesString",
-    state: { sorting, globalFilter: search, rowSelection: selected ?? {} },
-    onSortingChange: setSorting,
+    manualSorting: Boolean(remote),
+    manualFiltering: Boolean(remote),
+    manualPagination: Boolean(remote),
+    rowCount: remote?.total,
+    state: {
+      sorting: remote?.sorting ?? sorting,
+      globalFilter: search,
+      rowSelection: selected ?? {},
+      ...(remote ? { pagination: remote.pagination } : {}),
+    },
+    onSortingChange: remote?.onSortingChange ?? setSorting,
+    onPaginationChange: remote?.onPaginationChange,
     onGlobalFilterChange: setSearch,
     onRowSelectionChange: (updater) =>
       onSelectionChange?.(typeof updater === "function" ? updater(selected ?? {}) : updater),

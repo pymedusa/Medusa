@@ -1,8 +1,9 @@
 import { DisplayDate } from "../../components/DisplayDate";
 import { useHistory } from "./useHistory";
+import { HistoryFilters } from "./HistoryFilters";
 import { HistoryEvents } from "./HistoryEvents";
 import { DataTable } from "./DataTable";
-import { message, rows, text } from "./data";
+import { message, rows } from "./data";
 import type { Row } from "./data";
 const columns = [
   {
@@ -10,11 +11,11 @@ const columns = [
     label: "Date",
     render: (row: Row) => <DisplayDate value={row.actionDate} seconds />,
   },
-  { key: "episodeTitle", label: "Episode" },
+  { key: "episodeTitle", label: "Episode", sortable: false },
   { key: "statusName", label: "Action" },
   { key: "clientStatus", label: "Download status" },
-  { key: "resource", label: "Release" },
-  { key: "provider.name", label: "Provider" },
+  { key: "resource", label: "Release", sortable: false },
+  { key: "provider.name", label: "Provider", sortable: false },
 ];
 const compactColumns = [
   columns[0],
@@ -27,9 +28,9 @@ const compactColumns = [
 ];
 export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
   const {
-    page,
-    limit,
-    setPage,
+    filters,
+    changeFilters,
+    remote,
     confirm,
     setConfirm,
     layout,
@@ -106,32 +107,21 @@ export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
           {message(query.error ?? mutation.error)}
         </p>
       )}
+      <HistoryFilters
+        filters={filters}
+        onChange={changeFilters}
+        downloads={downloads}
+        pageSize={remote.pagination.pageSize}
+        onPageSizeChange={(pageSize) => remote.onPaginationChange({ pageSize, pageIndex: 0 })}
+      />
       {query.data !== undefined && (
         <DataTable
+          remote={remote}
           data={data}
           fields={layout === "compact" ? compactColumns : columns}
           caption={title}
         />
       )}
-      <div className="toolbar">
-        <button
-          type="button"
-          className="button secondary"
-          disabled={page === 1}
-          onClick={() => setPage(page - 1)}
-        >
-          Previous {limit}
-        </button>
-        <span>Batch {text(page)}</span>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={rows(query.data).length < limit}
-          onClick={() => setPage(page + 1)}
-        >
-          Next {limit}
-        </button>
-      </div>
     </section>
   );
 }
