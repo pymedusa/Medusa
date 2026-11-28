@@ -4,6 +4,8 @@ import { FeaturePage } from "./components/FeaturePage";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { RouteError } from "./components/RouteError";
 import { webRoot } from "./lib/api";
+import { queryClient } from "./lib/query-client";
+import { loadShowDocument } from "./lib/load-show-document";
 const root = createRootRoute({
   component: RootLayout,
   notFoundComponent: NotFoundPage,
@@ -31,7 +33,12 @@ const paths = [
   "/errorlogs/viewlog",
 ] as const;
 const routes = paths.map((path) =>
-  createRoute({ getParentRoute: () => root, path, component: FeaturePage }),
+  createRoute({
+    getParentRoute: () => root,
+    path,
+    component: FeaturePage,
+    beforeLoad: ({ location }) => loadShowDocument(location, queryClient),
+  }),
 );
 export const router = createRouter({
   routeTree: root.addChildren(routes),

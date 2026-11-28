@@ -26,4 +26,18 @@ describe("original Medusa URLs", () => {
   ])("does not invent %s", (path) => {
     expect(pageInfo(path, "").feature).toBe("notFound");
   });
+  it.each(["displayShow", "editShow", "snatchSelection", "testRename"])(
+    "rejects an invalid show reference for %s",
+    (page) => {
+      for (const query of [
+        "",
+        "?showslug=",
+        "?showslug=wrong",
+        "?showslug=tvdb1/extra",
+        "?showslug=tvdb1&showslug=tvdb2",
+      ]) {
+        expect(pageInfo(`/home/${page}`, query).feature).toBe("notFound");
+      }
+    },
+  );
 });

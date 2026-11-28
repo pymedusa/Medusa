@@ -1,4 +1,5 @@
 /** Original Medusa route names and query parameters remain public contracts. */
+import { isShowDocument, showDocumentSlug } from "./show-document";
 type Feature =
   | "library"
   | "show"
@@ -33,6 +34,7 @@ export function pageInfo(path: string, search: string): PageInfo {
   const parts = path.replace(/\/$/, "").split("/").filter(Boolean);
   const query = new URLSearchParams(search);
   const result: PageInfo = { feature: "notFound", slug: query.get("showslug") ?? "", section: "" };
+  if (isShowDocument(path) && !showDocumentSlug(search)) return result;
   const simple: Record<string, Feature> = {
     "": "library",
     home: "library",

@@ -2,6 +2,7 @@ import { devtools } from "@tanstack/devtools-vite";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { showDocuments } from "./vite-show-documents.ts";
 const devOrigin = process.env.MEDUSA_DEV_ORIGIN
   ? new URL(process.env.MEDUSA_DEV_ORIGIN)
   : undefined;
@@ -40,6 +41,7 @@ const actionProxy = Object.fromEntries(
 );
 export default defineConfig({
   plugins: [
+    showDocuments(target),
     devtools({ eventBusConfig: { enabled: false }, consolePiping: { enabled: false } }),
     react(),
     tailwindcss(),

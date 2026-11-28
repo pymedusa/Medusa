@@ -50,6 +50,7 @@ from medusa.server.web.core import (
 from medusa.show.show import Show
 from medusa.tv.cache import Cache
 from medusa.tv.series import Series, SeriesIdentifier
+from medusa.server.web.show_document import show_document
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -609,7 +610,7 @@ class Home(WebRoot):
 
         Rendered by the React frontend.
         """
-        return PageTemplate(rh=self, filename='index.mako').render()
+        return show_document(query_args.get('showslug'))
 
     # TODO: Move to apiv2
     def pickManualSearch(self, provider=None, identifier=None):
@@ -678,7 +679,7 @@ class Home(WebRoot):
 
         Rendered by the React frontend.
         """
-        return PageTemplate(rh=self, filename='index.mako').render()
+        return show_document(query_args.get('showslug'))
 
     def editShow(self, **query_args):
         """
@@ -686,7 +687,7 @@ class Home(WebRoot):
 
         Rendered by the React frontend.
         """
-        return PageTemplate(rh=self, filename='index.mako').render()
+        return show_document(query_args.get('showslug'))
 
     # TODO: Move to apiv2
     def togglePause(self, showslug=None):
@@ -788,7 +789,7 @@ class Home(WebRoot):
 
         Rendered by the React frontend.
         """
-        return PageTemplate(rh=self, filename='index.mako').render()
+        return show_document(query_args.get('showslug'))
 
     # TODO: Move to apiv2 (used by subtitle-search.vue)
     def searchEpisodeSubtitles(self, showslug=None, season=None, episode=None, lang=None):

@@ -19,7 +19,7 @@ export function clearSession() {
   pendingToken = null;
 }
 async function read<T>(response: Response): Promise<T> {
-  if (response.status === 204 || response.headers.get("content-length") === "0")
+  if (response.ok && (response.status === 204 || response.headers.get("content-length") === "0"))
     return undefined as T;
   const text = await response.text();
   let value: unknown = text;

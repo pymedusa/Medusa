@@ -2,11 +2,12 @@ import { ShowActions } from "./ShowActions";
 import { queryKeys } from "../../lib/query-keys";
 import { SeasonNavigation } from "./SeasonNavigation";
 import { useSeasonJump } from "./useSeasonJump";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppLink } from "../../components/AppLink";
 import { api } from "../../lib/api";
+import { useShowDocument } from "../../lib/use-show-document";
 import { AliasesEditor } from "./AliasesEditor";
 import { ChangeIndexerPanel } from "./ChangeIndexerPanel";
 import { EpisodesPanel } from "./EpisodesPanel";
@@ -14,7 +15,7 @@ import { SearchTemplatesEditor } from "./SearchTemplatesEditor";
 import { ShowAdvancedForm } from "./ShowAdvancedForm";
 import { ShowEditForm } from "./ShowEditForm";
 import { ShowSummary } from "./ShowSummary";
-import { errorText, json, showPath, type LibraryShow } from "./library-data";
+import { errorText, json, showPath } from "./library-data";
 import "./library.css";
 
 export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
@@ -22,10 +23,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState("Main");
-  const show = useQuery({
-    queryKey: queryKeys.show({ slug }),
-    queryFn: () => api<LibraryShow>(`series/${slug}?detailed=true`),
-  });
+  const show = useShowDocument(slug);
   const action = useMutation({
     mutationFn: (operation: "pause" | "update" | "rescan" | "remove") => {
       if (operation === "pause")
