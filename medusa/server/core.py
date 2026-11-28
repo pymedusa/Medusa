@@ -48,17 +48,15 @@ from medusa.server.api.v2.series_operation import SeriesOperationHandler
 from medusa.server.api.v2.stats import StatsHandler
 from medusa.server.api.v2.system import SystemHandler
 from medusa.server.web.router import build_web_router
-from medusa.server.web.core.authentication import require_web_user
 from medusa.ws.handler import websocket_ui
 from medusa.server.proxy import UnixSocketProxyHeadersMiddleware
-from medusa.server.frontend import render_frontend
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
-from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.staticfiles import StaticFiles
 import uvicorn
 
@@ -348,14 +346,7 @@ class AppWebServer(threading.Thread):
         async def favicon():
             return FileResponse(os.path.join(app.THEME_DATA_ROOT, 'assets', 'img', 'ico', 'favicon.ico'))
 
-        def legacy_frontend():
-            return HTMLResponse(render_frontend())
-
         self.app.add_api_route(root + '/favicon.ico', favicon, methods=['GET', 'HEAD'], include_in_schema=False)
-        self.app.add_api_route(root + '/vue', legacy_frontend, methods=['GET', 'HEAD'],
-                               dependencies=[Depends(require_web_user)], include_in_schema=False)
-        self.app.add_api_route(root + '/vue/{path:path}', legacy_frontend, methods=['GET', 'HEAD'],
-                               dependencies=[Depends(require_web_user)], include_in_schema=False)
         build_web_router(root, self.settings, router=self.app)
 
     def change_theme(self):

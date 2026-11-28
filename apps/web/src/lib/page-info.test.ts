@@ -3,8 +3,6 @@ import { pageInfo } from "./page-info";
 describe("original Medusa URLs", () => {
   it.each([
     ["/home/", "", "library", ""],
-    ["/vue", "", "library", ""],
-    ["/vue/home/displayShow", "?showslug=tvdb123", "show", "tvdb123"],
     ["/home/displayShow", "?showslug=tvdb123", "show", "tvdb123"],
     ["/home/editShow", "?showslug=tvdb123", "show", "tvdb123"],
     ["/home/snatchSelection", "?showslug=tvdb123&season=1&episode=2", "search", "tvdb123"],
@@ -16,6 +14,8 @@ describe("original Medusa URLs", () => {
     expect(pageInfo(path, query)).toMatchObject({ feature, slug });
   });
   it.each([
+    "/vue",
+    "/vue/home/displayShow",
     "/library",
     "/shows/tvdb123",
     "/add-shows",

@@ -260,7 +260,7 @@ def test_ipv6_wildcard_listener(asgi_server_options, monkeypatch):
 
 
 @pytest.mark.parametrize('web_root', ['', '/medusa'])
-def test_packaged_react_assets_and_legacy_frontend(asgi_server_options, tmp_path, monkeypatch,
+def test_packaged_react_assets_without_retired_development_routes(asgi_server_options, tmp_path, monkeypatch,
                                                    web_root):
     from fastapi.testclient import TestClient
     from medusa import app
@@ -279,14 +279,11 @@ def test_packaged_react_assets_and_legacy_frontend(asgi_server_options, tmp_path
         asset = client.get(web_root + '/react/assets/app.js')
         assert asset.status_code == 200
         assert asset.text == 'window.medusa = true;'
-        for path in ('/vue', '/vue/', '/vue/home'):
-            page = client.get(web_root + path)
-            assert page.status_code == 200
-            assert web_root + '/react/assets/app.js' in page.text
-            assert 'dist/build.js' not in page.text
+        assert not any(getattr(route, 'path', '').startswith(web_root + '/vue')
+                       for route in server.app.routes)
         monkeypatch.setattr(app, 'WEB_USERNAME', 'admin')
         monkeypatch.setattr(app, 'WEB_PASSWORD', 'secret')
-        unauthorized = client.get(web_root + '/vue', follow_redirects=False)
+        unauthorized = client.get(web_root + '/home/', follow_redirects=False)
         assert unauthorized.status_code == 302
         assert unauthorized.headers['location'].startswith(web_root + '/login/')
 

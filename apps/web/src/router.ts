@@ -12,8 +12,6 @@ const root = createRootRoute({
 const paths = [
   "/",
   "/home",
-  "/vue",
-  "/vue/$",
   "/home/$section",
   "/addShows",
   "/addShows/$section",

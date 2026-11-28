@@ -31,13 +31,11 @@ const management: Record<string, string> = {
 };
 export function pageInfo(path: string, search: string): PageInfo {
   const parts = path.replace(/\/$/, "").split("/").filter(Boolean);
-  if (parts[0] === "vue" && parts.length > 1) parts.shift();
   const query = new URLSearchParams(search);
   const result: PageInfo = { feature: "notFound", slug: query.get("showslug") ?? "", section: "" };
   const simple: Record<string, Feature> = {
     "": "library",
     home: "library",
-    vue: "library",
     addRecommended: "recommended",
     schedule: "activity",
     history: "activity",
