@@ -5,4 +5,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type EpisodeHandlerPatch0Body = { [key: string]: unknown };
+export interface EpisodeStatistics {
+  downloaded: number;
+  snatched: number;
+  total: number;
+}

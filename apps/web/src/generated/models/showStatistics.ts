@@ -5,4 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type SeriesHandlerPatch0Body = { [key: string]: unknown };
+export interface ShowStatistics {
+  active: number;
+  total: number;
+}

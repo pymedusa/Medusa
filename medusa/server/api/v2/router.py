@@ -3,13 +3,14 @@ import inspect
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Path, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from medusa.server.api.v2.base import require_api_auth
 from medusa.server.api.v2.models import BODY_MODELS, BODY_OPTIONAL
 
 
-def _endpoint(controller, method, parameters):
+def _endpoint(controller, method, parameters, response_model=None):
     """Expose each operation as a synchronous endpoint (FastAPI runs its pool)."""
     def endpoint(request: Request, response: Response, **values):
         body = values.pop('body', None)
@@ -21,7 +22,9 @@ def _endpoint(controller, method, parameters):
         arguments = {name: None for name, _ in parameters}
         arguments.update(values)
         result = getattr(operation, method.lower())(**arguments)
-        return result if isinstance(result, Response) else operation._ok(data=result)
+        if isinstance(result, Response) or response_model is not None:
+            return result
+        return operation._ok(data=result)
 
     endpoint.__name__ = '{}_{}'.format(controller.name.replace('-', '_'), method.lower())
     endpoint.__doc__ = inspect.getdoc(getattr(controller, method.lower()))
@@ -47,7 +50,9 @@ def build_api_router(controllers, prefix='/api/v2'):
             for method in ('GET', 'POST', 'PUT', 'PATCH', 'DELETE'):
                 if not hasattr(controller, method.lower()):
                     continue
-                endpoint = _endpoint(controller, method, all_params)
+                response_model = getattr(controller, 'response_models', {}).get((method, count))
+                response_class = JSONResponse if response_model else Response
+                endpoint = _endpoint(controller, method, all_params, response_model)
                 parameters = [
                     inspect.Parameter('request', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Request),
                     inspect.Parameter('response', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Response),
@@ -72,8 +77,10 @@ def build_api_router(controllers, prefix='/api/v2'):
                 route_name = '{}_{}_{}'.format(controller.__name__, method.lower(), count)
                 router.add_api_route(path, endpoint, methods=[method], dependencies=dependencies,
                                      tags=[parent.name if parent else controller.name],
-                                     operation_id=route_name, response_class=Response, response_model=None)
+                                     operation_id=route_name, response_class=response_class,
+                                     response_model=response_model)
                 # Preserve URLs with trailing slashes without redirecting POST bodies.
                 router.add_api_route(path + '/', endpoint, methods=[method], dependencies=dependencies,
-                                     include_in_schema=False, response_class=Response, response_model=None)
+                                     include_in_schema=False, response_class=response_class,
+                                     response_model=response_model)
     return router

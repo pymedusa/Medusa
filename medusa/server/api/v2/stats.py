@@ -19,6 +19,7 @@ from medusa.common import (
 )
 from medusa.network_timezones import parse_date_time
 from medusa.server.api.v2.base import ApiController
+from medusa.server.api.v2.response_models import OverallStatistics
 from medusa.show.show import Show
 
 from six.moves import map
@@ -35,6 +36,7 @@ class StatsHandler(ApiController):
     path_param = None
     #: allowed HTTP methods
     allowed_methods = ('GET', )
+    response_models = {('GET', 0): OverallStatistics}
 
     def get(self, identifier):
         """Query statistics.
@@ -49,7 +51,9 @@ class StatsHandler(ApiController):
         else:
             return self._not_found('Statistics not found')
 
-        return self._ok(data=data)
+        # The base route uses FastAPI's response model for validation and JSON
+        # serialization; identifier variants retain their existing response types.
+        return data if identifier is None else self._ok(data=data)
 
 
 def overall_stats():
