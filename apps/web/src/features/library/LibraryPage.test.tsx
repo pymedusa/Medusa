@@ -1,3 +1,5 @@
+import { api } from "../../lib/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, type ReactNode } from "react";
@@ -6,6 +8,14 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { LibraryPage } from "./LibraryPage";
 import { showPath } from "./library-data";
 
+vi.mock("../../lib/api", () => ({
+  webRoot: "",
+  api: vi.fn(async (path: string) =>
+    path === "config/layout"
+      ? { home: "poster", posterSortdir: 1, posterSortby: "name", selectedRootIndex: -1 }
+      : { rootDirs: [] },
+  ),
+}));
 vi.mock("@tanstack/react-db", () => ({ useLiveQuery: vi.fn() }));
 vi.mock("../../lib/collections", () => ({ showsCollection: {} }));
 vi.mock("../../components/AppLink", () => ({
@@ -23,7 +33,13 @@ it("preserves the original empty library controls and add-show URL", () => {
     isLoading: false,
     isLoadingError: false,
   } as unknown as ReturnType<typeof useLiveQuery>);
-  render(<LibraryPage />);
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LibraryPage />
+    </QueryClientProvider>,
+  );
   expect(screen.getByRole("heading", { name: "Show List" })).toBeInTheDocument();
   expect(screen.getByLabelText("Filter Show Name")).toBeInTheDocument();
   expect(screen.getByLabelText("Sort direction")).toHaveValue("ascending");
@@ -44,7 +60,13 @@ it("switches layout and filters while keeping original show links", async () => 
     isLoadingError: false,
   } as unknown as ReturnType<typeof useLiveQuery>);
   const user = userEvent.setup();
-  render(<LibraryPage />);
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LibraryPage />
+    </QueryClientProvider>,
+  );
   await user.selectOptions(screen.getByLabelText("Layout"), "simple");
   await user.type(screen.getByLabelText("Filter Show Name"), "Example");
   expect(screen.getByRole("link", { name: "Example Show" })).toHaveAttribute(
@@ -52,6 +74,10 @@ it("switches layout and filters while keeping original show links", async () => 
     "/home/displayShow?showslug=tvdb123",
   );
   expect(screen.queryByRole("link", { name: "Other Show" })).not.toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith("config/main", {
+    method: "PATCH",
+    body: JSON.stringify({ layout: { home: "simple" } }),
+  });
 });
 it("shows load errors without pretending the library is empty", () => {
   liveQuery.mockReturnValue({
@@ -59,7 +85,13 @@ it("shows load errors without pretending the library is empty", () => {
     isLoading: false,
     isLoadingError: true,
   } as unknown as ReturnType<typeof useLiveQuery>);
-  render(<LibraryPage />);
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LibraryPage />
+    </QueryClientProvider>,
+  );
   expect(screen.getByRole("alert")).toHaveTextContent("Could not load your library");
   expect(screen.queryByText(/Please add a show/)).not.toBeInTheDocument();
 });

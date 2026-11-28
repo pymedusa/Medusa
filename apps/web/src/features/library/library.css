@@ -218,3 +218,21 @@
         margin: 0 16px 12px 0;
     }
 }
+.legacy-show-poster progress {
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    margin-bottom: 6px;
+    accent-color: #5cb85c;
+    background: #444;
+}
+.legacy-show-poster progress::-webkit-progress-bar {
+    background: #444;
+}
+.legacy-show-poster progress::-webkit-progress-value {
+    background: #5cb85c;
+}
+.legacy-show-poster progress::-moz-progress-bar {
+    background: #5cb85c;
+}

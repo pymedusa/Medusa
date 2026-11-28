@@ -1,3 +1,4 @@
+import { useLibraryLayout } from "./use-library-layout";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useState } from "react";
 import { showsCollection } from "../../lib/collections";
@@ -6,23 +7,67 @@ import "./library.css";
 
 export function LibraryPage() {
   const [filter, setFilter] = useState("");
-  const [direction, setDirection] = useState("ascending");
-  const [sort, setSort] = useState("title");
-  const [layout, setLayout] = useState("poster");
-  const [posterSize, setPosterSize] = useState(175);
+  const {
+    stats,
+    layout,
+    direction,
+    sort,
+    posterSize,
+    rootDirs,
+    selectedRoot,
+    setLayout,
+    setDirection,
+    setSort,
+    setPosterSize,
+    setRoot,
+    error,
+  } = useLibraryLayout();
   const query = useLiveQuery({ query: (q) => q.from({ shows: showsCollection }) });
   const shows = query.data ?? [];
   const visible = shows
     .filter((show) => show.title.toLowerCase().includes(filter.toLowerCase()))
+    .filter(
+      (show) =>
+        selectedRoot === -1 ||
+        String(show.config?.location ?? "").includes(rootDirs[selectedRoot] ?? ""),
+    )
     .sort((a, b) => {
-      const left = String(a[sort] ?? "");
-      const right = String(b[sort] ?? "");
+      if (sort === "progress") {
+        const leftProgress =
+          (stats[a.id.slug]?.epDownloaded ?? 0) / (stats[a.id.slug]?.epTotal || 1);
+        const rightProgress =
+          (stats[b.id.slug]?.epDownloaded ?? 0) / (stats[b.id.slug]?.epTotal || 1);
+        return (leftProgress - rightProgress) * (direction === "ascending" ? 1 : -1);
+      }
+      const left = String(
+        a[sort === "name" ? "title" : sort === "date" ? "nextAirDate" : sort] ?? "",
+      );
+      const right = String(
+        b[sort === "name" ? "title" : sort === "date" ? "nextAirDate" : sort] ?? "",
+      );
       return left.localeCompare(right) * (direction === "ascending" ? 1 : -1);
     });
   return (
     <section id="home" className="legacy-library">
       <div className="home-header-controls">
         <h1>Show List</h1>
+        {rootDirs.length > 1 && (
+          <label className="show-root-label">
+            Folder:{" "}
+            <select
+              aria-label="Library folder"
+              value={selectedRoot}
+              onChange={(event) => setRoot(Number(event.target.value))}
+            >
+              <option value={-1}>All Folders</option>
+              {rootDirs.map((root, index) => (
+                <option key={root} value={index}>
+                  {root}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="show-layout-label">
           Layout:{" "}
           <select
@@ -72,14 +117,21 @@ export function LibraryPage() {
             value={sort}
             onChange={(event) => setSort(event.target.value)}
           >
-            <option value="title">Name</option>
+            <option value="name">Name</option>
             <option value="network">Network</option>
-            <option value="status">Status</option>
-            <option value="nextAirDate">Next Episode</option>
+            <option value="date">Next episode</option>
+            <option value="progress">Progress</option>
+            <option value="indexer">Indexer</option>
           </select>
         </div>
       </div>
+      {error && (
+        <p role="alert" className="error">
+          Could not save your display preferences. Please try again.
+        </p>
+      )}
       <LibraryResults
+        stats={stats}
         shows={visible}
         total={shows.length}
         failed={query.isLoadingError}

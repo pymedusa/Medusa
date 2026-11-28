@@ -98,3 +98,11 @@ export function numberList(value: string): number[] {
     .filter(Boolean)
     .map(Number);
 }
+
+export interface ShowStats {
+  indexerId: number;
+  seriesId: number;
+  epDownloaded: number;
+  epTotal: number;
+  epSnatched: number;
+}

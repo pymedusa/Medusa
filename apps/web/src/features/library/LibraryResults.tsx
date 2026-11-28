@@ -1,3 +1,4 @@
+import type { ShowStats } from "./library-data";
 import type { CSSProperties } from "react";
 import { AppLink } from "../../components/AppLink";
 import type { Show } from "../../lib/types";
@@ -5,6 +6,7 @@ import { LibraryTable } from "./LibraryTable";
 import { ShowCard } from "./ShowCard";
 
 export function LibraryResults({
+  stats,
   shows,
   total,
   failed,
@@ -12,6 +14,7 @@ export function LibraryResults({
   layout,
   posterSize,
 }: {
+  stats: Record<string, ShowStats>;
   shows: Show[];
   total: number;
   failed: boolean;
@@ -40,7 +43,7 @@ export function LibraryResults({
       style={{ "--poster-size": `${layout === "small" ? 100 : posterSize}px` } as CSSProperties}
     >
       {shows.map((show) => (
-        <ShowCard key={show.id.slug} show={show} layout={layout} />
+        <ShowCard key={show.id.slug} show={show} layout={layout} stats={stats[show.id.slug]} />
       ))}
     </div>
   );
