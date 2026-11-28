@@ -12,6 +12,7 @@ export type FieldSpec = {
   options?: string[];
   tab?: string;
   order?: number;
+  groupOrder?: number;
   id?: string;
 };
 export const fields: FieldSpec[] = catalog;

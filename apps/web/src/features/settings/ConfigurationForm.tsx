@@ -52,7 +52,9 @@ export function ConfigurationForm({
     },
   });
   const groups = new Map<string, FieldSpec[]>();
-  for (const spec of [...specs].sort((a, b) => (a.order ?? 10000) - (b.order ?? 10000)))
+  for (const spec of [...specs].sort(
+    (a, b) => (a.groupOrder ?? 0) - (b.groupOrder ?? 0) || (a.order ?? 10000) - (b.order ?? 10000),
+  ))
     groups.set(spec.group, [...(groups.get(spec.group) ?? []), spec]);
   const groupDescriptions: Record<string, string> = descriptions;
   return (

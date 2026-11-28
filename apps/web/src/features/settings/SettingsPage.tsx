@@ -1,3 +1,4 @@
+import { Link, useRouterState } from "@tanstack/react-router";
 import { SystemInformation } from "./SystemInformation";
 import { SettingsSection } from "./SettingsSection";
 import { useConfiguration } from "./useConfiguration";
@@ -13,6 +14,7 @@ export function SettingsPage({ section: requestedSection }: { section: string })
   const title = settingsTitles[section] ?? "Medusa Configuration";
   const tabs = settingsTabs[section] ?? [];
   const activeTab = useSettingsTab(tabs);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const query = useConfiguration();
   return (
     <section aria-labelledby="config-title" id="config" className="medusa-settings">
@@ -23,13 +25,18 @@ export function SettingsPage({ section: requestedSection }: { section: string })
         {tabs.length > 0 && (
           <nav className="config-tabs" aria-label={`${title} sections`}>
             {tabs.map((tab) => (
-              <a
+              <Link
                 key={tab.id}
-                href={`#${encodeURIComponent(tab.id)}`}
+                to={pathname}
+                activeOptions={{ exact: true, includeHash: true }}
+                hash={tab.id}
+                search={(previous: Record<string, unknown>) => previous}
+                resetScroll={false}
+                hashScrollIntoView={false}
                 aria-current={activeTab === tab.id ? "page" : undefined}
               >
                 {tab.title}
-              </a>
+              </Link>
             ))}
           </nav>
         )}
