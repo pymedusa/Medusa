@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 type Choice = { value: number; name: string };
@@ -15,6 +16,8 @@ export function HistoryFilters({
   pageSize,
   onPageSizeChange,
 }: Props) {
+  const [sizeDraft, setSizeDraft] = useState(filters.size ?? "");
+  const validSize = sizeDraft === "" || /^\s*[<>]\s*\d+\s*$/.test(sizeDraft);
   const constants = useQuery({
     queryKey: ["quality-constants"],
     queryFn: () =>
@@ -35,7 +38,6 @@ export function HistoryFilters({
       {[
         ["resource", "Release"],
         ["providerId", "Provider"],
-        ["size", "Size (MB, e.g. > 100)"],
       ].map(([key, label]) => (
         <label className="field" key={key}>
           Filter {label}
@@ -45,6 +47,21 @@ export function HistoryFilters({
           />
         </label>
       ))}
+      <label className="field">
+        Filter Size (MB, e.g. &gt; 100)
+        <input
+          aria-invalid={!validSize}
+          value={sizeDraft}
+          onChange={(event) => {
+            const value = event.target.value;
+            setSizeDraft(value);
+            const match = /^\s*([<>])\s*(\d+)\s*$/.exec(value);
+            if (!value || match)
+              onChange({ ...filters, size: match ? `${match[1]} ${match[2]}` : "" });
+          }}
+        />
+        {!validSize && <span className="error">Use &lt; or &gt; followed by a size in MB.</span>}
+      </label>
       {[
         { key: "quality", label: "Quality", options: constants.data?.qualities?.values ?? [] },
         {

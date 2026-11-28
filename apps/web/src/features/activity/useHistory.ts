@@ -21,7 +21,11 @@ export function useHistory(downloads: boolean) {
     setPagination((value) => ({ ...value, pageIndex: 0 }));
   }
   const [confirm, setConfirm] = useState("");
-  const [selectedLayout, setLayout] = useState<string | null>(null);
+  const [selectedLayout, selectLayout] = useState<string | null>(null);
+  function setLayout(value: string) {
+    selectLayout(value);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }
   const settings = useQuery({
     queryKey: ["layout-settings"],
     queryFn: () => api<Row>("config/layout"),
@@ -59,6 +63,7 @@ export function useHistory(downloads: boolean) {
     mutationFn: (action: string) => webRequest(`history/${action}History`, { method: "POST" }),
     onSuccess: () => {
       setConfirm("");
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
       void client.invalidateQueries({ queryKey: ["history"] });
     },
   });

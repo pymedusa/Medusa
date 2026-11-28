@@ -59,6 +59,7 @@ export function useDataTable(
     getRowId: rowId,
     defaultColumn: { sortFn: "alphanumeric" },
     globalFilterFn: "includesString",
+    enableMultiSort: !remote,
     manualSorting: Boolean(remote),
     manualFiltering: Boolean(remote),
     manualPagination: Boolean(remote) || !pagination,

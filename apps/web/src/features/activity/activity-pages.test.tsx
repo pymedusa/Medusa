@@ -498,3 +498,30 @@ it("raw logs use the same filters and safely render text in a separate document"
   );
   expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
 });
+
+it("history waits for a valid size comparison and resets the server page when layouts change", async () => {
+  vi.mocked(apiPage).mockResolvedValue({ data: [{ episodeTitle: "Size fixture" }], total: 100 });
+  mount(<HistoryPage />);
+  await screen.findByText("Size fixture");
+  const before = vi.mocked(apiPage).mock.calls.length;
+  fireEvent.change(screen.getByLabelText("Filter Size (MB, e.g. > 100)"), {
+    target: { value: ">" },
+  });
+  expect(screen.getByText("Use < or > followed by a size in MB.")).toBeInTheDocument();
+  expect(vi.mocked(apiPage).mock.calls).toHaveLength(before);
+  fireEvent.change(screen.getByLabelText(/Filter Size/), { target: { value: ">100" } });
+  await waitFor(() =>
+    expect(
+      JSON.parse(
+        new URL(vi.mocked(apiPage).mock.calls.at(-1)![0], "http://fixture/").searchParams.get(
+          "filter",
+        )!,
+      ),
+    ).toEqual({ columnFilters: { size: "> 100" } }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+  await waitFor(() => expect(vi.mocked(apiPage).mock.calls.at(-1)![0]).toContain("page=2"));
+  fireEvent.change(screen.getByLabelText("Layout"), { target: { value: "compact" } });
+  await waitFor(() => expect(vi.mocked(apiPage).mock.calls.at(-1)![0]).toContain("page=1"));
+  expect(vi.mocked(apiPage).mock.calls.at(-1)![0]).toContain("compact=true");
+});
