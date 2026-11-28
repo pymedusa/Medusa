@@ -3,6 +3,7 @@
 
 import logging
 import os
+import stat
 from collections import Counter, defaultdict
 
 from medusa import app, db, helpers, ws
@@ -12,6 +13,7 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_parser.rules import default_api
 
 log = BraceAdapter(logging.getLogger(__name__))
+MISSING_DIRECTORY = (None, None, None, None)
 
 
 def normalized_path(path):
@@ -20,8 +22,13 @@ def normalized_path(path):
 
 
 def _directory_fingerprint(directory):
-    """Identify storage and direct entry changes without opening individual files."""
-    metadata = os.stat(directory)
+    """Read folder metadata or record that the directory is absent."""
+    try:
+        metadata = os.stat(directory)
+    except (FileNotFoundError, NotADirectoryError):
+        return MISSING_DIRECTORY
+    if not stat.S_ISDIR(metadata.st_mode):
+        return MISSING_DIRECTORY
     return (metadata.st_dev, metadata.st_ino, metadata.st_mtime_ns, metadata.st_ctime_ns)
 
 
@@ -49,7 +56,8 @@ def scan_media_files(root, previous=None):
     An unchanged folder reuses its direct file fingerprints and child names. Its
     children are still checked: a season's timestamp does not propagate to the
     show folder. First use (including an old cache format) reads every folder.
-    Directory symlinks are not followed. Any read failure rejects the inventory.
+    Directory symlinks are not followed. Absent folders have no entries. A failure
+    to read a folder observed as present rejects the inventory.
     """
     previous = previous or {}
     old_directories = previous.get('directories', {}) if previous.get('version') == 2 else {}
@@ -63,14 +71,12 @@ def scan_media_files(root, previous=None):
         directory = pending.pop()
         fingerprint = _directory_fingerprint(directory)
         cached = old_directories.get(directory)
-        if cached and fingerprint[:2] != cached['fingerprint'][:2]:
-            raise OSError('Media directory storage identity changed: {0}'.format(directory))
 
         if cached and fingerprint == cached['fingerprint']:
             children = cached['children']
             directories[directory] = cached
         else:
-            files, children = _read_media_directory(directory)
+            files, children = ({}, ()) if fingerprint == MISSING_DIRECTORY else _read_media_directory(directory)
             inventory.update(files)
             rescanned.add(directory)
             directories[directory] = {
@@ -107,8 +113,8 @@ def _inside_root(path, root):
         return False
 
 
-def _directory_identities(root, paths):
-    """Keep a disappearing season folder or changed mount from looking like deleted files."""
+def _directory_fingerprints(root, paths):
+    """Observe the current parents of scanned and recorded files."""
     directories = {root}
     for path in paths:
         directory = os.path.dirname(path)
@@ -118,11 +124,7 @@ def _directory_identities(root, paths):
                 break
             directory = os.path.dirname(directory)
 
-    identities = {}
-    for directory in directories:
-        metadata = os.stat(directory)
-        identities[directory] = (metadata.st_dev, metadata.st_ino)
-    return identities
+    return {directory: _directory_fingerprint(directory) for directory in directories}
 
 
 def _matching_rows(guess, rows, scene_rows, is_anime, is_scene):
@@ -245,8 +247,8 @@ def reconcile_local_files(series):
     """Update existing episode file records without fetching metadata or changing files.
 
     Unchanged known files need no parsing or episode writes. Unrecognized additions
-    remain for manual review. Empty/inaccessible inventories and changed filesystem
-    identities preserve records, because disconnected storage can resemble deletion.
+    remain for manual review. The current inventory determines which files are
+    missing. An incomplete scan leaves the previously observed records in place.
     Folder timestamps gate file enumeration. The existing application cache keeps
     inventories across restarts. In-place edits inside unchanged folders require
     a manual full rescan; cached file sizes must never overwrite newer DB records.
@@ -257,11 +259,6 @@ def reconcile_local_files(series):
     previous = previous if isinstance(previous, dict) else {}
 
     try:
-        metadata = os.stat(root)
-        identity = (metadata.st_dev, metadata.st_ino)
-        if previous and previous['identity'] != identity:
-            log.warning('Local file check skipped for {show}: storage identity changed.', {'show': series.name})
-            return False
         inventory, directory_snapshots, rescanned = scan_media_files(root, previous)
     except OSError as error:
         log.warning('Local file check incomplete for {show}: {error}', {'show': series.name, 'error': error})
@@ -282,17 +279,8 @@ def reconcile_local_files(series):
         if row['location']:
             by_path[normalized_path(row['location'])].append(row)
 
-    if by_path and not inventory:
-        log.warning('Local file check skipped for {show}: no media found; verify storage or rescan manually.', {'show': series.name})
-        return False
-
     try:
-        directories = _directory_identities(root, set(inventory) | set(by_path))
-        if previous.get('version') != 2:
-            for directory, old_identity in previous.get('directories', {}).items():
-                if directory in directories and directories[directory] != old_identity:
-                    log.warning('Local file check skipped for {show}: a media directory changed storage.', {'show': series.name})
-                    return False
+        directories = _directory_fingerprints(root, set(inventory) | set(by_path))
     except OSError:
         return False
 
@@ -329,7 +317,7 @@ def reconcile_local_files(series):
     reassigned = {(row['season'], row['episode']) for row, _ in additions}
 
     missing = [path for path in by_path if path not in inventory and _inside_root(path, root)
-               and os.path.dirname(path) in rescanned]
+               and (os.path.dirname(path) in rescanned or directories.get(os.path.dirname(path)) == MISSING_DIRECTORY)]
     if not app.SKIP_REMOVED_FILES:
         for path in missing:
             for row in by_path[path]:
@@ -339,18 +327,15 @@ def reconcile_local_files(series):
     # A file may disappear or finish copying during enumeration. Reject that pass
     # before recording missing files or accepting the new fingerprint baseline.
     try:
-        current = os.stat(root)
-        if (current.st_dev, current.st_ino) != identity:
-            return False
-        if _directory_identities(root, set(inventory) | set(by_path)) != directories:
-            return False
-        for directory, snapshot in directory_snapshots.items():
-            if _directory_fingerprint(directory) != snapshot['fingerprint']:
+        expected = {directory: snapshot['fingerprint'] for directory, snapshot in directory_snapshots.items()}
+        for directory in directories.keys() | expected.keys():
+            current = _directory_fingerprint(directory)
+            if current != expected.get(directory, current) or current != directories.get(directory, current):
                 return False
         for path in missing:
             try:
                 os.stat(path)
-            except FileNotFoundError:
+            except (FileNotFoundError, NotADirectoryError):
                 continue
             return False
         for row, values in changes:
@@ -365,7 +350,8 @@ def reconcile_local_files(series):
     if changes and not _write_changes(connection, series, changes):
         return False
 
-    snapshot = {'version': 2, 'identity': identity, 'files': inventory, 'directories': directory_snapshots}
+    snapshot = {'version': 2, 'identity': directory_snapshots[root]['fingerprint'][:2],
+                'files': inventory, 'directories': directory_snapshots}
     if snapshot != previous:
         cache.set(key, snapshot)
     log.info('Local file check for {show}: {folders} folders scanned, {files} media files, '

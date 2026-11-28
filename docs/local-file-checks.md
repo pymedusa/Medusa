@@ -52,14 +52,16 @@ audit. Medusa's own completed imports already save their episode records.
 
 ## Storage availability
 
-An unreadable or interrupted inventory is incomplete, rather than evidence that
-files were deleted. Changed storage identities, empty media inventories, and
-disappeared recorded season directories preserve the existing records and require
-storage verification or a manual full rescan. This includes intentional
-whole-folder removal: automatic checking cannot reliably distinguish it from
-unavailable storage. Folder fingerprints are rechecked before accepting a changed
-inventory. No filesystem-metadata heuristic can prove that every remote mount is
-available under every failure mode.
+Automatic checks use the files currently visible at the configured show path.
+A different device number or inode makes Medusa reread the affected folder.
+A folder that is absent or empty counts as having no files, including when a
+drive is disconnected. Missing files follow the existing Skip Removed Files and
+deleted-status settings. A folder that returns is scanned again, and visible
+files can be matched to their episodes through normal reconciliation.
+
+Permission errors and interrupted reads leave existing records and the cached
+inventory in place. Medusa rechecks folder fingerprints and confirms files are
+still missing before accepting changes.
 
 ## Scheduling and logging
 
@@ -90,7 +92,7 @@ results.
 updates, with network requests and heavyweight episode construction forbidden.
 It covers folder reuse, nested and empty folders, the in-place edit limitation,
 shared files, renames, missing-file policies, local numbering, ambiguous matches,
-unavailable storage, mount identity changes, and filesystem/database races.
+inaccessible storage, changes in device number, and filesystem/database races.
 `tests/test_db_conditional_batch.py` verifies the real batch helper's atomic
 conflict rollback. The scheduler and queue tests cover weekly distribution,
 nightly execution, overlap prevention, and immediate manual upgrades.
