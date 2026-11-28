@@ -45,7 +45,7 @@
 }
 .app-header .header-menu li > a:hover,
 .app-header .header-menu li > a:focus {
-    background: #767676;
+    background: #777;
 }
 .app-header .header-menu li.menu-divider {
     height: 1px;
@@ -70,7 +70,7 @@
     color: white;
     text-align: center;
     white-space: nowrap;
-    background: #777;
+    background: #767676;
     border-radius: 10px;
 }
 .menu-badge.danger {
