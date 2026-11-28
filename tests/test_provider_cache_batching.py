@@ -7,6 +7,8 @@ from medusa.tv.cache import Cache
 from medusa.show.show import Show
 import pytest
 
+pytestmark = pytest.mark.usefixtures("real_database_classes")
+
 
 @pytest.fixture
 def cached_provider(monkeypatch):

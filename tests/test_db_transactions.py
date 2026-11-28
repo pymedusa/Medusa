@@ -6,6 +6,8 @@ from medusa import app, db
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("real_database_classes")
+
 
 @pytest.fixture
 def database(tmp_path, monkeypatch):
