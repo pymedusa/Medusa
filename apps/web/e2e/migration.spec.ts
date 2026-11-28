@@ -22,6 +22,7 @@ test('desktop header and empty library retain original structure',async({page})=
  await page.setViewportSize({width:1440,height:900});await page.goto('/home/');
  await expect(page.getByRole('heading',{name:'Show List',exact:true})).toBeVisible();
  await expect(page.locator('.sidebar')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Open TanStack Devtools',exact:true})).toHaveCount(0);
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await expect(page.getByRole('img',{name:'Medusa',exact:true})).toBeVisible();
  await expect(page.locator('body')).toContainText('Please add a show here to get started');

@@ -106,3 +106,6 @@ yarn-error.log
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/coverage/
+
+# TanStack development metadata
+apps/web/.tanstack/
