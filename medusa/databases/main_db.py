@@ -111,6 +111,7 @@ class MainSanityCheck(db.DBSanityCheck):
         sql_results = self.connection.select(
             'SELECT episode_id, showid, tv_shows.indexer_id FROM tv_episodes'
             ' LEFT JOIN tv_shows ON tv_episodes.showid=tv_shows.indexer_id'
+            ' AND tv_episodes.indexer=tv_shows.indexer'
             ' WHERE tv_shows.indexer_id IS NULL;')
 
         for cur_orphan in sql_results:
