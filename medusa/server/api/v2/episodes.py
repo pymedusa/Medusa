@@ -56,8 +56,16 @@ class EpisodeHandler(ApiController):
         if not episode_slug:
             detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
             season = self._parse(self.request.query_params.get('season', None), int)
-            data = [e.to_json(detailed=detailed) for e in series.get_all_episodes(season=season)]
-            return self._paginate(data, sort='airDate')
+            # Page before hydrating records for the default API ordering. Other
+            # public sort fields retain the existing JSON sort semantics.
+            order = self._get_sort(default='airDate')
+            page, limit = self._get_page(), self._get_limit()
+            paged = order in ([('airDate', False)], [('airDate', True)])
+            episodes, total = series.get_episode_page(
+                season=season, limit=limit if paged else None,
+                offset=(page - 1) * limit, reverse=paged and order[0][1])
+            data = [episode.to_json(detailed=detailed) for episode in episodes]
+            return self._paginate(data, sort='airDate', total=total if paged else None)
 
         episode_number = EpisodeNumber.from_slug(episode_slug)
         if not episode_number:

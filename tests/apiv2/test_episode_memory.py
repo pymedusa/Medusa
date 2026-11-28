@@ -1,0 +1,141 @@
+"""Episode list reads page in SQLite and do not retain browsing objects."""
+import gc
+import sqlite3
+import weakref
+from datetime import date
+from types import SimpleNamespace
+
+from medusa import app, db, network_timezones
+from medusa.tv.episode import Episode
+
+import pytest
+
+
+@pytest.fixture
+def episode_library(monkeypatch, create_tvshow):
+    """Use real SQLite rows and real Episode hydration with isolated app state."""
+    connection = sqlite3.connect(':memory:', check_same_thread=False)
+    connection.row_factory = sqlite3.Row
+    base = {
+        'indexer': 3, 'showid': 83, 'indexerid': 83, 'season': 1, 'episode': 1,
+        'name': 'One', 'description': 'A description', 'absolute_number': 0,
+        'subtitles': 'en,nl', 'subtitles_searchcount': 2,
+        'subtitles_lastsearch': '2026-11-01 00:00:00', 'airdate': date(2026, 1, 1).toordinal(),
+        'status': 5, 'quality': 1, 'file_size': 0, 'release_name': '',
+        'is_proper': 0, 'version': -1, 'release_group': '', 'location': '',
+        'manually_searched': 0, 'watched': 0, 'scene_season': 1,
+        'scene_episode': 1, 'scene_absolute_number': 1, 'hasnfo': 0, 'hastbn': 0,
+    }
+    columns = ', '.join(f'{key} {"INTEGER" if isinstance(value, int) else "TEXT"}' for key, value in base.items())
+    connection.execute(f'CREATE TABLE tv_episodes ({columns})')
+    for changes in [
+        {'episode': 1, 'name': 'Zulu', 'airdate': 1},
+        {'episode': 2, 'name': 'Beta'},
+        {'episode': 3, 'name': 'Alpha'},
+        {'episode': 4, 'name': 'Gamma', 'airdate': date(2026, 2, 1).toordinal()},
+        {'season': 0, 'episode': 1, 'name': 'Special', 'airdate': 1},
+    ]:
+        row = {**base, **changes}
+        connection.execute(f'INSERT INTO tv_episodes VALUES ({",".join("?" for _ in row)})', list(row.values()))
+    queries = []
+
+    def select(sql, args=None):
+        queries.append((sql, args))
+        return [dict(row) for row in connection.execute(sql, args or [])]
+
+    monkeypatch.setattr(db, 'DBConnection', lambda *args, **kwargs: SimpleNamespace(select=select))
+    show = create_tvshow(indexer=3, indexerid=83)
+    show.name = 'Example'
+    show.network = 'Example'
+    show.airs = '20:00'
+    monkeypatch.setattr(network_timezones, 'network_dict', {'Example': 'America/New_York'})
+    monkeypatch.setattr(app, 'showList', [show])
+    monkeypatch.setattr(app, 'TIMEZONE_DISPLAY', 'network')
+    yield SimpleNamespace(show=show, connection=connection, queries=queries, base=base)
+    connection.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(('sort', 'expected'), [
+    ('airDate', ['s00e01', 's01e01', 's01e02', 's01e03', 's01e04']),
+    ('-airDate', ['s01e04', 's01e02', 's01e03', 's00e01', 's01e01']),
+    ('title', ['s01e03', 's01e02', 's01e04', 's00e01', 's01e01']),
+    ('-season,episode', ['s01e01', 's01e02', 's01e03', 's01e04', 's00e01']),
+])
+async def test_episode_pages_preserve_order_counts_and_shapes(
+        episode_library, http_client, create_url, auth_headers, sort, expected):
+    """Keep default/custom sorting, unknown dates, stable ties and pagination metadata."""
+    actual = []
+    for page in range(1, 4):
+        response = await http_client.get(create_url('/series/tvmaze83/episodes', sort=sort, page=page, limit=2, detailed='true'), **auth_headers)
+        assert response.status_code == 200
+        assert response.headers['X-Pagination-Count'] == '5'
+        assert response.headers['X-Pagination-Total'] == '3'
+        assert response.headers['X-Pagination-Page'] == str(page)
+        actual.extend(row['slug'] for row in response.json())
+        assert all(row['subtitles'] == ['en', 'nl'] for row in response.json())
+        assert all('statistics' in row and 'related' in row for row in response.json())
+    assert actual == expected
+    assert episode_library.show.episodes == {}
+
+
+@pytest.mark.anyio
+async def test_page_hydrates_only_requested_rows_and_releases_them(
+        episode_library, http_client, create_url, auth_headers, monkeypatch):
+    """Bound hydration to the requested page and prove objects are collectable."""
+    references = []
+    original = Episode.__init__
+
+    def tracked(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        references.append(weakref.ref(self))
+
+    monkeypatch.setattr(Episode, '__init__', tracked)
+    response = await http_client.get(create_url('/series/tvmaze83/episodes', season=1, page=2, limit=2), **auth_headers)
+    assert [row['slug'] for row in response.json()] == ['s01e03', 's01e04']
+    assert response.headers['X-Pagination-Count'] == '4'
+    assert len(references) == 2
+    assert len(episode_library.queries) == 2  # One count and one batched page SELECT.
+    gc.collect()
+    assert all(reference() is None for reference in references)
+    assert episode_library.show.episodes == {}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('query', ['season=99', 'page=99', 'season=0&page=2'])
+async def test_empty_episode_pages(episode_library, http_client, create_url, auth_headers, query):
+    """Retain the existing empty-page and invalid-parameter response contracts."""
+    response = await http_client.get(create_url('/series/tvmaze83/episodes') + '&' + query, **auth_headers)
+    assert response.status_code == 200
+    assert response.json() == []
+    assert episode_library.show.episodes == {}
+
+
+@pytest.mark.anyio
+async def test_page_keeps_related_files_and_leaves_job_owned_objects_untouched(
+        episode_library, http_client, create_url, auth_headers):
+    """Include related episodes outside the page without altering worker-owned state."""
+    library = episode_library
+    library.connection.execute("UPDATE tv_episodes SET location='/missing/multi.mkv' WHERE season=1 AND episode IN (1,2)")
+    cached = library.show.get_episode(1, 1)
+    # The legacy test module replaces _specify_episode during collection.
+    assert cached.load_from_db(1, 1)
+    assert cached.location == '/missing/multi.mkv'
+    cached.name = 'Unsaved job title'
+    cached.related_episodes = []
+    response = await http_client.get(create_url('/series/tvmaze83/episodes', season=1, limit=1, detailed='true'), **auth_headers)
+    row = response.json()[0]
+    assert row['title'] == 'Unsaved job title'
+    assert [related['slug'] for related in row['related']] == ['s01e02']
+    assert library.show.episodes == {1: {1: cached}}
+    assert cached.related_episodes == []
+    assert cached.dirty
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('query', ['page=0', 'limit=1001', 'sort=missing'])
+async def test_invalid_episode_paging_returns_400(episode_library, http_client, create_url, auth_headers, query):
+    """Retain the existing empty-page and invalid-parameter response contracts."""
+    response = await http_client.get(create_url('/series/tvmaze83/episodes') + '&' + query, **auth_headers)
+    assert response.status_code == 400
+    assert episode_library.show.episodes == {}

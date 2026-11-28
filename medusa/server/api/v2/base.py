@@ -178,7 +178,8 @@ class ApiController:
         except ValueError:
             self._raise_bad_request_error('Invalid limit parameter')
 
-    def _paginate(self, data=None, data_generator=None, sort=None, headers=None):
+    def _paginate(self, data=None, data_generator=None, sort=None, headers=None, total=None):
+        """Build pagination headers; total marks data already paginated by the database."""
         headers = dict(headers or {})
         arg_page = self._get_page()
         arg_limit = self._get_limit()
@@ -199,7 +200,7 @@ class ApiController:
             start = (arg_page - 1) * arg_limit
             end = start + arg_limit
             results = data
-            if arg_sort:
+            if arg_sort and total is None:
                 # Compare to earliest datetime instead of None
                 def safe_compare(field, results):
                     if field == 'airDate' and results[field] is None:
@@ -212,9 +213,10 @@ class ApiController:
                 except KeyError:
                     return self._bad_request('Invalid sort query parameter')
 
-            count = len(results)
+            count = len(results) if total is None else total
             headers['X-Pagination-Count'] = count
-            results = results[start:end]
+            if total is None:
+                results = results[start:end]
             next_page = None if end > count else arg_page + 1
             last_page = ((count - 1) // arg_limit) + 1
             headers['X-Pagination-Total'] = last_page
@@ -279,7 +281,6 @@ class ApiController:
         :return:
         """
         return cls._parse(value, lambda d: datetime.strptime(d, fmt))
-
 
 
 def json_default_encoder(o):

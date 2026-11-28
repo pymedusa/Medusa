@@ -228,7 +228,7 @@ class Episode(TV):
         'show': 'series',
     }
 
-    def __init__(self, series, season, episode, filepath=''):
+    def __init__(self, series, season, episode, filepath='', *, db_row=None):
         """Instantiate a Episode with database information."""
         super(Episode, self).__init__(
             int(series.indexer) if series else 0,
@@ -264,7 +264,10 @@ class Episode(TV):
         self.wanted_quality = []
         self.watched = False
         if series:
-            self._specify_episode(self.season, self.episode)
+            if db_row is None:
+                self._specify_episode(self.season, self.episode)
+            else:
+                self._load_db_row(db_row)
             self.check_for_meta_files()
 
     def __getattr__(self, item):
@@ -679,59 +682,62 @@ class Episode(TV):
                 }
             )
             return False
-        else:
-            self.name = sql_results[0]['name'] or ''
-            self.season = season
-            self.episode = episode
-            self.absolute_number = sql_results[0]['absolute_number']
-            self.description = sql_results[0]['description'] or ''
+        return self._load_db_row(sql_results[0])
 
-            if sql_results[0]['subtitles']:
-                self.subtitles = sql_results[0]['subtitles'].split(',')
+    def _load_db_row(self, row):
+        """Hydrate a complete database row without another per-episode SELECT."""
+        self.name = row['name'] or ''
+        self.season = row['season']
+        self.episode = row['episode']
+        self.absolute_number = row['absolute_number']
+        self.description = row['description'] or ''
 
-            self.subtitles_searchcount = sql_results[0]['subtitles_searchcount']
-            self.subtitles_lastsearch = sql_results[0]['subtitles_lastsearch']
-            self.airdate = date.fromordinal(int(sql_results[0]['airdate']))
-            self.status = int(sql_results[0]['status'] or INVALID)
-            self.quality = int(sql_results[0]['quality'] or Quality.NA)
-            self.file_size = int(sql_results[0]['file_size'] or 0)
+        if row['subtitles']:
+            self.subtitles = row['subtitles'].split(',')
 
-            if sql_results[0]['release_name'] is not None:
-                self.release_name = sql_results[0]['release_name']
+        self.subtitles_searchcount = row['subtitles_searchcount']
+        self.subtitles_lastsearch = row['subtitles_lastsearch']
+        self.airdate = date.fromordinal(int(row['airdate']))
+        self.status = int(row['status'] or INVALID)
+        self.quality = int(row['quality'] or Quality.NA)
+        self.file_size = int(row['file_size'] or 0)
 
-            if sql_results[0]['is_proper']:
-                self.is_proper = int(sql_results[0]['is_proper'])
+        if row['release_name'] is not None:
+            self.release_name = row['release_name']
 
-            if sql_results[0]['version']:
-                self.version = int(sql_results[0]['version'])
+        if row['is_proper']:
+            self.is_proper = int(row['is_proper'])
 
-            if sql_results[0]['release_group'] is not None:
-                self.release_group = sql_results[0]['release_group']
+        if row['version']:
+            self.version = int(row['version'])
 
-            if sql_results[0]['location']:
-                self._location = sql_results[0]['location']
+        if row['release_group'] is not None:
+            self.release_group = row['release_group']
 
-            self.manually_searched = bool(sql_results[0]['manually_searched'])
-            self.watched = bool(sql_results[0]['watched'])
+        if row['location']:
+            self._location = row['location']
 
-            self.indexerid = int(sql_results[0]['indexerid'])
-            self.indexer = int(sql_results[0]['indexer'])
+        self.manually_searched = bool(row['manually_searched'])
+        self.watched = bool(row['watched'])
 
-            self.scene_season = sql_results[0]['scene_season']
-            self.scene_episode = sql_results[0]['scene_episode']
-            self.scene_absolute_number = sql_results[0]['scene_absolute_number']
+        self.indexerid = int(row['indexerid'])
+        self.indexer = int(row['indexer'])
 
-            if self.scene_absolute_number == 0:
-                self.scene_absolute_number = get_scene_absolute_numbering(
-                    self.series,
-                    self.absolute_number
-                )
+        self.scene_season = row['scene_season']
+        self.scene_episode = row['scene_episode']
+        self.scene_absolute_number = row['scene_absolute_number']
 
-            if self.series.is_scene:
-                self._load_scene_numbering()
+        if self.scene_absolute_number == 0:
+            self.scene_absolute_number = get_scene_absolute_numbering(
+                self.series,
+                self.absolute_number
+            )
 
-            self.reset_dirty()
-            return True
+        if self.series.is_scene:
+            self._load_scene_numbering()
+
+        self.reset_dirty()
+        return True
 
     def _load_scene_numbering(self):
         scene_mapping = get_scene_numbering(
