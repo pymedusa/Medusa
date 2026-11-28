@@ -1,2 +1,2 @@
 todo:
-  exclude: '^(\.build|themes|lib|ext)/'
+  exclude: '^(themes|lib|ext)/'

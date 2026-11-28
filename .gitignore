@@ -72,11 +72,9 @@ dist/
 pymedusa.egg-info
 .eggs
 
-# Grunt/Gulp/Node build related #
+# Node build related #
 ######################
-**/bower_components
 **/node_modules
-.build/dist
 **/package-lock.json
 
 # Unit test/Coverage #
@@ -90,17 +88,6 @@ xo-errors.log
 # Contrib #
 ######################
 /contrib/
-
-# Yarn #
-######################
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
-yarn-error.log
 
 # React frontend test artifacts
 apps/web/test-results/

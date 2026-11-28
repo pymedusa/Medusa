@@ -1,4 +1,3 @@
-.build/
 .dockerignore
 .git/
 .gitattributes
@@ -17,7 +16,6 @@ Dockerfile
 dredd/
 hooks/
 tests/
-themes-default/
 venv/
 
 # Ignore Windows and MacOS specific files
