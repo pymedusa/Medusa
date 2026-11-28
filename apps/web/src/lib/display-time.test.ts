@@ -71,3 +71,27 @@ describe("date display preferences", () => {
     expect(displayDate("invalid")).toBe("");
   });
 });
+
+it("uses locale time without repeating the date when only time style is System Default", () => {
+  const date = new Date("2026-11-03T08:04:05Z");
+  const locale = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  });
+  const localeSeconds = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: "UTC",
+  });
+  const preferences = { dateStyle: "%Y-%m-%d", timeStyle: "%x", timezoneDisplay: "network" };
+  expect(absoluteDisplayDate("2026-11-03T08:04:05-05:00", preferences)).toBe(
+    `2026-11-03 ${locale.format(date)}`,
+  );
+  expect(absoluteDisplayDate("2026-11-03T08:04:05-05:00", preferences, { seconds: true })).toBe(
+    `2026-11-03 ${localeSeconds.format(date)}`,
+  );
+  const local = new Date(2026, 10, 3, 8, 4, 5);
+  expect(formatClock(local, "%Y-%m-%d", "%x")).toBe(`2026-11-03 ${local.toLocaleTimeString()}`);
+});

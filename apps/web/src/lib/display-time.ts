@@ -46,6 +46,33 @@ const localeDates = {
     second: "2-digit",
   }),
 };
+const localeClocks = {
+  local: new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  }),
+  localShort: new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }),
+  network: new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: "UTC",
+  }),
+  networkShort: new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }),
+};
+function localeTime(date: Date, network: boolean, seconds: boolean, trimZero = false) {
+  const formatter = localeClocks[`${network ? "network" : "local"}${seconds ? "" : "Short"}`];
+  if (!trimZero) return formatter.format(date);
+  return formatter
+    .formatToParts(date)
+    .map((part) => (trimZero && part.type === "hour" ? part.value.replace(/^0/, "") : part.value))
+    .join("");
+}
 export function parseDisplayDate(value: unknown): Date | null {
   if (value === null || value === undefined || value === "") return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -102,7 +129,9 @@ export function formatClock(
   timeStyle = "%I:%M:%S %p",
   trimZero = false,
 ) {
-  return clockParts(now, dateStyle, timeStyle, trimZero);
+  return timeStyle === "%x"
+    ? `${clockParts(now, dateStyle, "", trimZero)} ${localeTime(now, false, true, trimZero)}`
+    : clockParts(now, dateStyle, timeStyle, trimZero);
 }
 export function absoluteDisplayDate(
   value: unknown,
@@ -121,6 +150,7 @@ export function absoluteDisplayDate(
     options.dateOnly || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value));
   if (preferences.dateStyle === "%x") {
     const formatter = localeDates[`${network ? "network" : "local"}${dateOnly ? "Date" : "Time"}`];
+    if (!preferences.trimZero) return formatter.format(date);
     return formatter
       .formatToParts(date)
       .map((part) =>
@@ -130,6 +160,8 @@ export function absoluteDisplayDate(
       )
       .join("");
   }
+  if (!dateOnly && preferences.timeStyle === "%x")
+    return `${clockParts(date, preferences.dateStyle ?? "%Y-%m-%d", "", preferences.trimZero, network)} ${localeTime(date, network, options.seconds ?? false, preferences.trimZero)}`;
   const time = dateOnly ? "" : (preferences.timeStyle ?? "%H:%M");
   return clockParts(
     date,
