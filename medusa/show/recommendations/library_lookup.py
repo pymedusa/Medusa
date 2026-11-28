@@ -44,6 +44,10 @@ class RecommendationLibraryLookup:
                 ends = {_identity(row['indexer'], row['indexer_id']),
                         _identity(row['mindexer'], row['mindexer_id'])}
                 for key in ends & requested:
+                    # SQL equality never matches a NULL endpoint, even if a
+                    # different requested endpoint selected this same row.
+                    if None in key:
+                        continue
                     # Preserve load_externals_from_db's direction/overwrite rules.
                     target = 'mindexer' if row['indexer'] == key[0] else 'indexer'
                     name = mappings.get(row[target])
