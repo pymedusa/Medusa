@@ -39,7 +39,7 @@ const grouped = {
 const schedulers = [
   "backlog",
   "dailySearch",
-  "properSearch",
+  "properFinder",
   "subtitlesFinder",
   "downloadHandler",
 ].map((key) => ({ key, isEnabled: true, isActive: false, nextRun: 120000 }));
@@ -258,3 +258,15 @@ it.each([EpisodeManagementPage, FailedDownloadsPage, SearchesPage])(
     expect(await screen.findByRole("alert")).toHaveTextContent("Fixture management unavailable");
   },
 );
+
+it("uses the native properFinder scheduler state instead of showing an idle task", async () => {
+  vi.mocked(api).mockResolvedValue({
+    schedulers: [{ key: "properFinder", isEnabled: true, isActive: true, nextRun: 180000 }],
+  });
+  mount(<SearchesPage />);
+  const section = (await screen.findByRole("heading", { name: "Propers Search:" })).closest(
+    "section",
+  )!;
+  await waitFor(() => expect(within(section).getByText("Currently running")).toBeInTheDocument());
+  expect(within(section).getByText(/Next run: 3 min/)).toBeInTheDocument();
+});

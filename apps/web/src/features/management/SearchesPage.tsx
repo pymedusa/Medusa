@@ -6,7 +6,7 @@ import { SearchTaskSection } from "./SearchTaskSection";
 const tasks = [
   { key: "backlog", title: "Backlog Search", path: "search/backlog" },
   { key: "dailySearch", title: "Daily Search", path: "search/daily" },
-  { key: "properSearch", title: "Propers Search", path: "search/proper" },
+  { key: "properFinder", title: "Propers Search", path: "search/proper" },
   { key: "subtitlesFinder", title: "Subtitle Search", path: "search/subtitles" },
 ];
 export function SearchesPage() {
