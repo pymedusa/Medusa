@@ -104,3 +104,44 @@ it("retains original manual search route parameters", () => {
     }),
   ).toBe("/home/snatchSelection?showslug=tvdb123&season=2&episode=4&manual_search_type=episode");
 });
+it("preserves configured show-list tabs and uncategorized shows", async () => {
+  vi.mocked(api).mockImplementation(async <T,>(path: string): Promise<T> => {
+    const data =
+      path === "config/layout"
+        ? {
+            home: "simple",
+            posterSortdir: 1,
+            posterSortby: "name",
+            selectedRootIndex: -1,
+            splitHomeInTabs: true,
+            show: { showListOrder: ["Favorites"] },
+          }
+        : { rootDirs: [] };
+    return data as T;
+  });
+  liveQuery.mockReturnValue({
+    data: [
+      { id: { slug: "tvdb123" }, title: "Favorite Show", config: { showLists: ["favorites"] } },
+      { id: { slug: "tvdb456" }, title: "Other Show", config: { showLists: ["removed list"] } },
+    ],
+    isLoading: false,
+    isLoadingError: false,
+  } as unknown as ReturnType<typeof useLiveQuery>);
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LibraryPage />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("button", { name: "Favorites" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("link", { name: "Favorite Show" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Other Show" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "uncategorized" }));
+  expect(screen.getByRole("link", { name: "Other Show" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Favorite Show" })).not.toBeInTheDocument();
+});

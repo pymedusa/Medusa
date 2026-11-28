@@ -34,8 +34,8 @@ export function useLibraryLayout() {
   );
   const [overrides, setOverrides] = useState<Partial<LayoutPreferences>>({});
   const [posterSize, setSize] = useState(() => {
-    const stored = Number(localStorage.getItem("posterSize") ?? "175");
-    return Number.isFinite(stored) ? Math.max(100, Math.min(250, stored)) : 175;
+    const stored = Number(localStorage.getItem("posterSize") ?? "188");
+    return Number.isFinite(stored) ? Math.max(75, Math.min(250, stored)) : 188;
   });
   const save = useMutation({
     mutationFn: (layout: Partial<LayoutPreferences>) =>

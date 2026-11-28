@@ -2,6 +2,7 @@ import { useLibraryLayout } from "./use-library-layout";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useState } from "react";
 import { showsCollection } from "../../lib/collections";
+import { LibraryGroups } from "./LibraryGroups";
 import { LibraryResults } from "./LibraryResults";
 import "./library.css";
 
@@ -9,6 +10,8 @@ export function LibraryPage() {
   const [filter, setFilter] = useState("");
   const {
     stats,
+    groups,
+    splitInTabs,
     layout,
     direction,
     sort,
@@ -106,7 +109,7 @@ export function LibraryPage() {
             <input
               aria-label="Poster Size"
               type="range"
-              min={100}
+              min={75}
               max={250}
               value={posterSize}
               onChange={(event) => setPosterSize(Number(event.target.value))}
@@ -130,15 +133,26 @@ export function LibraryPage() {
           Could not save your display preferences. Please try again.
         </p>
       )}
-      <LibraryResults
-        stats={stats}
-        shows={visible}
-        total={shows.length}
-        failed={query.isLoadingError}
-        loading={query.isLoading}
-        layout={layout}
-        posterSize={posterSize}
-      />
+      {visible.length > 0 && !query.isLoadingError && !query.isLoading ? (
+        <LibraryGroups
+          shows={visible}
+          groups={groups}
+          splitInTabs={splitInTabs}
+          stats={stats}
+          layout={layout}
+          posterSize={posterSize}
+        />
+      ) : (
+        <LibraryResults
+          stats={stats}
+          shows={visible}
+          total={shows.length}
+          failed={query.isLoadingError}
+          loading={query.isLoading}
+          layout={layout}
+          posterSize={posterSize}
+        />
+      )}
     </section>
   );
 }
