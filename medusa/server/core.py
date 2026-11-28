@@ -7,7 +7,6 @@ import errno
 import logging
 import os
 import socket
-import re
 import stat
 import threading
 from posixpath import join
@@ -51,8 +50,9 @@ from medusa.server.api.v2.system import SystemHandler
 from medusa.server.web.router import build_web_router
 from medusa.server.web.core.authentication import require_web_user
 from medusa.ws.handler import websocket_ui
+from medusa.server.proxy import UnixSocketProxyHeadersMiddleware
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.cors import CORSMiddleware
@@ -305,6 +305,8 @@ class AppWebServer(threading.Thread):
         self.app = FastAPI(title='Medusa', docs_url=root + '/docs',
                            redoc_url=root + '/redoc', openapi_url=root + '/openapi.json')
         self.app.state.settings = self.settings
+        if app.HANDLE_REVERSE_PROXY and self.options.get('unix_socket'):
+            self.app.add_middleware(UnixSocketProxyHeadersMiddleware)
         if app.WEB_USE_GZIP:
             self.app.add_middleware(GZipMiddleware, minimum_size=1024)
 
