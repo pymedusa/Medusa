@@ -21,6 +21,7 @@ import pytest
     },
 ])
 def test_message_class(p):
+    """Keep the established event envelope and JSON representation."""
     # Given
     event = p['event']
     data = p['data']
@@ -112,3 +113,60 @@ def test_notification_after_disconnect(websocket_client):
         pass
     assert not clients
     ws.Message('ignored', None).push()
+
+
+def test_no_subscribers_skips_json_and_lazy_payload(monkeypatch):
+    """Offline updates do not build model payloads or call the JSON encoder."""
+    from unittest.mock import Mock
+    from medusa.ws import handler
+
+    monkeypatch.setattr(handler, 'clients', [])
+    payload = Mock(side_effect=AssertionError('Unnecessary payload generation'))
+    encode = Mock(side_effect=AssertionError('Unnecessary JSON encoding'))
+    monkeypatch.setattr(ws.json, 'dumps', encode)
+    assert not ws.Message.lazy('episodeUpdated', payload).push()
+    assert not ws.Message('notification', {'body': 'unused'}).push()
+    payload.assert_not_called()
+    encode.assert_not_called()
+    assert not ws.has_clients()
+
+
+def test_closed_subscribers_do_not_trigger_payload_generation(monkeypatch):
+    """Overflowed or disconnected clients are excluded before producing data."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from medusa.ws import handler
+
+    monkeypatch.setattr(handler, 'clients', [SimpleNamespace(closed=True)])
+    payload = Mock()
+    assert not ws.Message.lazy('episodeUpdated', payload).push()
+    payload.assert_not_called()
+    assert not ws.has_clients()
+
+
+def test_lazy_payload_is_resolved_once_for_all_subscribers(websocket_client):
+    """Broadcasting preserves the exact envelope and shares one payload evaluation."""
+    from unittest.mock import Mock
+
+    payload = Mock(return_value={'title': 'Updated', 'body': 'Message'})
+    message = ws.Message.lazy('notification', payload)
+    with websocket_client.websocket_connect('/ws/ui') as first:
+        with websocket_client.websocket_connect('/ws/ui') as second:
+            assert ws.has_clients()
+            assert message.push()
+            expected = {'event': 'notification', 'data': payload.return_value}
+            assert first.receive_json() == second.receive_json() == expected
+            assert message.content == expected
+            payload.assert_called_once_with()
+
+
+def test_lazy_json_fallback_does_not_evaluate_payload_twice(websocket_client):
+    """Special values retain the existing fallback encoder without rebuilding data."""
+    from datetime import date
+    from unittest.mock import Mock
+
+    payload = Mock(return_value={'date': date(2026, 11, 28)})
+    with websocket_client.websocket_connect('/ws/ui') as connection:
+        ws.Message.lazy('custom', payload).push()
+        assert connection.receive_json() == {'event': 'custom', 'data': {'date': '2026-11-28'}}
+    payload.assert_called_once_with()

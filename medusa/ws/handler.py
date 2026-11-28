@@ -21,12 +21,27 @@ backlogged_msgs = []
 _clients_lock = threading.Lock()
 
 
-def broadcast(message):
-    """Schedule notification delivery from any application worker thread."""
+def has_clients():
+    """Whether a live UI connection can currently receive an update."""
     with _clients_lock:
-        connected = tuple(clients)
+        return any(not client.closed for client in clients)
+
+
+def broadcast_lazy(make_message):
+    """Serialize once for a subscriber snapshot, or skip the work entirely."""
+    with _clients_lock:
+        connected = tuple(client for client in clients if not client.closed)
+    if not connected:
+        return False
+    message = make_message()
     for client in connected:
         client.write_message(message)
+    return True
+
+
+def broadcast(message):
+    """Schedule a pre-serialized notification from any application worker thread."""
+    return broadcast_lazy(lambda: message)
 
 
 class WebSocketUIHandler:

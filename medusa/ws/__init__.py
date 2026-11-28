@@ -5,9 +5,10 @@ from __future__ import unicode_literals
 
 import json
 import logging
+import threading
 
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.ws.handler import backlogged_msgs, broadcast, clients  # noqa: F401
+from medusa.ws.handler import backlogged_msgs, broadcast, broadcast_lazy, clients, has_clients  # noqa: F401
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -25,10 +26,23 @@ class Message(object):
         """
         self.event = event
         self.data = data
+        self._data_factory = None
+        self._payload_lock = threading.Lock()
+
+    @classmethod
+    def lazy(cls, event, data_factory):
+        """Build an optional UI payload only when a subscriber will receive it."""
+        message = cls(event, None)
+        message._data_factory = data_factory
+        return message
 
     @property
     def content(self):
-        """Get the message content."""
+        """Get the message content, resolving a lazy payload at most once."""
+        with self._payload_lock:
+            if self._data_factory is not None:
+                self.data = self._data_factory()
+                self._data_factory = None
         return {
             'event': self.event,
             'data': self.data
@@ -49,4 +63,4 @@ class Message(object):
 
     def push(self):
         """Push the message to all connected WebSocket clients."""
-        broadcast(self.json())
+        return broadcast_lazy(self.json)
