@@ -171,3 +171,21 @@ local preview and HTTPS URL use HMR with the protocol/host/port of their browser
 URL, and include development-only TanStack tools. The write guard remains on
 the benchmark backend. Production performance measurements must continue to
 use 8083 directly, because Vite and devtools add development overhead.
+
+## TanStack table baseline with artwork
+
+After the data-table migration, a production run with the same 1,001 shows and
+real artwork measured median filter 23.8 ms, restore-posters 240.5 ms, reverse
+poster sort 136.7 ms, and Simple table sort 248.6 ms (five trials each). Switching
+to the unpaginated library table took 506 ms in one observation. The 120-frame
+scroll sample had no long tasks or frame intervals over 34 ms. The library
+table still renders all rows: adopting TanStack Table alone does not virtualize
+the DOM. Results are in `ui-performance-tanstack-artwork.json`.
+
+The original show-detail implementation supported configurable pagination,
+enabled by default (`SHOW_USE_PAGINATION = True`), with a default 50-episode
+page. The restored TanStack episode table honors that setting. The Simpsons
+has 811 regular episodes across 17 pages at that size, plus three specials in
+their separate table. All 814 episode records remain loaded and skipped; page
+selection limits rendered rows, not the fixture data. Season navigation selects
+the page containing the requested season before scrolling to its anchor.
