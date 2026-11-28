@@ -1,4 +1,5 @@
 import { ServerPathInput } from "../../components/ServerPathInput";
+import { ThemeSelect } from "./ThemeSelect";
 import { RootDirectoryControl } from "./RootDirectoryControl";
 import { DefaultQualityControl } from "./DefaultQualityControl";
 import { choices, displayName, type FieldSpec } from "./configuration";
@@ -24,7 +25,7 @@ export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
       "postProcessing.defaultClientPath",
       "postProcessing.showDownloadDir",
       "postProcessing.ffmpeg.path",
-      "logs.logDir",
+      "logs.actualLogDir",
       "webInterface.httpsCert",
       "webInterface.httpsKey",
     ].includes(spec.path)
@@ -40,6 +41,8 @@ export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
         includeFiles={/https(Cert|Key)$/.test(spec.path)}
       />
     );
+  if (spec.path === "layout.themeName")
+    return <ThemeSelect id={id} value={String(value)} onChange={onChange} />;
   if (spec.type === "boolean")
     return (
       <input

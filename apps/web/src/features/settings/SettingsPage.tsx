@@ -15,8 +15,10 @@ export function SettingsPage({ section: requestedSection }: { section: string })
   const activeTab = useSettingsTab(tabs);
   const query = useConfiguration();
   return (
-    <main id="config" className="medusa-settings">
-      <h1 className="page-title">{title}</h1>
+    <section aria-labelledby="config-title" id="config" className="medusa-settings">
+      <h1 id="config-title" className="page-title">
+        {title}
+      </h1>
       <div id="config-content">
         {tabs.length > 0 && (
           <nav className="config-tabs" aria-label={`${title} sections`}>
@@ -66,6 +68,6 @@ export function SettingsPage({ section: requestedSection }: { section: string })
           </>
         )}
       </div>
-    </main>
+    </section>
   );
 }
