@@ -51,7 +51,7 @@ class PostProcessHandler(ApiController):
         delete_on = bool(data.get('delete_on', False))
         failed = bool(data.get('failed', False))
         proc_type = data.get('proc_type', '')
-        ignore_subs = bool(data.get('is_priority', False))
+        ignore_subs = bool(data.get('ignore_subs', False))
 
         if not proc_dir:
             if app.PROCESS_AUTOMATICALLY and app.TV_DOWNLOAD_DIR:
