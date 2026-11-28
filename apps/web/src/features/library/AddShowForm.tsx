@@ -1,3 +1,4 @@
+import { ServerPathInput } from "../../components/ServerPathInput";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -85,13 +86,16 @@ export function AddShowForm({
       <div className="form-grid">
         <form.Field name="folder">
           {(field) => (
-            <label className="field">
-              {directory ? "Existing show folder" : "Library root folder"}
-              <input
-                aria-label={directory ? "Existing show folder" : "Library root folder"}
+            <div className="field">
+              <label htmlFor="add-show-folder">
+                {directory ? "Existing show folder" : "Library root folder"}
+              </label>
+              <ServerPathInput
+                id="add-show-folder"
+                label={directory ? "Existing show folder" : "Library root folder"}
                 list="library-root-folders"
                 value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
+                onChange={field.handleChange}
                 required
               />
               <datalist id="library-root-folders">
@@ -106,7 +110,7 @@ export function AddShowForm({
                   {error?.message}
                 </span>
               ))}
-            </label>
+            </div>
           )}
         </form.Field>
         <form.Field name="language">

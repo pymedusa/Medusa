@@ -1,5 +1,6 @@
 import { AppLink } from "../../components/AppLink";
 import type { Show } from "../../lib/types";
+import { ShowQuality } from "./ShowQuality";
 import { ShowPoster } from "./ShowPoster";
 import { showPath, type ShowStats } from "./library-data";
 
@@ -12,6 +13,7 @@ export function ShowCard({
   layout?: string;
   stats?: ShowStats;
 }) {
+  const quality = show.config?.qualities as { allowed?: number[] } | undefined;
   return (
     <article className="legacy-show-poster">
       <AppLink href={showPath(show.id.slug)}>
@@ -38,6 +40,7 @@ export function ShowCard({
               : ""}
             {show.network}
           </p>
+          {quality?.allowed && <ShowQuality values={quality.allowed} />}
         </div>
       </AppLink>
     </article>

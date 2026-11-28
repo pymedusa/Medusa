@@ -9,7 +9,7 @@ import { EpisodesPanel } from "./EpisodesPanel";
 import { SearchTemplatesEditor } from "./SearchTemplatesEditor";
 import { ShowAdvancedForm } from "./ShowAdvancedForm";
 import { ShowEditForm } from "./ShowEditForm";
-import { ShowPoster } from "./ShowPoster";
+import { ShowSummary } from "./ShowSummary";
 import { errorText, json, showKey, showPath, type LibraryShow } from "./library-data";
 import "./library.css";
 
@@ -129,17 +129,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
         </>
       ) : (
         <>
-          <div className="legacy-show-details">
-            <ShowPoster slug={slug} title={current.title} />
-            <div>
-              <p>{[current.network, current.status, current.airs].filter(Boolean).join(" · ")}</p>
-              <p>{current.genres?.join(" · ")}</p>
-              <p>{current.plot || "No overview available."}</p>
-              <p>
-                <strong>Location:</strong> {current.config.location}
-              </p>
-            </div>
-          </div>
+          <ShowSummary show={current} />
           <EpisodesPanel
             slug={slug}
             scene={current.config.scene}

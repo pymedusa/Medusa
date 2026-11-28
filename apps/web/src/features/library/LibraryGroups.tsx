@@ -1,3 +1,4 @@
+import { GroupReorder } from "./GroupReorder";
 import { useState } from "react";
 import type { Show } from "../../lib/types";
 import type { ShowStats } from "./library-data";
@@ -6,6 +7,7 @@ import { LibraryResults } from "./LibraryResults";
 export function LibraryGroups({
   shows,
   groups,
+  onReorder,
   splitInTabs,
   stats,
   layout,
@@ -13,6 +15,7 @@ export function LibraryGroups({
 }: {
   shows: Show[];
   groups: string[];
+  onReorder: (groups: string[]) => void;
   splitInTabs: boolean;
   stats: Record<string, ShowStats>;
   layout: string;
@@ -57,7 +60,10 @@ export function LibraryGroups({
         .map((group) => (
           <section key={group.title} aria-label={group.title}>
             {!splitInTabs && sections.length > 1 && (
-              <h2 className="show-list-title">{group.title}</h2>
+              <div className="show-list-title">
+                <GroupReorder title={group.title} groups={groups} onReorder={onReorder} />
+                <h2>{group.title}</h2>
+              </div>
             )}
             <LibraryResults
               shows={group.shows}

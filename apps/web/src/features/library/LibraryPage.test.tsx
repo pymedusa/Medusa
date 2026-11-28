@@ -145,3 +145,43 @@ it("preserves configured show-list tabs and uncategorized shows", async () => {
   expect(screen.getByRole("link", { name: "Other Show" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Favorite Show" })).not.toBeInTheDocument();
 });
+it("saves reordered show groups without dropping other display preferences", async () => {
+  vi.mocked(api).mockImplementation(async <T,>(path: string): Promise<T> => {
+    return (
+      path === "config/layout"
+        ? {
+            home: "simple",
+            posterSortdir: 1,
+            posterSortby: "name",
+            selectedRootIndex: -1,
+            splitHomeInTabs: false,
+            show: { showListOrder: ["Favorites", "Anime"] },
+          }
+        : { rootDirs: [] }
+    ) as T;
+  });
+  liveQuery.mockReturnValue({
+    data: [
+      { id: { slug: "tvdb123" }, title: "Favorite Show", config: { showLists: ["favorites"] } },
+      { id: { slug: "tvdb456" }, title: "Anime Show", config: { showLists: ["anime"] } },
+    ],
+    isLoading: false,
+    isLoadingError: false,
+  } as unknown as ReturnType<typeof useLiveQuery>);
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LibraryPage />
+    </QueryClientProvider>,
+  );
+  await user.click(await screen.findByRole("button", { name: "Move Anime up" }));
+  expect(api).toHaveBeenCalledWith("config/main", {
+    method: "PATCH",
+    body: JSON.stringify({ layout: { show: { showListOrder: ["Anime", "Favorites"] } } }),
+  });
+  expect(
+    screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+  ).toEqual(["Anime", "Favorites"]);
+});

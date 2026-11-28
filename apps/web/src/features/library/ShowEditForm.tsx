@@ -1,3 +1,4 @@
+import { ServerPathInput } from "../../components/ServerPathInput";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -103,7 +104,27 @@ export function ShowEditForm({ show }: { show: LibraryShow }) {
     >
       <h2>Show settings</h2>
       <div className="form-grid">
-        {(["location", "language", "requiredWords", "ignoredWords"] as const).map((name) => (
+        <form.Field name="location">
+          {(field) => (
+            <div className="field">
+              <label htmlFor="show-location">Show folder</label>
+              <ServerPathInput
+                id="show-location"
+                label="Show folder"
+                value={field.state.value}
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
+                required
+              />
+              {field.state.meta.errors.map((error, index) => (
+                <span className="error" key={index}>
+                  {error?.message}
+                </span>
+              ))}
+            </div>
+          )}
+        </form.Field>
+        {(["language", "requiredWords", "ignoredWords"] as const).map((name) => (
           <form.Field name={name} key={name}>
             {(field) => (
               <label className="field">

@@ -36,11 +36,11 @@ export function LibraryResults({
       </p>
     );
   if (!shows.length) return <p className="library-empty">No shows match your filter.</p>;
-  if (layout === "simple") return <LibraryTable shows={shows} />;
+  if (layout !== "poster") return <LibraryTable shows={shows} layout={layout} stats={stats} />;
   return (
     <div
       className={`legacy-poster-grid layout-${layout}`}
-      style={{ "--poster-size": `${layout === "small" ? 100 : posterSize}px` } as CSSProperties}
+      style={{ "--poster-size": `${posterSize}px` } as CSSProperties}
     >
       {shows.map((show) => (
         <ShowCard key={show.id.slug} show={show} layout={layout} stats={stats[show.id.slug]} />

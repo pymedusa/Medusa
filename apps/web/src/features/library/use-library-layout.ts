@@ -56,13 +56,15 @@ export function useLibraryLayout() {
     sort: overrides.posterSortby ?? settings.data?.posterSortby ?? "name",
     selectedRoot: overrides.selectedRootIndex ?? settings.data?.selectedRootIndex ?? -1,
     rootDirs: roots.data?.rootDirs.slice(1).map(String) ?? [],
-    groups: settings.data?.show?.showListOrder ?? [],
+    groups: overrides.show?.showListOrder ?? settings.data?.show?.showListOrder ?? [],
     splitInTabs: settings.data?.splitHomeInTabs ?? false,
     posterSize,
     error: save.error,
     setLayout: (home: string) => update({ home }),
     setDirection: (value: string) => update({ posterSortdir: value === "ascending" ? 1 : 0 }),
     setSort: (posterSortby: string) => update({ posterSortby }),
+    setGroups: (showListOrder: string[]) =>
+      update({ show: { ...settings.data?.show, showListOrder } }),
     setRoot: (selectedRootIndex: number) => update({ selectedRootIndex }),
     setPosterSize: (size: number) => {
       setSize(size);

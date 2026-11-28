@@ -11,6 +11,7 @@ export function LibraryPage() {
   const {
     stats,
     groups,
+    setGroups,
     splitInTabs,
     layout,
     direction,
@@ -137,6 +138,7 @@ export function LibraryPage() {
         <LibraryGroups
           shows={visible}
           groups={groups}
+          onReorder={setGroups}
           splitInTabs={splitInTabs}
           stats={stats}
           layout={layout}

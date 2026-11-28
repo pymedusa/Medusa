@@ -32,6 +32,7 @@ export interface LibraryShow {
   language?: string;
   genres?: string[];
   airs?: string;
+  runtime?: number;
   config: {
     paused?: boolean;
     location?: string;
@@ -105,4 +106,5 @@ export interface ShowStats {
   epDownloaded: number;
   epTotal: number;
   epSnatched: number;
+  seriesSize?: number;
 }

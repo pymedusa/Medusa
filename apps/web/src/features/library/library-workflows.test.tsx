@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, webRequest } from "../../lib/api";
+import { EpisodeSubtitles } from "./EpisodeSubtitles";
+import { SceneNumberingForm } from "./SceneNumberingForm";
 import { AddShowForm } from "./AddShowForm";
 import { EpisodesPanel } from "./EpisodesPanel";
 import { RenamePage } from "./RenamePage";
@@ -161,4 +163,50 @@ describe("library workflow contracts", () => {
     await user.click(screen.getByRole("button", { name: "Select show" }));
     expect(selected).toHaveBeenCalledWith(show);
   });
+});
+
+it("preserves legacy scene-numbering parameter names", async () => {
+  webMock.mockResolvedValue({ success: true });
+  const user = userEvent.setup();
+  renderFeature(
+    <SceneNumberingForm
+      slug="tvdb123"
+      episode={{ slug: "s01e02", season: 1, episode: 2, title: "Episode", status: "Downloaded" }}
+    />,
+  );
+  await user.clear(screen.getByLabelText(/Scene season/));
+  await user.type(screen.getByLabelText(/Scene season/), "3x4");
+  await user.click(screen.getByRole("button", { name: "Save numbering" }));
+  await screen.findByText("Scene numbering updated.");
+  expect(webMock).toHaveBeenCalledWith(
+    "home/setSceneNumbering?showslug=tvdb123&for_season=1&for_episode=2&scene_season=3&scene_episode=4",
+  );
+});
+it("selects manual subtitles using the legacy picked_id parameter", async () => {
+  webMock
+    .mockResolvedValueOnce({
+      result: "success",
+      subtitles: [
+        { id: "sub-7", filename: "Episode.en.srt", lang: "en", provider: "Provider", score: 100 },
+      ],
+    })
+    .mockResolvedValueOnce({ result: "success" });
+  const user = userEvent.setup();
+  renderFeature(
+    <EpisodeSubtitles
+      slug="tvdb123"
+      episode={{ slug: "s01e02", season: 1, episode: 2, title: "Episode", status: "Downloaded" }}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Manual subtitle search" }));
+  await user.click(await screen.findByRole("button", { name: "Download subtitle" }));
+  await screen.findByText("Subtitle download completed.");
+  expect(webMock).toHaveBeenNthCalledWith(
+    1,
+    "home/manualSearchSubtitles?showslug=tvdb123&season=1&episode=2",
+  );
+  expect(webMock).toHaveBeenNthCalledWith(
+    2,
+    "home/manualSearchSubtitles?showslug=tvdb123&season=1&episode=2&picked_id=sub-7",
+  );
 });
