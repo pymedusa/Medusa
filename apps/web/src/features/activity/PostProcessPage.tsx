@@ -4,7 +4,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, webRequest } from "../../lib/api";
 import { DataTable } from "./DataTable";
-import { jsonBody, message, rows, record, text } from "./data";
+import { message, rows, record, text } from "./data";
 import type { Row } from "./data";
 const fields = [
   { key: "name", label: "Task" },
@@ -35,16 +35,18 @@ export function PostProcessPage() {
   });
   const mutation = useMutation({
     mutationFn: async ({ body, runSync }: { body: Row; runSync: boolean }) => {
-      if (!runSync) return api<Row>("postprocess", jsonBody(body));
       const params = new URLSearchParams(
-        Object.entries({ ...body, run_sync: true }).map(([key, value]) => [key, String(value)]),
+        Object.entries({ ...body, ...(runSync ? { run_sync: true } : { run_async: true }) }).map(
+          ([key, value]) => [key, String(value)],
+        ),
       );
       const result = await webRequest<Row>("home/postprocess/processEpisode", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: params.toString(),
       });
-      if (result.status === "error") throw new Error(text(result.message));
+      if (result.status === "error" || result.status === "failed")
+        throw new Error(text(result.message));
       return result;
     },
     onSuccess: () => {

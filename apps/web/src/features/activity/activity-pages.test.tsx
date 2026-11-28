@@ -71,7 +71,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   window.history.replaceState({}, "", "/");
-  vi.mocked(webRequest).mockResolvedValue({});
+  vi.mocked(webRequest).mockResolvedValue({
+    status: "success",
+    message: "Fixture operation accepted",
+  });
   vi.mocked(apiPage).mockImplementation(async (path) => ({
     data: (await api(path)) as never[],
     total: 1,
@@ -223,22 +226,24 @@ it("manual processing submits explicit flags and displays queue output without p
   fireEvent.click(screen.getByLabelText("Skip associated subtitles check"));
   fireEvent.click(screen.getByRole("button", { name: "Process Async" }));
   await waitFor(() =>
-    expect(api).toHaveBeenCalledWith("postprocess", expect.objectContaining({ method: "POST" })),
+    expect(webRequest).toHaveBeenCalledWith(
+      "home/postprocess/processEpisode",
+      expect.objectContaining({ method: "POST" }),
+    ),
   );
   const body = vi
-    .mocked(api)
-    .mock.calls.find(
-      ([path, options]) => path === "postprocess" && options?.method === "POST",
-    )?.[1]?.body;
-  expect(JSON.parse(String(body))).toEqual({
+    .mocked(webRequest)
+    .mock.calls.find(([path]) => path === "home/postprocess/processEpisode")?.[1]?.body;
+  expect(Object.fromEntries(new URLSearchParams(String(body)))).toEqual({
     proc_dir: "/downloads/fixture",
     process_method: "hardlink",
-    force: false,
-    is_priority: false,
-    delete_on: false,
-    failed: false,
-    ignore_subs: true,
+    force: "false",
+    is_priority: "false",
+    delete_on: "false",
+    failed: "false",
+    ignore_subs: "true",
     proc_type: "manual",
+    run_async: "true",
   });
   expect(await screen.findByText("Fixture operation accepted")).toBeInTheDocument();
 });
@@ -524,4 +529,18 @@ it("history waits for a valid size comparison and resets the server page when la
   fireEvent.change(screen.getByLabelText("Layout"), { target: { value: "compact" } });
   await waitFor(() => expect(vi.mocked(apiPage).mock.calls.at(-1)![0]).toContain("page=1"));
   expect(vi.mocked(apiPage).mock.calls.at(-1)![0]).toContain("compact=true");
+});
+
+it("manual processing reports legacy failed responses as errors rather than success", async () => {
+  vi.mocked(webRequest).mockResolvedValue({
+    status: "failed",
+    message: "Fixture folder cannot be processed",
+  });
+  mount(<PostProcessPage />);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Source folder")).toHaveValue("/configured/downloads"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Process" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Fixture folder cannot be processed");
+  expect(document.querySelector("output.success")).toBeNull();
 });
