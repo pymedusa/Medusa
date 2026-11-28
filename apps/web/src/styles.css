@@ -98,7 +98,7 @@ body {
         margin: 20px 0 10px;
     }
     h1 {
-        font-size: 30px;
+        font-size: 36px;
     }
     h2 {
         font-size: 24px;
@@ -319,7 +319,7 @@ body {
         min-height: 90px;
     }
     .button,
-    button:not(.mobile-menu):not(.plain-button):not(.show-action-button) {
+    button:where(:not(.mobile-menu):not(.plain-button):not(.show-action-button)) {
         display: inline-flex;
         align-items: center;
         justify-content: center;
