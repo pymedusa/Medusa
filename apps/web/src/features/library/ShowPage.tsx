@@ -1,3 +1,4 @@
+import { ShowActions } from "./ShowActions";
 import { queryKeys } from "../../lib/query-keys";
 import { SeasonNavigation } from "./SeasonNavigation";
 import { useSeasonJump } from "./useSeasonJump";
@@ -51,47 +52,16 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
   const current = show.data;
   return (
     <section className="legacy-show-page">
-      <nav className="legacy-show-navigation" aria-label="Show actions">
-        <AppLink href={showPath(slug)}>Show</AppLink>
-        <AppLink href={showPath(slug, "editShow")}>Edit</AppLink>
-        <button
-          className="plain-button"
-          type="button"
-          disabled={action.isPending}
-          onClick={() => action.mutate("pause")}
-        >
-          {current.config.paused ? "Resume" : "Pause"}
-        </button>
-        <button
-          className="plain-button"
-          type="button"
-          disabled={action.isPending}
-          onClick={() => {
-            if (window.confirm(`Remove ${current.title} from Medusa? Files will stay on disk.`))
-              action.mutate("remove");
-          }}
-        >
-          Remove
-        </button>
-        <button
-          className="plain-button"
-          type="button"
-          disabled={action.isPending}
-          onClick={() => action.mutate("rescan")}
-        >
-          Rescan files
-        </button>
-        <button
-          className="plain-button"
-          type="button"
-          disabled={action.isPending}
-          onClick={() => action.mutate("update")}
-        >
-          Force Full Update
-        </button>
-        <AppLink href={showPath(slug, "testRename")}>Preview Rename</AppLink>
-      </nav>
-      <h1>{mode === "edit" ? `Edit ${current.title}` : current.title}</h1>
+      <ShowActions show={current} pending={action.isPending} onAction={action.mutate} />
+      <h1>
+        {mode === "edit" ? (
+          <>
+            Edit Show - <AppLink href={showPath(slug)}>{current.title}</AppLink>
+          </>
+        ) : (
+          current.title
+        )}
+      </h1>
       {mode !== "edit" && <SeasonNavigation slug={slug} onJump={seasonJump.jump} />}
       {action.error && (
         <p className="error" role="alert">

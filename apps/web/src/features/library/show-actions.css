@@ -1,0 +1,133 @@
+/* Original sub-menu.vue + style.css/dark.css/light.css button rules.
+   Sprite offsets come from jquery-ui-1.10.4.custom.min.css; no vendor JS is loaded. */
+.show-actions-wrapper {
+    position: relative;
+    width: 100%;
+    z-index: 1;
+    margin-bottom: 20px;
+}
+.show-actions-container {
+    min-height: 41px;
+    margin-top: 12px;
+    padding: 0 15px;
+    background: linear-gradient(#414141, #292929);
+    border-color: #3e3f3a;
+    box-shadow: 3px 3px 3px rgb(18 18 18 / 50%);
+}
+.show-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0 4px;
+    padding-top: 2px;
+    width: 100%;
+    font-size: 12px;
+}
+.show-actions .show-action-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+    cursor: pointer;
+    border: 1px solid #111;
+    border-radius: 1px;
+    padding: 4px 10px;
+    margin: 5px 0;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    color: #fff;
+    text-shadow: 0 1px 1px rgb(0 0 0 / 75%);
+    background-color: #616161;
+    background-image: linear-gradient(0deg, #555, #333);
+    background-repeat: repeat-x;
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0%),
+        0 1px 2px rgb(0 0 0 / 5%);
+}
+.show-actions .show-action-button:hover {
+    color: #fff;
+    background-color: #1e1e1e;
+    background-position: 0 -150px;
+    text-decoration: none;
+}
+.show-actions .show-action-button:active {
+    background: #1e1e1e;
+    box-shadow:
+        inset 0 2px 4px rgb(0 0 0 / 15%),
+        0 1px 2px rgb(0 0 0 / 5%);
+}
+.show-actions .show-action-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.show-actions .show-action-button:disabled {
+    cursor: default;
+    background: #616161;
+    opacity: 0.65;
+    box-shadow: none;
+}
+.show-action-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    overflow: hidden;
+    background-image: url("../../assets/show-actions-icons-dark.png");
+    background-repeat: no-repeat;
+}
+.show-action-icon.icon-pencil {
+    background-position: -64px -112px;
+}
+.show-action-icon.icon-play {
+    background-position: 0 -160px;
+}
+.show-action-icon.icon-pause {
+    background-position: -16px -160px;
+}
+.show-action-icon.icon-trash {
+    background-position: -176px -96px;
+}
+.show-action-icon.icon-refresh {
+    background-position: -64px -80px;
+}
+.show-action-icon.icon-transfer {
+    background-position: -96px -80px;
+}
+.show-action-icon.icon-tag {
+    background-position: -240px -96px;
+}
+[data-theme="light"] .show-actions-container {
+    background: #555;
+}
+[data-theme="light"] .show-actions .show-action-button {
+    color: #333;
+    text-shadow: 0 1px 1px rgb(255 255 255 / 75%);
+    background-color: #f5f5f5;
+    background-image: linear-gradient(0deg, #fff, #e6e6e6);
+    border-color: #e6e6e6 #e6e6e6 #b3b3b3;
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 20%),
+        0 1px 2px rgb(0 0 0 / 5%);
+}
+[data-theme="light"] .show-actions .show-action-button:hover {
+    background-color: #e6e6e6;
+    background-position: 0 -15px;
+}
+[data-theme="light"] .show-actions .show-action-button:active,
+[data-theme="light"] .show-actions .show-action-button:disabled {
+    background: #e6e6e6;
+}
+[data-theme="light"] .show-action-icon {
+    background-image: url("../../assets/show-actions-icons-light.png");
+}
+@media print {
+    .show-actions-wrapper {
+        display: none;
+    }
+}
