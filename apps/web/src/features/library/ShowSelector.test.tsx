@@ -78,9 +78,12 @@ function renderSelector() {
   );
 }
 it("restores configured groups, uncategorized shows and article sorting with root filtering", async () => {
+  const user = userEvent.setup();
   renderSelector();
+  await user.click(screen.getByRole("combobox", { name: "Select show" }));
+  await user.clear(screen.getByRole("combobox", { name: "Select show" }));
   const favorites = await screen.findByRole("group", { name: "Favorites" });
-  expect(screen.getAllByRole("group").map((group) => group.getAttribute("label"))).toEqual([
+  expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
     "Anime",
     "Favorites",
     "uncategorized",
@@ -108,9 +111,30 @@ it.each(["displayShow", "editShow"])(
     route.pathname = `/home/${mode}`;
     const user = userEvent.setup();
     renderSelector();
+    await user.click(screen.getByRole("combobox", { name: "Select show" }));
+    await user.clear(screen.getByRole("combobox", { name: "Select show" }));
     await screen.findByRole("group", { name: "Favorites" });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Select show" }), "tvdb2");
+    await user.click(screen.getByRole("option", { name: "Banana" }));
     expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: `/home/${mode}?showslug=tvdb2` });
     expect(vi.mocked(api).mock.calls.every(([, options]) => !options?.method)).toBe(true);
   },
 );
+
+it.each([
+  { isLoading: true, isLoadingError: false, label: "Loading..." },
+  { isLoading: false, isLoadingError: true, label: "Unable to load shows" },
+  { isLoading: false, isLoadingError: false, label: "No shows" },
+])("disables navigation while showing $label", ({ isLoading, isLoadingError, label }) => {
+  vi.mocked(useLiveQuery).mockReturnValue({
+    data: [],
+    isLoading,
+    isLoadingError,
+  } as unknown as ReturnType<typeof useLiveQuery>);
+  renderSelector();
+  expect(screen.getByRole("combobox", { name: "Select show" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Select show" })).toHaveAttribute(
+    "placeholder",
+    label,
+  );
+  expect(navigate).not.toHaveBeenCalled();
+});

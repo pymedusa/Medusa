@@ -60,12 +60,12 @@ for (const theme of ["dark", "light"]) {
       "color",
       theme === "dark" ? "rgb(255, 255, 255)" : "rgb(51, 51, 51)",
     );
-    await expect(page.locator(".show-selector select")).toHaveCSS("height", "25px");
+    await expect(page.locator(".show-selector .select-show")).toHaveCSS("height", "25px");
     await page.setViewportSize({ width: 390, height: 844 });
     for (const action of await actions.locator(".show-action-button").all()) {
       await expect(action).toHaveCSS("height", "26px");
     }
-    const selectorBounds = await page.locator(".show-selector select").boundingBox();
+    const selectorBounds = await page.locator(".show-selector .select-show").boundingBox();
     expect(selectorBounds!.x).toBeGreaterThanOrEqual(0);
     expect(selectorBounds!.x + selectorBounds!.width).toBeLessThanOrEqual(390);
     await page.setViewportSize({ width: 1280, height: 720 });

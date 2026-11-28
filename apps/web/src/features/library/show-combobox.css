@@ -1,0 +1,95 @@
+.show-selector .show-combobox {
+    position: relative;
+    width: 200px;
+    max-width: 100%;
+}
+.show-selector .show-combobox input.select-show[role="combobox"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    height: 25px;
+    min-height: 25px;
+    margin: 0;
+    padding: 1px 22px 1px 6px;
+    border: 1px solid var(--line);
+    border-radius: 1px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: left;
+    color: var(--ink);
+    background: var(--surface);
+    cursor: text;
+}
+.show-combobox-chevron {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    pointer-events: none;
+    color: var(--ink);
+}
+.show-selector .show-combobox svg {
+    flex: 0 0 auto;
+}
+.show-selector .show-combobox input.select-show[role="combobox"]:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+.show-selector .show-combobox input.select-show[role="combobox"]:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+.show-combobox-popup {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    z-index: 1000;
+    width: min(360px, calc(100vw - 30px));
+    min-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 8px 24px #0005;
+    font-size: 12px;
+}
+.show-combobox-list {
+    max-height: min(240px, 45vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.show-combobox-group {
+    padding: 6px 7px 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+.show-combobox-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 7px;
+    min-height: 29px;
+    border-radius: 3px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.show-combobox-option.is-active {
+    background: var(--raised);
+    outline: 1px solid var(--focus);
+    outline-offset: -1px;
+}
+.show-combobox-status {
+    display: block;
+    padding: 7px;
+    color: var(--muted);
+}
+@media (max-width: 767px) {
+    .show-selector .show-combobox {
+        width: 100%;
+    }
+}

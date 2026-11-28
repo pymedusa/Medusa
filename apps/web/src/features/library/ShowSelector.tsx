@@ -1,3 +1,4 @@
+import { ShowCombobox } from "./ShowCombobox";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -23,47 +24,38 @@ export function ShowSelector({ slug }: { slug: string }) {
     layout.data,
     roots.data?.rootDirs?.slice(1).map(String) ?? [],
   );
+  const status = shows.isLoadingError
+    ? "error"
+    : shows.isLoading
+      ? "loading"
+      : groups.length
+        ? "ready"
+        : "empty";
   return (
     <div className="show-selector">
-      <select
-        className="select-show"
-        aria-label="Select show"
+      <ShowCombobox
+        key={status}
+        groups={groups.map((group) => ({
+          title: group.title,
+          options: group.shows.map((show) => ({ value: show.id.slug, label: show.title })),
+        }))}
         value={slug}
-        disabled={shows.isLoading || shows.isLoadingError || !groups.length}
-        onChange={(event) => {
+        disabled={status !== "ready"}
+        placeholder={
+          status === "error"
+            ? "Unable to load shows"
+            : status === "loading"
+              ? "Loading..."
+              : status === "empty"
+                ? "No shows"
+                : "Select show"
+        }
+        onChange={(value) => {
           void navigate({
-            to: showPath(
-              event.target.value,
-              /\/editShow\/?$/.test(pathname) ? "editShow" : "displayShow",
-            ),
+            to: showPath(value, /\/editShow\/?$/.test(pathname) ? "editShow" : "displayShow"),
           });
         }}
-      >
-        {!groups.length && (
-          <option value={slug}>
-            {shows.isLoadingError
-              ? "Unable to load shows"
-              : shows.isLoading
-                ? "Loading..."
-                : "No shows"}
-          </option>
-        )}
-        {groups.length > 1
-          ? groups.map((group) => (
-              <optgroup key={group.title} label={group.title}>
-                {group.shows.map((show) => (
-                  <option key={show.id.slug} value={show.id.slug}>
-                    {show.title}
-                  </option>
-                ))}
-              </optgroup>
-            ))
-          : groups[0]?.shows.map((show) => (
-              <option key={show.id.slug} value={show.id.slug}>
-                {show.title}
-              </option>
-            ))}
-      </select>
+      />
     </div>
   );
 }
