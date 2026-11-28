@@ -1,5 +1,5 @@
 import { AppLink } from "../../components/AppLink";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { errorText } from "./library-data";
@@ -15,6 +15,7 @@ interface RecommendedShow {
   subcat?: string;
 }
 export function RecommendationsPage() {
+  const client = useQueryClient();
   const [source, setSource] = useState("");
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("");
@@ -25,6 +26,7 @@ export function RecommendationsPage() {
   });
   const refresh = useMutation({
     mutationFn: () => api(`recommended/${source}`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["recommended"] }),
   });
   const visible = shows.data?.filter((show) =>
     show.title.toLowerCase().includes(filter.toLowerCase()),
@@ -67,16 +69,14 @@ export function RecommendationsPage() {
         </button>
       </div>
       {refresh.isSuccess && (
-        <p role="status">
-          Recommendations refresh queued. New results will appear when it completes.
-        </p>
+        <output>Recommendations refresh queued. New results will appear when it completes.</output>
       )}
       {(shows.error || refresh.error) && (
         <p className="error" role="alert">
           {errorText(shows.error || refresh.error)}
         </p>
       )}
-      {shows.isPending && <p role="status">Loading recommendations…</p>}
+      {shows.isPending && <output>Loading recommendations…</output>}
       <div className="show-grid">
         {visible?.map((show) => (
           <article className="panel show-card" key={`${show.source}-${show.seriesId}`}>

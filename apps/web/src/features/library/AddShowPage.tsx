@@ -34,9 +34,9 @@ export function AddShowPage({ mode }: { mode?: string }) {
         <AppLink href="/home">Back to library</AppLink>
       </div>
       {added && (
-        <p className="success" role="status">
+        <output className="success">
           {added} was queued for addition. Episodes and metadata will appear as they are fetched.
-        </p>
+        </output>
       )}
       {mode === "existing" && <ExistingImport onChoose={chooseDirectory} />}
       {(mode !== "existing" || directory) && (

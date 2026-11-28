@@ -171,11 +171,7 @@ export function ShowEditForm({ show }: { show: LibraryShow }) {
           {errorText(save.error)}
         </p>
       )}
-      {save.isSuccess && (
-        <p className="success" role="status">
-          Show settings saved.
-        </p>
-      )}
+      {save.isSuccess && <output className="success">Show settings saved.</output>}
       <button className="button" type="submit" disabled={save.isPending}>
         {save.isPending ? "Saving…" : "Save settings"}
       </button>

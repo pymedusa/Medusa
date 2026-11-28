@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { webRequest } from "../../lib/api";
 import { errorText, type Episode } from "./library-data";
 
@@ -31,7 +31,11 @@ export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Epi
       throw new Error(result.description ?? "Subtitle search failed");
     return result;
   };
-  const search = useMutation({ mutationFn: () => request("home/manualSearchSubtitles") });
+  const search = useQuery({
+    queryKey: ["subtitle-search", slug, episode.slug],
+    queryFn: () => request("home/manualSearchSubtitles"),
+    enabled: false,
+  });
   const download = useMutation({
     mutationFn: (id?: string) =>
       id
@@ -46,29 +50,27 @@ export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Epi
         <button
           type="button"
           className="button secondary"
-          disabled={search.isPending || download.isPending}
-          onClick={() => search.mutate()}
+          disabled={search.isFetching || download.isPending}
+          onClick={() => void search.refetch()}
         >
           Manual subtitle search
         </button>
         <button
           type="button"
           className="button secondary"
-          disabled={search.isPending || download.isPending}
+          disabled={search.isFetching || download.isPending}
           onClick={() => download.mutate(undefined)}
         >
           Automatic subtitle download
         </button>
       </div>
-      {(search.isPending || download.isPending) && (
-        <p role="status">Searching subtitle providers…</p>
-      )}
+      {(search.isFetching || download.isPending) && <output>Searching subtitle providers…</output>}
       {(search.error || download.error) && (
         <p className="error" role="alert">
           {errorText(search.error || download.error)}
         </p>
       )}
-      {download.isSuccess && <p role="status">Subtitle download completed.</p>}
+      {download.isSuccess && <output>Subtitle download completed.</output>}
       {search.data?.subtitles && (
         <div className="table-scroll">
           <table>

@@ -87,7 +87,9 @@ export function ShowAdvancedForm({ show }: { show: LibraryShow }) {
               <input
                 type="number"
                 value={field.state.value}
-                onChange={(event) => field.handleChange(Number(event.target.value))}
+                onChange={(event) =>
+                  field.handleChange(event.target.value === "" ? 0 : Number(event.target.value))
+                }
               />
             </label>
           )}
@@ -137,11 +139,7 @@ export function ShowAdvancedForm({ show }: { show: LibraryShow }) {
           {errorText(save.error)}
         </p>
       )}
-      {save.isSuccess && (
-        <p role="status" className="success">
-          Advanced settings saved.
-        </p>
-      )}
+      {save.isSuccess && <output className="success">Advanced settings saved.</output>}
       <button type="submit" className="button" disabled={save.isPending}>
         Save advanced settings
       </button>

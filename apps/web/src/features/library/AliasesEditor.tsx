@@ -67,7 +67,9 @@ export function AliasesEditor({ slug }: { slug: string }) {
                 type="number"
                 min={-1}
                 value={field.state.value}
-                onChange={(event) => field.handleChange(Number(event.target.value))}
+                onChange={(event) =>
+                  field.handleChange(event.target.value === "" ? 0 : Number(event.target.value))
+                }
               />
             </label>
           )}

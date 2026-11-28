@@ -88,6 +88,7 @@ export function AddShowForm({
             <label className="field">
               {directory ? "Existing show folder" : "Library root folder"}
               <input
+                aria-label={directory ? "Existing show folder" : "Library root folder"}
                 list="library-root-folders"
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
@@ -95,7 +96,9 @@ export function AddShowForm({
               />
               <datalist id="library-root-folders">
                 {roots.data?.rootDirs.slice(1).map((root) => (
-                  <option key={String(root)} value={String(root)} />
+                  <option key={String(root)} value={String(root)}>
+                    {String(root)}
+                  </option>
                 ))}
               </datalist>
               {field.state.meta.errors.map((error, index) => (

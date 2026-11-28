@@ -1,15 +1,17 @@
 import { AppLink } from "../../components/AppLink";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { errorText, json, showPath, type Episode } from "./library-data";
 
 export function RenamePage({ slug }: { slug: string }) {
+  const client = useQueryClient();
   const [selected, setSelected] = useState<string[]>([]);
-  const preview = useMutation({
-    mutationFn: () =>
+  const preview = useQuery({
+    queryKey: ["rename-preview", slug],
+    enabled: false,
+    queryFn: () =>
       api<Episode[]>(`series/${slug}/operation`, json("POST", { type: "TEST_RENAME" })),
-    onSuccess: () => setSelected([]),
   });
   const rename = useMutation({
     mutationFn: () =>
@@ -19,7 +21,8 @@ export function RenamePage({ slug }: { slug: string }) {
       ),
     onSuccess: () => {
       setSelected([]);
-      preview.mutate();
+      void client.invalidateQueries({ queryKey: ["episodes", slug] });
+      void preview.refetch();
     },
   });
   return (
@@ -32,10 +35,13 @@ export function RenamePage({ slug }: { slug: string }) {
           <button
             type="button"
             className="button secondary"
-            disabled={preview.isPending || rename.isPending}
-            onClick={() => preview.mutate()}
+            disabled={preview.isFetching || rename.isPending}
+            onClick={() => {
+              setSelected([]);
+              void preview.refetch();
+            }}
           >
-            {preview.isPending ? "Building preview…" : "Generate preview"}
+            {preview.isFetching ? "Building preview…" : "Generate preview"}
           </button>
           <button
             type="button"
@@ -51,11 +57,7 @@ export function RenamePage({ slug }: { slug: string }) {
             {errorText(preview.error || rename.error)}
           </p>
         )}
-        {rename.isSuccess && (
-          <p role="status" className="success">
-            Selected episodes renamed.
-          </p>
-        )}
+        {rename.isSuccess && <output className="success">Selected episodes renamed.</output>}
         <div className="table-scroll">
           <table>
             <thead>

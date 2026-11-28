@@ -1,10 +1,11 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { webRequest } from "../../lib/api";
 import { errorText } from "./library-data";
 import type { SearchResult } from "./search-data";
 
 export function SearchResultsTable({ results }: { results: SearchResult[] }) {
+  const client = useQueryClient();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("seeders");
   const [snatched, setSnatched] = useState<string[]>([]);
@@ -20,7 +21,10 @@ export function SearchResultsTable({ results }: { results: SearchResult[] }) {
         );
       return result.identifier;
     },
-    onSuccess: (id) => setSnatched((values) => [...values, id]),
+    onSuccess: (id) => {
+      setSnatched((values) => [...values, id]);
+      void client.invalidateQueries({ queryKey: ["show-history"] });
+    },
   });
   const visible = results
     .filter((result) => result.release.toLowerCase().includes(filter.toLowerCase()))
@@ -54,9 +58,7 @@ export function SearchResultsTable({ results }: { results: SearchResult[] }) {
         </p>
       )}
       {download.isSuccess && (
-        <p role="status" className="success">
-          Release sent to the download client.
-        </p>
+        <output className="success">Release sent to the download client.</output>
       )}
       <div className="table-scroll">
         <table>

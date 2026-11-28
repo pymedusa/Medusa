@@ -37,7 +37,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
       else await client.invalidateQueries({ queryKey: showKey(slug) });
     },
   });
-  if (show.isPending) return <p role="status">Loading show…</p>;
+  if (show.isPending) return <output>Loading show…</output>;
   if (show.error || !show.data)
     return (
       <p className="error" role="alert">
@@ -93,7 +93,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
           {errorText(action.error)}
         </p>
       )}
-      {action.isSuccess && <p role="status">Operation queued.</p>}
+      {action.isSuccess && <output>Operation queued.</output>}
       {mode === "edit" ? (
         <>
           <div className="legacy-show-edit-tabs" role="tablist" aria-label="Show settings">

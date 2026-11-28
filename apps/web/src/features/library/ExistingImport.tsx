@@ -22,7 +22,7 @@ export function ExistingImport({ onChoose }: { onChoose: (directory: ExistingDir
       >
         Rescan folders
       </button>
-      {directories.isPending && <p role="status">Scanning existing shows…</p>}
+      {directories.isPending && <output>Scanning existing shows…</output>}
       {directories.error && (
         <p className="error" role="alert">
           {errorText(directories.error)}

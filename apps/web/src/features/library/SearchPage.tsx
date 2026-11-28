@@ -70,13 +70,13 @@ export function SearchPage({ slug }: { slug: string }) {
         >
           Search providers for {active}
         </button>
-        {search.isSuccess && <p role="status">Search queued. Results refresh every ten seconds.</p>}
+        {search.isSuccess && <output>Search queued. Results refresh every ten seconds.</output>}
         {(search.error || results.error) && (
           <p role="alert" className="error">
             {errorText(search.error || results.error)}
           </p>
         )}
-        {results.isPending && <p role="status">Loading provider results…</p>}
+        {results.isPending && <output>Loading provider results…</output>}
       </div>
       {match && (
         <ShowHistory

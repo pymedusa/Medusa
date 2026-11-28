@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../lib/api";
 import { errorText, type IndexerResult } from "./library-data";
@@ -12,10 +13,17 @@ export function ShowSearchForm({
   initialQuery?: string;
   onSelect: (show: IndexerResult) => void;
 }) {
-  const search = useMutation({
-    mutationFn: (values: { query: string; indexer: string; language: string }) =>
+  const [submitted, setSubmitted] = useState<{
+    query: string;
+    indexer: string;
+    language: string;
+  } | null>(null);
+  const search = useQuery({
+    queryKey: ["indexer-search", submitted],
+    enabled: submitted !== null,
+    queryFn: () =>
       api<{ results: SearchRow[] }>(
-        `internal/searchIndexersForShowName?${new URLSearchParams({ query: values.query, indexerId: values.indexer, language: values.language })}`,
+        `internal/searchIndexersForShowName?${new URLSearchParams({ query: submitted?.query ?? "", indexerId: submitted?.indexer ?? "0", language: submitted?.language ?? "en" })}`,
       ),
   });
   const form = useForm({
@@ -27,9 +35,7 @@ export function ShowSearchForm({
         language: z.string().min(2),
       }),
     },
-    onSubmit: async ({ value }) => {
-      await search.mutateAsync(value);
-    },
+    onSubmit: ({ value }) => setSubmitted(value),
   });
   return (
     <section className="panel">
@@ -84,8 +90,8 @@ export function ShowSearchForm({
             </label>
           )}
         </form.Field>
-        <button className="button" type="submit" disabled={search.isPending}>
-          {search.isPending ? "Searching…" : "Search"}
+        <button className="button" type="submit" disabled={search.isFetching}>
+          {search.isFetching ? "Searching…" : "Search"}
         </button>
       </form>
       {search.error && (

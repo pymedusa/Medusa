@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { ShowSearchForm } from "./ShowSearchForm";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./library-data";
 
 export function ChangeIndexerPanel({ show }: { show: LibraryShow }) {
+  const client = useQueryClient();
   const change = useMutation({
     mutationFn: (selected: IndexerResult) =>
       api(
@@ -19,6 +20,7 @@ export function ChangeIndexerPanel({ show }: { show: LibraryShow }) {
           newSlug: `${indexerNames[selected.indexerId] ?? selected.indexer}${selected.id}`,
         }),
       ),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["shows"] }),
   });
   return (
     <details className="panel">
@@ -33,11 +35,11 @@ export function ChangeIndexerPanel({ show }: { show: LibraryShow }) {
         </p>
       )}
       {change.isSuccess ? (
-        <p role="status" className="success">
+        <output className="success">
           Indexer change queued. Return to the library when the update completes.
-        </p>
+        </output>
       ) : change.isPending ? (
-        <p role="status">Queuing indexer change…</p>
+        <output>Queuing indexer change…</output>
       ) : (
         <ShowSearchForm
           initialQuery={show.title}

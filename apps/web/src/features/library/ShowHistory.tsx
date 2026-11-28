@@ -40,7 +40,7 @@ export function ShowHistory({
   return (
     <section className="panel">
       <h2>History</h2>
-      {query.isPending && <p role="status">Loading history…</p>}
+      {query.isPending && <output>Loading history…</output>}
       {query.error && (
         <p className="error" role="alert">
           {errorText(query.error)}

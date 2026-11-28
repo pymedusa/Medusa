@@ -86,7 +86,7 @@ export function SceneNumberingForm({
           {errorText(update.error)}
         </p>
       )}
-      {update.isSuccess && <p role="status">Scene numbering updated.</p>}
+      {update.isSuccess && <output>Scene numbering updated.</output>}
     </form>
   );
 }

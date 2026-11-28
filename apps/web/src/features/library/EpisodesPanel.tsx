@@ -124,7 +124,7 @@ export function EpisodesPanel({
           Remove episode records
         </button>
       </div>
-      {episodes.isPending && <p role="status">Loading episodes…</p>}
+      {episodes.isPending && <output>Loading episodes…</output>}
       {episodes.error && (
         <p className="error" role="alert">
           {errorText(episodes.error)}
@@ -135,11 +135,7 @@ export function EpisodesPanel({
           {errorText(mutation.error)}
         </p>
       )}
-      {mutation.isSuccess && (
-        <p role="status" className="success">
-          Episode operation completed.
-        </p>
-      )}
+      {mutation.isSuccess && <output className="success">Episode operation completed.</output>}
       <div className="table-scroll">
         <table>
           <thead>

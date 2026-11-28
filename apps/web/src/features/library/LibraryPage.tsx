@@ -1,9 +1,7 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { useState, type CSSProperties } from "react";
-import { AppLink } from "../../components/AppLink";
+import { useState } from "react";
 import { showsCollection } from "../../lib/collections";
-import { ShowCard } from "./ShowCard";
-import { showPath } from "./library-data";
+import { LibraryResults } from "./LibraryResults";
 import "./library.css";
 
 export function LibraryPage() {
@@ -17,22 +15,8 @@ export function LibraryPage() {
   const visible = shows
     .filter((show) => show.title.toLowerCase().includes(filter.toLowerCase()))
     .sort((a, b) => {
-      const left =
-        sort === "network"
-          ? (a.network ?? "")
-          : sort === "status"
-            ? (a.status ?? "")
-            : sort === "nextAirDate"
-              ? String(a.nextAirDate ?? "")
-              : a.title;
-      const right =
-        sort === "network"
-          ? (b.network ?? "")
-          : sort === "status"
-            ? (b.status ?? "")
-            : sort === "nextAirDate"
-              ? String(b.nextAirDate ?? "")
-              : b.title;
+      const left = String(a[sort] ?? "");
+      const right = String(b[sort] ?? "");
       return left.localeCompare(right) * (direction === "ascending" ? 1 : -1);
     });
   return (
@@ -95,53 +79,14 @@ export function LibraryPage() {
           </select>
         </div>
       </div>
-      {query.isLoadingError ? (
-        <p className="error" role="alert">
-          Could not load your library. Check the server connection and refresh this page.
-        </p>
-      ) : query.isLoading ? (
-        <p role="status">Loading shows…</p>
-      ) : shows.length === 0 ? (
-        <p className="library-empty">
-          Please add a show <AppLink href="/addShows">here</AppLink> to get started
-        </p>
-      ) : visible.length === 0 ? (
-        <p className="library-empty">No shows match your filter.</p>
-      ) : layout === "simple" ? (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Show Name</th>
-                <th>Network</th>
-                <th>Status</th>
-                <th>Next Episode</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((show) => (
-                <tr key={show.id.slug}>
-                  <td>
-                    <AppLink href={showPath(show.id.slug)}>{show.title}</AppLink>
-                  </td>
-                  <td>{show.network}</td>
-                  <td>{show.config?.paused ? "Paused" : show.status}</td>
-                  <td>{String(show.nextAirDate ?? "")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div
-          className={`legacy-poster-grid layout-${layout}`}
-          style={{ "--poster-size": `${layout === "small" ? 100 : posterSize}px` } as CSSProperties}
-        >
-          {visible.map((show) => (
-            <ShowCard key={show.id.slug} show={show} layout={layout} />
-          ))}
-        </div>
-      )}
+      <LibraryResults
+        shows={visible}
+        total={shows.length}
+        failed={query.isLoadingError}
+        loading={query.isLoading}
+        layout={layout}
+        posterSize={posterSize}
+      />
     </section>
   );
 }

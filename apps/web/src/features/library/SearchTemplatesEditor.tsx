@@ -5,8 +5,13 @@ import { errorText, json, showKey, type LibraryShow, type SearchTemplate } from 
 
 export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
   const client = useQueryClient();
-  const [enabled, setEnabled] = useState(!!show.config.templates);
-  const [templates, setTemplates] = useState<SearchTemplate[]>(show.config.searchTemplates ?? []);
+  const [enabled, setEnabled] = useState(() => !!show.config.templates);
+  const [templates, setTemplates] = useState<(SearchTemplate & { draftId: string })[]>(() =>
+    (show.config.searchTemplates ?? []).map((template) => ({
+      ...template,
+      draftId: crypto.randomUUID(),
+    })),
+  );
   const save = useMutation({
     mutationFn: () =>
       api(
@@ -42,7 +47,7 @@ export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
         }}
       >
         {templates.map((template, index) => (
-          <fieldset className="panel" key={template.id ?? `custom-${index}`}>
+          <fieldset className="panel" key={template.draftId}>
             <legend>
               {template.default ? "Generated template" : "Custom template"} {index + 1}
             </legend>
@@ -69,7 +74,11 @@ export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
                   type="number"
                   value={template.season}
                   min={-1}
-                  onChange={(event) => update(index, { season: Number(event.target.value) })}
+                  onChange={(event) =>
+                    update(index, {
+                      season: event.target.value === "" ? 0 : Number(event.target.value),
+                    })
+                  }
                 />
               </label>
             </div>
@@ -111,6 +120,7 @@ export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
                 ...values,
                 {
                   id: null,
+                  draftId: crypto.randomUUID(),
                   title: show.title,
                   template: "%SN.S%0SE%0E",
                   season: -1,
@@ -132,11 +142,7 @@ export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
             {errorText(save.error)}
           </p>
         )}
-        {save.isSuccess && (
-          <p className="success" role="status">
-            Search templates saved.
-          </p>
-        )}
+        {save.isSuccess && <output className="success">Search templates saved.</output>}
       </form>
     </section>
   );
