@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = '.medusa-ui-benchmark.json'
+STATE = 'benchmark-library-state.json'
 
 
 def offline_only(event, args):
@@ -55,6 +56,7 @@ def initialize(directory, port):
     import medusa.tv  # noqa: F401
     from configobj import ConfigObj
     from medusa.__main__ import Application
+    from medusa.databases.main_db import MainSanityCheck
     from medusa.themes import read_themes
 
     app.PROG_DIR = str(ROOT)
@@ -78,7 +80,17 @@ def initialize(directory, port):
     })
     application = Application()
     app.instance = application
-    application.initialize(console_logging=False)
+    # Keep the fixture's deliberately skipped future episodes and source show
+    # statuses. Restore the normal application's repair hooks after startup.
+    repairs = {name: getattr(MainSanityCheck, name) for name in
+               ('fix_unaired_episodes', 'fix_indexer_show_statues')}
+    try:
+        for name in repairs:
+            setattr(MainSanityCheck, name, lambda self: None)
+        application.initialize(console_logging=False)
+    finally:
+        for name, repair in repairs.items():
+            setattr(MainSanityCheck, name, repair)
     app.THEME_DATA_ROOT = str(ROOT / 'themes' / app.THEME_NAME)
     app.USE_NZBS = False
     app.USE_TORRENTS = False
@@ -210,21 +222,132 @@ def seed(app, directory, count, episode_count, fixture=None, catalogue=None):
         database.connection.execute('DELETE FROM tv_episodes')
         database.connection.executemany(
             f'INSERT INTO tv_episodes ({",".join(columns)}) VALUES ({",".join("?" for _ in columns)})', rows)
-    assert database.select('SELECT COUNT(*) AS total FROM tv_shows WHERE paused != 1')[0]['total'] == 0
-    assert database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status != ?', [SKIPPED])[0]['total'] == 0
+    report = verify_library(app)
+    report.update(
+        realFixture={'slug': real_shows[0][0].slug, 'episodes': len(real_shows[0][1]['episodes'])} if len(real_shows) == 1 else None,
+        realCatalogueShows=len(real_shows),
+        genuineBanners=sum('banner' in item['artwork'] for item in fixtures),
+    )
+    return report
+
+
+def verify_library(app):
+    """Verify the database and workers before exposing a seeded or reused library."""
+    from medusa import db
+    from medusa.common import SKIPPED
+
+    database = db.DBConnection()
+    shows = database.select('SELECT COUNT(*) AS total FROM tv_shows')[0]['total']
+    episodes = database.select('SELECT COUNT(*) AS total FROM tv_episodes')[0]['total']
+    if not shows or shows != len(app.showList):
+        raise RuntimeError('Benchmark library is empty or failed to load completely')
+    if database.select('SELECT COUNT(*) AS total FROM tv_shows WHERE paused != 1')[0]['total']:
+        raise RuntimeError('Benchmark library contains unpaused shows')
+    if database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status != ?', [SKIPPED])[0]['total']:
+        raise RuntimeError('Benchmark library contains episodes that are not skipped')
     schedulers = [value for name, value in vars(app).items()
                   if name.endswith('_scheduler') and value is not None]
     running = sum(worker.is_alive() for worker in schedulers)
     queued = sum(len(getattr(worker.action, 'queue', [])) for worker in schedulers)
-    assert not running and not queued and not app.events.is_alive()
-    return {'shows': len(app.showList), 'pausedShows': sum(bool(show.paused) for show in app.showList),
-            'episodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes')[0]['total'],
-            'skippedEpisodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status = ?', [SKIPPED])[0]['total'],
-            'wantedEpisodes': 0, 'queuedJobs': queued,
-            'schedulerThreadsStarted': running, 'externalNetwork': 'blocked',
-            'realFixture': {'slug': real_shows[0][0].slug, 'episodes': len(real_shows[0][1]['episodes'])} if len(real_shows) == 1 else None,
-            'realCatalogueShows': len(real_shows),
-            'genuineBanners': sum('banner' in item['artwork'] for item in fixtures)}
+    if running or queued or app.events.is_alive():
+        raise RuntimeError('Benchmark workers or queues are active')
+    return {'shows': shows, 'pausedShows': sum(bool(show.paused) for show in app.showList),
+            'episodes': episodes, 'skippedEpisodes': episodes, 'wantedEpisodes': 0,
+            'queuedJobs': queued, 'schedulerThreadsStarted': running, 'externalNetwork': 'blocked'}
+
+
+def source_spec(options):
+    """Describe the requested seed so changed CLI options cannot silently reuse it."""
+    if options.catalogue:
+        return {'catalogue': str(options.catalogue.resolve())}
+    return {'fixture': str(options.fixture.resolve()) if options.fixture else None,
+            'shows': options.shows, 'episodesPerShow': options.episodes_per_show}
+
+
+def legacy_timezones(options, identities, previous):
+    """Upgrade old benchmarks once, reading at most one show's fixture at a time."""
+    from medusa.indexers.config import INDEXER_TVDBV2, INDEXER_TVMAZE
+
+    zones = {f'Benchmark Network {n}': 'UTC' for n in range(1, 9)}
+    paths = []
+    expected = []
+    if options.catalogue:
+        manifest = json.loads(options.catalogue.read_text())
+        if manifest.get('version') != 1 or not manifest.get('complete') or manifest['shows'] != len(manifest['entries']):
+            raise RuntimeError('Incomplete benchmark catalogue')
+        for entry in manifest['entries']:
+            path = (options.catalogue.resolve().parent / entry['file']).resolve()
+            if options.catalogue.resolve().parent not in path.parents:
+                raise RuntimeError('Catalogue record escapes benchmark directory')
+            paths.append(path)
+            expected.append([INDEXER_TVMAZE, entry['tvmazeId']])
+    else:
+        expected = [[INDEXER_TVDBV2, 900000000 + n] for n in range(1, options.shows + 1)]
+        if options.fixture:
+            paths.append(options.fixture.resolve())
+        elif previous.get('realCatalogueShows'):
+            raise RuntimeError('Pass the original --catalogue or --fixture when reusing this library')
+    for path in paths:
+        record = json.loads(path.read_text())
+        metadata = record['show']
+        if options.fixture:
+            expected.append([INDEXER_TVMAZE, metadata['id']])
+        network = metadata.get('network') or metadata.get('webChannel') or {}
+        zones[network.get('name', '')] = (network.get('country') or {}).get('timezone', 'UTC')
+        del record, metadata
+    if sorted(expected) != identities:
+        raise RuntimeError('Saved shows do not match the requested benchmark source; use --reseed to rebuild')
+    if not options.catalogue:
+        expected_episodes = options.shows * options.episodes_per_show + (previous.get('realFixture') or {}).get('episodes', 0)
+        if previous['episodes'] != expected_episodes:
+            raise RuntimeError('Saved episode count does not match the requested seed; use --reseed to rebuild')
+    return zones
+
+
+def reuse_library(app, application, directory, options):
+    """Restore Series from SQLite without rebuilding episode rows or decoding the catalogue."""
+    from medusa import db, network_timezones
+    from medusa.indexers.config import INDEXER_TVMAZE
+
+    previous = json.loads((directory / 'benchmark-report.json').read_text())
+    identities = sorted([row['indexer'], row['indexer_id']] for row in
+                        db.DBConnection().select('SELECT indexer, indexer_id FROM tv_shows'))
+    state_path = directory / STATE
+    if state_path.exists():
+        state = json.loads(state_path.read_text())
+        if state.get('version') != 1 or state.get('source') != source_spec(options) or state.get('identities') != identities:
+            raise RuntimeError('Saved benchmark source changed; use --reseed to rebuild')
+        network_timezones.network_dict = state['networkTimezones']
+    else:
+        network_timezones.network_dict = legacy_timezones(options, identities, previous)
+    application.load_shows_from_db()
+    # The fixture exposes its own TVmaze ID and empty external identifiers too;
+    # the normal DB loader only returns nonempty cross-indexer mappings.
+    for show in app.showList:
+        if show.indexer == INDEXER_TVMAZE:
+            show.externals.update(tvmaze_id=show.series_id)
+            show.externals.setdefault('tvdb_id', None)
+            show.externals.setdefault('imdb_id', show.imdb_id)
+    report = verify_library(app)
+    if any(report[key] != previous[key] for key in ('shows', 'episodes')):
+        raise RuntimeError('Saved benchmark is incomplete; use --reseed to rebuild')
+    for key in ('realFixture', 'realCatalogueShows', 'genuineBanners'):
+        report[key] = previous.get(key)
+    return report
+
+
+def save_library_state(directory, options, report):
+    """Persist lightweight startup metadata only after a successful verification."""
+    from medusa import db, network_timezones
+
+    state = {'version': 1, 'source': source_spec(options),
+             'networkTimezones': network_timezones.network_dict,
+             'identities': sorted([row['indexer'], row['indexer_id']] for row in
+                                  db.DBConnection().select('SELECT indexer, indexer_id FROM tv_shows'))}
+    for name, value in ((STATE, state), ('benchmark-report.json', report)):
+        temporary = directory / (name + '.tmp')
+        temporary.write_text(json.dumps(value, indent=2) + '\n')
+        temporary.replace(directory / name)
 
 
 # Only these existing, passive document routes are useful for UI inspection.
@@ -301,27 +424,20 @@ def serve(app, directory, port, report):
 
 
 def main():
-    """Validate the isolated directory, seed it, and optionally run the web server."""
+    """Validate and reuse an isolated library, or seed it on its first run."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', type=Path, default=Path('/tmp/medusa-benchmark-1000'))
     parser.add_argument('--shows', type=int, default=1000)
     parser.add_argument('--episodes-per-show', type=int, default=20)
     parser.add_argument('--port', type=int, default=8083)
     parser.add_argument('--seed-only', action='store_true')
+    parser.add_argument('--reseed', action='store_true', help='Explicitly rebuild an existing benchmark library')
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument('--fixture', type=Path, help='Explicit local TVmaze fixture.json downloaded by benchmark_fixture.py')
     sources.add_argument('--catalogue', type=Path, help='Real catalogue.json; replaces all synthetic shows/episodes')
     options = parser.parse_args()
     if options.shows < 1 or not 0 <= options.episodes_per_show <= 100:
         parser.error('Use at least one show and between 0 and 100 episodes per show')
-    catalogue = None
-    if options.catalogue:
-        from benchmark_catalogue import load_catalogue
-        catalogue = load_catalogue(options.catalogue)
-    fixture = None
-    if options.fixture:
-        from benchmark_fixture import load_fixture
-        fixture = load_fixture(options.fixture)
     directory = options.data_dir.resolve()
     if options.catalogue and options.catalogue.resolve().parent != directory:
         parser.error('--data-dir must be the staged catalogue directory')
@@ -329,17 +445,39 @@ def main():
         parser.error('Benchmark data must live outside the repository/primary installation')
     if directory.exists() and any(directory.iterdir()) and not (directory / MARKER).exists():
         parser.error('Refusing to use an existing directory without a benchmark marker')
+    if (directory / MARKER).exists():
+        marker = json.loads((directory / MARKER).read_text())
+        if marker.get('repository') != str(ROOT) or not (marker.get('isolatedBenchmarkOnly') or marker.get('syntheticBenchmarkOnly')):
+            parser.error('Refusing a foreign benchmark directory')
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / MARKER).write_text(json.dumps({'isolatedBenchmarkOnly': True, 'repository': str(ROOT)}) + '\n')
     with (directory / '.benchmark.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             parser.error('This benchmark directory is already in use')
+        (directory / MARKER).write_text(json.dumps({'isolatedBenchmarkOnly': True, 'repository': str(ROOT)}) + '\n')
+        if (directory / STATE).exists() and not (directory / 'benchmark-report.json').exists() and not options.reseed:
+            parser.error('Saved benchmark report is missing; use --reseed to rebuild')
+        reuse = (directory / 'benchmark-report.json').exists() and not options.reseed
+        if reuse and not (directory / 'main.db').exists():
+            parser.error('Saved benchmark database is missing; use --reseed to rebuild')
         sys.addaudithook(offline_only)
-        app, _application = initialize(directory, options.port)
-        report = seed(app, directory, 0 if catalogue else options.shows, options.episodes_per_show, fixture, catalogue)
-        # The running app retains only its normal Series objects, not offline import JSON.
+        # Decode seed inputs only when actually rebuilding the benchmark.
+        catalogue = fixture = None
+        if not reuse:
+            if options.catalogue:
+                from benchmark_catalogue import load_catalogue
+                catalogue = load_catalogue(options.catalogue)
+            if options.fixture:
+                from benchmark_fixture import load_fixture
+                fixture = load_fixture(options.fixture)
+        app, application = initialize(directory, options.port)
+        if reuse:
+            report = reuse_library(app, application, directory, options)
+        else:
+            report = seed(app, directory, 0 if catalogue else options.shows, options.episodes_per_show, fixture, catalogue)
+        report['startupMode'] = 'reused' if reuse else 'seeded'
+        save_library_state(directory, options, report)
         del catalogue, fixture
         gc.collect()
         if options.seed_only:

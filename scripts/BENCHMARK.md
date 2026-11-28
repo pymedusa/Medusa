@@ -22,7 +22,21 @@ automation's evaluate tool. The expression returns JSON and also saves it as
 `window.medusaBenchmarkResult`. It checks the full library count separately from
 mounted cards/rows, and works with either synthetic or real show names. The
 filter trial uses the first mounted show title and records its matching count.
-Stop the backend with Ctrl-C; the same command can reuse its marked directory. `--shows`, `--episodes-per-show`, `--data-dir`, and `--port` are available.
+Stop the backend with Ctrl-C; the same command loads the saved SQLite library
+on subsequent starts. It does not decode the catalogue or rebuild episode rows.
+`--shows`, `--episodes-per-show`, `--data-dir`, and `--port` are available.
+
+Use `--reseed` to deliberately rebuild a completed benchmark after changing its
+source or requested size. Startup refuses mismatched, incomplete or unsafe saved
+libraries rather than silently overwriting them. `--seed-only` initializes or
+validates the library and exits without serving it.
+
+A small `benchmark-library-state.json` file stores the source identity and network
+time zones. Older completed benchmarks gain this file on first reuse; that one
+upgrade reads real-show fixtures one at a time to recover the time zones. Later
+starts need only SQLite and the saved state. Every start still verifies paused
+shows, skipped episodes and inactive workers. Benchmark startup preserves the
+fixture's source show statuses and skipped future episodes.
 
 ## Observed baseline — 2026-11-28
 
