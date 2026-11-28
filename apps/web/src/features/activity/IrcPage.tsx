@@ -6,7 +6,7 @@ import "./activity.css";
 export function IrcPage() {
   const query = useQuery({
     queryKey: ["general-settings"],
-    queryFn: () => api<Row>("config/general"),
+    queryFn: () => api<Row>("config/main"),
   });
   const username = String(record(query.data?.git).username || "MedusaUI|?");
   return (
