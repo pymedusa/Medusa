@@ -35,7 +35,7 @@ class HomeAddRecommended(Home):
         """
         Render template for route /home/addRecommended.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render(controller='addShows', action='recommendedShows')

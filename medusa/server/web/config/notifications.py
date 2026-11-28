@@ -28,7 +28,7 @@ class ConfigNotifications(Config):
         """
         Render the Notifications configuration page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()

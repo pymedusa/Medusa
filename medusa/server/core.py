@@ -268,14 +268,9 @@ class AppWebServer(threading.Thread):
         # Configure the directory to the theme's data root.
         app.THEME_DATA_ROOT = self.options['theme_data_root'] = os.path.join(self.options['data_root'], app.THEME_NAME)
 
-        # api root
+        # The native API routes below share the configured API key.
         if not app.API_KEY:
             app.API_KEY = generate_api_key()
-        self.options['api_root'] = r'{root}/api/(?:v1/)?{key}'.format(root=app.WEB_ROOT, key=app.API_KEY)
-        self.options['api_v2_root'] = r'{root}/api/v2'.format(root=app.WEB_ROOT)
-
-        # websocket root
-        self.options['web_socket'] = r'{root}/ws'.format(root=app.WEB_ROOT)
 
         # HTTPS setup
         self.enable_https = self.options['enable_https']

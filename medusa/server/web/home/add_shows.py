@@ -33,7 +33,7 @@ class HomeAddShows(Home):
         """
         Render the addShows page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -41,7 +41,7 @@ class HomeAddShows(Home):
         """
         Render the newShow page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -49,7 +49,7 @@ class HomeAddShows(Home):
         """
         Render the add existing shows page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -57,7 +57,7 @@ class HomeAddShows(Home):
         """
         Render template for route /home/addShows/recommended.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 

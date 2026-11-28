@@ -130,7 +130,7 @@ class WebRoot(WebController):
         """
         Fallback 404 route.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()
@@ -139,7 +139,7 @@ class WebRoot(WebController):
         """
         Fallback 500 route.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()

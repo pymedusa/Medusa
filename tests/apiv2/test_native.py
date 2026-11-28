@@ -112,7 +112,7 @@ def test_plain_controller_results_are_json(native_client, monkeypatch):
 
 
 def test_server_import_does_not_load_tornado():
-    """A vendored copy must not hide a remaining runtime Tornado dependency."""
+    """Neither installed nor vendored packages may reintroduce Tornado dependencies."""
     script = '''
 import importlib.abc
 import sys

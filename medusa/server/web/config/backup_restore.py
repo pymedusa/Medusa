@@ -17,6 +17,6 @@ class ConfigBackupRestore(Config):
         """
         Render the Backup & Restore page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()

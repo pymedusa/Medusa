@@ -414,7 +414,6 @@ class Application(object):
             'host': self.web_host,
             'unix_socket': unix_socket,
             'data_root': app.DATA_ROOT,
-            'vue_root': os.path.join(app.PROG_DIR, 'vue'),
             'web_root': app.WEB_ROOT,
             'log_dir': self.log_dir,
             'username': app.WEB_USERNAME,

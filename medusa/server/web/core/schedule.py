@@ -19,7 +19,7 @@ class Schedule(WebRoot):
         """
         Render the schedule page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 

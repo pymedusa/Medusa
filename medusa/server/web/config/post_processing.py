@@ -36,7 +36,7 @@ class ConfigPostProcessing(Config):
         """
         Render the Post Processing configuration page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()

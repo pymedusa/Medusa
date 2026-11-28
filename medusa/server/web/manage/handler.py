@@ -25,7 +25,7 @@ class Manage(Home, WebRoot):
         """
         Route to the manage-mass-update.vue component.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()
@@ -34,7 +34,7 @@ class Manage(Home, WebRoot):
         """
         Serve manageEpisodeStatus page.
 
-        [Converted to VueRouter].
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -42,7 +42,7 @@ class Manage(Home, WebRoot):
         """
         Render manage/changeIndexer page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -50,7 +50,7 @@ class Manage(Home, WebRoot):
         """
         Serve manageEpisodeStatus page.
 
-        [Converted to VueRouter].
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -58,7 +58,7 @@ class Manage(Home, WebRoot):
         """
         Serve the backlogOverview page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -86,6 +86,6 @@ class Manage(Home, WebRoot):
         """
         Serve the backlogOverview page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()

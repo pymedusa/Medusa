@@ -30,7 +30,7 @@ class HomePostProcess(Home):
         """
         Render the manual Post-Process page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()

@@ -21,6 +21,6 @@ class Config(WebRoot):
         """
         Render the Help & Info page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()

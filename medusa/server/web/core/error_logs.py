@@ -35,7 +35,7 @@ class ErrorLogs(WebRoot):
         """
         Render template for route /errorlogs.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -53,7 +53,7 @@ class ErrorLogs(WebRoot):
         """
         Render the log viewer page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 

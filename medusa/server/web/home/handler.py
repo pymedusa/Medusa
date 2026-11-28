@@ -76,7 +76,7 @@ class Home(WebRoot):
         """
         Render the home page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()
@@ -501,7 +501,7 @@ class Home(WebRoot):
         """
         Render the status page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -509,7 +509,7 @@ class Home(WebRoot):
         """
         Render the restart page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -517,7 +517,7 @@ class Home(WebRoot):
         """
         Render the shutdown page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -525,7 +525,7 @@ class Home(WebRoot):
         """
         Render the update page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -607,7 +607,7 @@ class Home(WebRoot):
         """
         Render the home page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -676,7 +676,7 @@ class Home(WebRoot):
         """
         Render the home page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -684,7 +684,7 @@ class Home(WebRoot):
         """
         Render the editShow page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 
@@ -786,7 +786,7 @@ class Home(WebRoot):
         """
         Render the editShow page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         return PageTemplate(rh=self, filename='index.mako').render()
 

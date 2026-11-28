@@ -22,7 +22,7 @@ class History(WebRoot):
         """
         Render the history page.
 
-        [Converted to VueRouter]
+        Rendered by the React frontend.
         """
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()
@@ -51,6 +51,6 @@ class Downloads(WebRoot):
         super(Downloads, self).__init__(*args, **kwargs)
 
     def index(self):
-        """[Converted to VueRouter]."""
+        """Rendered by the React frontend."""
         t = PageTemplate(rh=self, filename='index.mako')
         return t.render()
