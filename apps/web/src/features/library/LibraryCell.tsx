@@ -1,12 +1,11 @@
 import { ShowNetwork } from "./ShowNetwork";
+import { DisplayDate } from "../../components/DisplayDate";
 import { ShowExternalLinks } from "./ShowExternalLinks";
-import { ShowPoster } from "./ShowPoster";
-import { AppLink } from "../../components/AppLink";
+import { LibraryShowLink } from "./LibraryShowLink";
 import { webRoot } from "../../lib/api";
 import type { CellContext } from "@tanstack/react-table";
 import type { libraryTableFeatures } from "./use-library-table";
 import type { Show } from "../../lib/types";
-import { showPath } from "./library-data";
 
 export function LibraryCell({
   row,
@@ -20,19 +19,11 @@ export function LibraryCell({
   const stats = table.options.meta!.stats[show.id.slug];
   const value = getValue() as string | number;
   switch (column) {
+    case "Next Ep":
+    case "Prev Ep":
+      return <DisplayDate value={value} empty="" />;
     case "Show":
-      return (
-        <AppLink href={showPath(show.id.slug)}>
-          {layout !== "simple" && (
-            <ShowPoster
-              slug={show.id.slug}
-              title={show.title}
-              type={layout === "banner" ? "banner" : "poster"}
-            />
-          )}
-          <span className={layout === "banner" ? "sr-only" : ""}>{show.title}</span>
-        </AppLink>
-      );
+      return <LibraryShowLink show={show} layout={layout} />;
     case "Network":
       return <ShowNetwork network={show.network} />;
     case "Indexer":

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { DisplayDate } from "../../components/DisplayDate";
 import { RecordTable } from "../../components/RecordTable";
 import { useRecordTable, type RecordColumn } from "../../components/use-record-table";
 import { queryKeys } from "../../lib/query-keys";
@@ -17,7 +18,12 @@ interface HistoryEntry {
   provider?: { name?: string } | string;
 }
 const columns: RecordColumn<HistoryEntry>[] = [
-  { id: "date", header: "Date", accessorFn: (entry) => entry.actionDate ?? entry.date },
+  {
+    id: "date",
+    header: "Date",
+    accessorFn: (entry) => entry.actionDate ?? entry.date,
+    cell: ({ getValue }) => <DisplayDate value={getValue()} seconds />,
+  },
   { accessorKey: "statusName", header: "Action" },
   {
     id: "provider",

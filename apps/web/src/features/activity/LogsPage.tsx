@@ -1,13 +1,18 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { queryKeys } from "../../lib/query-keys";
 import { logQuery, updateLogQuery } from "./log-query";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { DataTable } from "./DataTable";
-import { date, message, rows } from "./data";
+import { message, rows } from "./data";
 import type { Row } from "./data";
 const columns = [
-  { key: "timestamp", label: "Time", render: (row: Row) => date(row.timestamp ?? row.datetime) },
+  {
+    key: "timestamp",
+    label: "Time",
+    render: (row: Row) => <DisplayDate value={row.timestamp ?? row.datetime} seconds absolute />,
+  },
   { key: "level", label: "Level" },
   { key: "thread", label: "Thread" },
   { key: "message", label: "Message" },

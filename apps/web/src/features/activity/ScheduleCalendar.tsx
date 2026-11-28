@@ -2,12 +2,15 @@ import { useState } from "react";
 import { AppLink } from "../../components/AppLink";
 import { text } from "./data";
 import type { Row } from "./data";
+import { absoluteDisplayDate } from "../../lib/display-time";
+import { useDatePreferences } from "../../lib/use-date-preferences";
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const weekdays = Array.from({ length: 7 }, (_, index) =>
   weekdayFormat.format(new Date(2024, 0, index + 1)),
 );
 export function ScheduleCalendar({ episodes }: { episodes: Row[] }) {
+  const preferences = useDatePreferences();
   const [month, setMonth] = useState(
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   );
@@ -57,7 +60,14 @@ export function ScheduleCalendar({ episodes }: { episodes: Row[] }) {
               >
                 <time dateTime={key}>{day.getDate()}</time>
                 {episodes
-                  .filter((episode) => String(episode.airdate) === key)
+                  .filter(
+                    (episode) =>
+                      absoluteDisplayDate(
+                        episode.localAirTime ?? episode.airdate,
+                        { ...preferences, dateStyle: "%Y-%m-%d", trimZero: false },
+                        { dateOnly: true },
+                      ) === key,
+                  )
                   .map((episode) => (
                     <p key={`${episode.showSlug}:${episode.episodeSlug}`}>
                       <AppLink

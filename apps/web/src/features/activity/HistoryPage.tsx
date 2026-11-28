@@ -1,10 +1,15 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { useHistory } from "./useHistory";
 import { HistoryEvents } from "./HistoryEvents";
 import { DataTable } from "./DataTable";
-import { date, message, rows, text } from "./data";
+import { message, rows, text } from "./data";
 import type { Row } from "./data";
 const columns = [
-  { key: "actionDate", label: "Date", render: (row: Row) => date(row.actionDate) },
+  {
+    key: "actionDate",
+    label: "Date",
+    render: (row: Row) => <DisplayDate value={row.actionDate} seconds />,
+  },
   { key: "episodeTitle", label: "Episode" },
   { key: "statusName", label: "Action" },
   { key: "clientStatus", label: "Download status" },
@@ -23,6 +28,7 @@ const compactColumns = [
 export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
   const {
     page,
+    limit,
     setPage,
     confirm,
     setConfirm,
@@ -114,16 +120,16 @@ export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
           disabled={page === 1}
           onClick={() => setPage(page - 1)}
         >
-          Previous 100
+          Previous {limit}
         </button>
         <span>Batch {text(page)}</span>
         <button
           type="button"
           className="button secondary"
-          disabled={rows(query.data).length < 100}
+          disabled={rows(query.data).length < limit}
           onClick={() => setPage(page + 1)}
         >
-          Next 100
+          Next {limit}
         </button>
       </div>
     </section>

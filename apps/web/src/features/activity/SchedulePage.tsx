@@ -1,10 +1,11 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { AppLink } from "../../components/AppLink";
 import { webRoot } from "../../lib/api";
 import { DataTable } from "./DataTable";
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import { ScheduleEpisodeCard } from "./ScheduleEpisodeCard";
 import { scheduleCategories, useSchedule } from "./useSchedule";
-import { date, message, text } from "./data";
+import { message, text } from "./data";
 import type { Row } from "./data";
 import "./activity.css";
 const columns = [
@@ -19,7 +20,11 @@ const columns = [
   },
   { key: "episodeSlug", label: "Episode" },
   { key: "epName", label: "Title" },
-  { key: "localAirTime", label: "Airdate", render: (row: Row) => date(row.localAirTime) },
+  {
+    key: "localAirTime",
+    label: "Airdate",
+    render: (row: Row) => <DisplayDate value={row.localAirTime} />,
+  },
   { key: "network", label: "Network" },
   { key: "runtime", label: "Runtime" },
 ];

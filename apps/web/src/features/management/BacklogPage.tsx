@@ -1,16 +1,17 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { queryKeys } from "../../lib/query-keys";
-import { useState } from "react";
+import { useBacklogPreferences } from "./useBacklogPreferences";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { DataTable } from "../activity/DataTable";
-import { date, jsonBody, message, rows, text } from "../activity/data";
+import { jsonBody, message, rows, text } from "../activity/data";
 import type { Row } from "../activity/data";
 export function BacklogPage() {
   const client = useQueryClient();
-  const [period, setPeriod] = useState("all");
-  const [status, setStatus] = useState("all");
+  const { period, status, layout, save } = useBacklogPreferences();
   const query = useQuery({
     queryKey: queryKeys.backlog({ period, status }),
+    enabled: layout.isSuccess,
     queryFn: () => api<unknown>(`internal/getEpisodeBacklog?period=${period}&status=${status}`),
   });
   const mutation = useMutation({
@@ -38,7 +39,7 @@ export function BacklogPage() {
     { key: "name", label: "Title" },
     { key: "statusString", label: "Status" },
     { key: "qualityString", label: "Quality" },
-    { key: "airdate", label: "Aired", render: (row: Row) => date(row.airdate) },
+    { key: "airdate", label: "Aired", render: (row: Row) => <DisplayDate value={row.airdate} /> },
     {
       key: "actions",
       label: "Actions",
@@ -75,7 +76,11 @@ export function BacklogPage() {
       <div className="toolbar">
         <label className="field">
           Aired within
-          <select value={period} onChange={(event) => setPeriod(event.target.value)}>
+          <select
+            value={period}
+            disabled={save.isPending}
+            onChange={(event) => save.mutate({ period: event.target.value, status })}
+          >
             {[
               ["all", "All time"],
               ["one_day", "24 hours"],
@@ -91,7 +96,11 @@ export function BacklogPage() {
         </label>
         <label className="field">
           Status
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <select
+            value={status}
+            disabled={save.isPending}
+            onChange={(event) => save.mutate({ period, status: event.target.value })}
+          >
             <option value="all">All</option>
             <option value="wanted">Wanted</option>
             <option value="quality">Quality upgrade</option>
@@ -99,9 +108,9 @@ export function BacklogPage() {
         </label>
       </div>
       {query.isPending && <output>Loading backlog…</output>}
-      {(query.error || mutation.error) && (
+      {(query.error || mutation.error || layout.error || save.error) && (
         <p role="alert" className="error">
-          {message(query.error ?? mutation.error)}
+          {message(query.error ?? mutation.error ?? layout.error ?? save.error)}
         </p>
       )}
       {mutation.isSuccess && (

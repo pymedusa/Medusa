@@ -1,14 +1,19 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { DataTable } from "./DataTable";
-import { date, jsonBody, message, rows, record, text } from "./data";
+import { jsonBody, message, rows, record, text } from "./data";
 import type { Row } from "./data";
 const fields = [
   { key: "name", label: "Task" },
   { key: "path", label: "Path" },
   { key: "inProgress", label: "In progress" },
-  { key: "startTime", label: "Started", render: (row: Row) => date(row.startTime) },
+  {
+    key: "startTime",
+    label: "Started",
+    render: (row: Row) => <DisplayDate value={row.startTime} />,
+  },
 ];
 const toggles = [
   { key: "ignore_subs", label: "Skip associated subtitles check" },

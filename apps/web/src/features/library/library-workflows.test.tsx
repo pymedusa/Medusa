@@ -245,9 +245,13 @@ it("filters library columns and retains original column preference cookies", asy
   document.cookie = "home-simple-Network=; path=/; max-age=0";
 });
 it("persists the original specials preference and exposes season anchors", async () => {
+  let specials = false;
   apiMock.mockImplementation(async (path, options) => {
-    if (path === "config/layout") return { show: { specials: false, showListOrder: ["Series"] } };
-    if (path === "config/main" && options?.method === "PATCH") return {};
+    if (path === "config/layout") return { show: { specials, showListOrder: ["Series"] } };
+    if (path === "config/main" && options?.method === "PATCH") {
+      specials = JSON.parse(String(options.body)).layout.show.specials;
+      return {};
+    }
     if (path.startsWith("series/tvdb123/episodes"))
       return [
         { slug: "s00e01", season: 0, episode: 1, title: "Special", status: "Skipped" },

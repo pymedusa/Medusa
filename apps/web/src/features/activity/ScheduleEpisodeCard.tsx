@@ -1,6 +1,7 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { AppLink } from "../../components/AppLink";
 import { ShowPoster } from "../library/ShowPoster";
-import { date, text } from "./data";
+import { text } from "./data";
 import type { Row } from "./data";
 export function ScheduleEpisodeCard({
   episode,
@@ -28,7 +29,7 @@ export function ScheduleEpisodeCard({
           <strong>{text(episode.episodeSlug)}</strong> {text(episode.epName)}
         </p>
         <p>
-          {date(episode.localAirTime)} · {text(episode.network)}
+          <DisplayDate value={episode.localAirTime} /> · {text(episode.network)}
         </p>
         <p className="muted">{text(episode.runtime)} min</p>
         {episode.epPlot ? (

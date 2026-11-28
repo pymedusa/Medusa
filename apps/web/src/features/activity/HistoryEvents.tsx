@@ -1,4 +1,5 @@
-import { date, text } from "./data";
+import { DisplayDate } from "../../components/DisplayDate";
+import { text } from "./data";
 import type { Row } from "./data";
 export function HistoryEvents({ events }: { events: Row[] }) {
   return (
@@ -9,8 +10,8 @@ export function HistoryEvents({ events }: { events: Row[] }) {
       <ul>
         {events.map((event) => (
           <li key={String(event.id)}>
-            {date(event.actionDate)} — {text(event.statusName)} — {text(event.resource)} (
-            {text(event.provider)})
+            <DisplayDate value={event.actionDate} seconds /> — {text(event.statusName)} —{" "}
+            {text(event.resource)} ({text(event.provider)})
           </li>
         ))}
       </ul>

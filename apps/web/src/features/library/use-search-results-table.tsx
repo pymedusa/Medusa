@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DisplayDate } from "../../components/DisplayDate";
 import {
   columnFilteringFeature,
   rowSortingFeature,
@@ -69,8 +70,7 @@ export function useSearchResultsTable(
         accessorKey: "pubdate",
         header: "Published",
         enableSorting: false,
-        cell: ({ row }) =>
-          row.original.pubdate ? new Date(row.original.pubdate).toLocaleDateString() : "Unknown",
+        cell: ({ row }) => <DisplayDate value={row.original.pubdate} empty="Unknown" />,
       },
       {
         id: "download",

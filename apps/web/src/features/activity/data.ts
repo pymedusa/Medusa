@@ -1,7 +1,3 @@
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 export type Row = Record<string, unknown>;
 export function record(value: unknown): Row {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {};
@@ -34,13 +30,4 @@ export function jsonBody(value: unknown): RequestInit {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(value),
   };
-}
-export function date(value: unknown): string {
-  if (!value) return "—";
-  const raw = String(value);
-  const normalized = /^\d{14}$/.test(raw)
-    ? raw.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3T$4:$5:$6")
-    : raw;
-  const parsed = new Date(normalized);
-  return Number.isNaN(parsed.getTime()) ? raw : dateFormatter.format(parsed);
 }

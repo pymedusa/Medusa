@@ -1,4 +1,5 @@
 import { webRoot } from "../../lib/api";
+import { DisplayDate } from "../../components/DisplayDate";
 import { EpisodeSelectionCell } from "./EpisodeSelectionCell";
 import { EpisodeSelectionHeader } from "./EpisodeSelectionHeader";
 import { EpisodeTitleCell } from "./EpisodeTitleCell";
@@ -107,7 +108,11 @@ export function createEpisodeColumns(options: EpisodeColumnOptions): EpisodeColu
       accessorFn: (episode) => episodeAirDate(episode.airDate, options.dateFormat),
       header: "Air date",
       enableSorting: false,
-      cell: ({ getValue }) => <span className="episode-air-date">{String(getValue())}</span>,
+      cell: ({ row }) => (
+        <span className="episode-air-date">
+          <DisplayDate value={row.original.airDate} empty="" />
+        </span>
+      ),
     },
   );
   if (options.subtitles)

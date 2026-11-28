@@ -1,14 +1,15 @@
+import { DisplayDate } from "../../components/DisplayDate";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { DataTable } from "./DataTable";
-import { date, message, record, rows, text } from "./data";
+import { message, record, rows, text } from "./data";
 import type { Row } from "./data";
 const schedulerFields = [
   { key: "name", label: "Scheduler" },
   { key: "isAlive", label: "Running" },
   { key: "isEnabled", label: "Enabled" },
   { key: "isActive", label: "Busy" },
-  { key: "lastRun", label: "Last run", render: (row: Row) => date(row.lastRun) },
+  { key: "lastRun", label: "Last run", render: (row: Row) => <DisplayDate value={row.lastRun} /> },
   {
     key: "nextRun",
     label: "Next run",
@@ -21,13 +22,17 @@ const queueFields = [
   { key: "name", label: "Task" },
   { key: "inProgress", label: "In progress" },
   { key: "priority", label: "Priority" },
-  { key: "added", label: "Added", render: (row: Row) => date(row.added) },
+  { key: "added", label: "Added", render: (row: Row) => <DisplayDate value={row.added} /> },
 ];
 const processFields = [
   { key: "name", label: "Task" },
   { key: "path", label: "Path" },
   { key: "inProgress", label: "In progress" },
-  { key: "startTime", label: "Started", render: (row: Row) => date(row.startTime) },
+  {
+    key: "startTime",
+    label: "Started",
+    render: (row: Row) => <DisplayDate value={row.startTime} />,
+  },
 ];
 const diskFields = [
   { key: "location", label: "Location" },

@@ -1,4 +1,5 @@
 import { ShowNetwork } from "./ShowNetwork";
+import { DisplayDate } from "../../components/DisplayDate";
 import { AppLink } from "../../components/AppLink";
 import type { Show } from "../../lib/types";
 import { ShowQuality } from "./ShowQuality";
@@ -42,7 +43,11 @@ export function ShowCard({
           )}
           <h2 className="show-title">{show.title}</h2>
           <p className="show-date">
-            {show.config?.paused ? "Paused" : String(show.nextAirDate ?? show.status ?? "")}
+            {show.config?.paused ? (
+              "Paused"
+            ) : (
+              <DisplayDate value={show.nextAirDate} empty={String(show.status ?? "")} />
+            )}
           </p>
           <p className="show-network">
             {stats
