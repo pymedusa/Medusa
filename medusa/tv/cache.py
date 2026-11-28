@@ -445,34 +445,24 @@ class Cache(object):
             size = search_result.size
             pubdate = search_result.pubdate
 
-            if not self.item_in_cache(identifier):
-                log.debug('Added item: {0} to cache: {1} with url: {2}', name, self.provider_id, url)
-                return [
-                    'INSERT INTO [{name}] '
-                    '   (identifier, name, season, episodes, indexerid, url, time, quality, '
-                    '    release_group, version, seeders, leechers, size, pubdate, '
-                    '    proper_tags, date_added, indexer ) '
-                    'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'.format(
-                        name=self.provider_id
-                    ),
-                    [identifier, name, season, episode_text, parsed_result.series.series_id, url,
-                     cur_timestamp, quality, release_group, version,
-                     seeders, leechers, size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
-                ]
-            else:
-                log.debug('Updating item: {0} to cache: {1}', name, self.provider_id)
-                return [
-                    'UPDATE [{name}] '
-                    'SET name=?, url=?, season=?, episodes=?, indexer=?, indexerid=?, '
-                    '    time=?, quality=?, release_group=?, version=?, '
-                    '    seeders=?, leechers=?, size=?, pubdate=?, proper_tags=? '
-                    'WHERE identifier=?'.format(
-                        name=self.provider_id
-                    ),
-                    [name, url, season, episode_text, parsed_result.series.indexer, parsed_result.series.series_id,
-                     cur_timestamp, quality, release_group, version,
-                     seeders, leechers, size, pubdate, proper_tags, identifier]
-                ]
+            # The provider table has a unique identifier index. Resolve existing
+            # releases in the write transaction instead of querying each first.
+            # Keep the original arrival time when refreshing a cached release.
+            columns = ('identifier', 'name', 'season', 'episodes', 'indexerid', 'url',
+                       'time', 'quality', 'release_group', 'version', 'seeders', 'leechers',
+                       'size', 'pubdate', 'proper_tags', 'date_added', 'indexer')
+            values = [identifier, name, season, episode_text, parsed_result.series.series_id,
+                      url, cur_timestamp, quality, release_group, version, seeders, leechers,
+                      size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
+            updates = ', '.join(f'{column}=excluded.{column}' for column in columns
+                                if column not in ('identifier', 'date_added'))
+            return [
+                'INSERT INTO [{name}] ({columns}) VALUES ({placeholders}) '
+                'ON CONFLICT(identifier) DO UPDATE SET {updates}'.format(
+                    name=self.provider_id, columns=', '.join(columns),
+                    placeholders=', '.join('?' for _ in columns), updates=updates),
+                values,
+            ]
 
     def item_in_cache(self, identifier):
         """Check if the url is already available for the specific provider."""
