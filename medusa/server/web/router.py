@@ -5,6 +5,7 @@ arguments are dependencies; synchronous application operations use FastAPI's
 worker pool rather than blocking the ASGI event loop.
 """
 import inspect
+from itertools import product
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -47,7 +48,7 @@ def _action_endpoint(controller_class, action_name):
             for key, value in response.headers.items():
                 result.headers[key] = value
             return result
-        if isinstance(result, (dict, list)):
+        if isinstance(result, (dict, list, bool, int, float)):
             return JSONResponse(result, headers=dict(response.headers))
         return HTMLResponse('' if result is None else result, headers=dict(response.headers))
 
@@ -65,7 +66,8 @@ def build_web_router(web_root='', settings=None):
         router.add_api_route('/logout' + suffix, logout, methods=['GET', 'HEAD'], include_in_schema=False)
         router.add_api_route('/token' + suffix, get_token, methods=['GET', 'HEAD'], include_in_schema=False)
         router.add_api_route('/getkey' + suffix, get_key, methods=['GET', 'HEAD'], include_in_schema=False)
-    router.add_api_route('/calendar', get_calendar, methods=['GET', 'HEAD'], response_class=Response)
+    router.add_api_route('/calendar', get_calendar, methods=['GET'], response_class=Response)
+    router.add_api_route('/calendar', get_calendar, methods=['HEAD'], response_class=Response, include_in_schema=False)
 
     def builder_redirect():
         return RedirectResponse(web_root + '/apibuilder/', status_code=301)
@@ -82,13 +84,15 @@ def build_web_router(web_root='', settings=None):
             if name.startswith('_'):
                 continue
             endpoint = _action_endpoint(controller, name)
+            paths = []
             if name == 'index':
-                paths = [prefix or '/', prefix + '/']
-            else:
-                paths = [prefix + '/' + name, prefix + '/' + name + '/']
-                # These are historical URLs whose Python names use underscores.
-                if '_' in name:
-                    paths += [prefix + '/' + name.replace('_', '.'), prefix + '/' + name.replace('_', '-')]
+                paths.extend([prefix or '/', prefix + '/'])
+            # The previous UI accepted explicit /index and normalized both
+            # dots and hyphens to underscores, with or without a final slash.
+            for separators in product(('_', '.', '-'), repeat=name.count('_')):
+                parts = name.split('_')
+                alias = parts[0] + ''.join(separator + part for separator, part in zip(separators, parts[1:]))
+                paths.extend([prefix + '/' + alias, prefix + '/' + alias + '/'])
             for path in paths:
                 if path in seen:
                     continue
