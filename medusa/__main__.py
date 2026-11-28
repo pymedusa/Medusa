@@ -428,6 +428,12 @@ class Application(object):
         # start web server
         self.web_server = AppWebServer(self.web_options)
         self.web_server.start()
+        try:
+            self.web_server.wait_until_ready()
+        except RuntimeError as error:
+            self.web_server.shutDown()
+            logger.error('Web server startup failed: {error}', error=error)
+            raise SystemExit(1) from error
 
         # Fire up all our threads
         self.start_threads()
@@ -2310,7 +2316,7 @@ class Application(object):
             return
 
         try:
-            logger.info('Shutting down Tornado')
+            logger.info('Shutting down FastAPI')
             self.web_server.shutDown()
             self.web_server.join(5)
         except Exception as error:

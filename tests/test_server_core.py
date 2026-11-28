@@ -216,3 +216,44 @@ def test_native_cors_preflight_and_auth_error_headers(asgi_server_options, monke
         assert unauthorized.headers['Access-Control-Allow-Origin'] == '*'
         assert 'Link' in unauthorized.headers['Access-Control-Expose-Headers']
         assert unauthorized.headers['X-Medusa-Server'] == 'test-version'
+
+
+def test_occupied_port_reports_startup_failure(asgi_server_options):
+    """Binding errors reach the caller without killing the process."""
+    with socket.socket() as occupied:
+        occupied.bind(('127.0.0.1', 0))
+        occupied.listen(1)
+        asgi_server_options['port'] = occupied.getsockname()[1]
+        server = core.AppWebServer(asgi_server_options)
+        server.start()
+        try:
+            with pytest.raises(RuntimeError, match='Could not start'):
+                server.wait_until_ready()
+            assert isinstance(server.startup_error, OSError)
+        finally:
+            server.shutDown()
+        assert not server.is_alive()
+
+
+@pytest.mark.skipif(not socket.has_ipv6, reason='IPv6 is unavailable')
+def test_ipv6_wildcard_listener(asgi_server_options, monkeypatch):
+    from medusa import app
+    import httpx
+    monkeypatch.setattr(app, 'WEB_IPV6', True)
+    asgi_server_options['host'] = ''
+    with socket.socket(socket.AF_INET6) as available:
+        try:
+            available.bind(('::1', 0))
+        except OSError:
+            pytest.skip('IPv6 loopback is unavailable')
+        asgi_server_options['port'] = available.getsockname()[1]
+    server = core.AppWebServer(asgi_server_options)
+    server.start()
+    try:
+        server.wait_until_ready()
+        response = httpx.get('http://[::1]:{}/openapi.json'.format(
+            asgi_server_options['port']), trust_env=False)
+        assert response.status_code == 200
+    finally:
+        server.shutDown()
+    assert not server.is_alive()

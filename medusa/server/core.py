@@ -215,6 +215,19 @@ def get_api_controllers():
     ]
 
 
+class ReadyServer(uvicorn.Server):
+    """Publish readiness only after ASGI lifespan and listeners have started."""
+
+    def __init__(self, config, ready):
+        super().__init__(config)
+        self.ready = ready
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets=sockets)
+        if self.started:
+            self.ready.set()
+
+
 class AppWebServer(threading.Thread):
     def __init__(self, options=None):
         threading.Thread.__init__(self)
@@ -236,6 +249,8 @@ class AppWebServer(threading.Thread):
         self.server = None
         self.io_loop = None
         self._unix_socket_stat = None
+        self.ready = threading.Event()
+        self.startup_error = None
 
         # video root
         if app.ROOT_DIRS:
@@ -347,8 +362,9 @@ class AppWebServer(threading.Thread):
         unix_socket = self.options.get('unix_socket')
         tcp_enabled = self.options['port'] != 0
         if not tcp_enabled and not unix_socket:
-            log.error('Cannot start the web server: configure a TCP port or Unix socket.')
+            self.startup_error = ValueError('Configure a TCP port or Unix socket.')
             self.alive = False
+            self.ready.set()
             return
 
         sockets = []
@@ -359,7 +375,7 @@ class AppWebServer(threading.Thread):
                 log.info('Starting Medusa on unix://{path}', {'path': unix_socket})
             if tcp_enabled:
                 host = self.options['host']
-                family = socket.AF_INET6 if ':' in host else socket.AF_INET
+                family = socket.AF_INET6 if ':' in host or (not host and app.WEB_IPV6) else socket.AF_INET
                 sock = socket.socket(family, socket.SOCK_STREAM)
                 sockets.append(sock)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -382,13 +398,16 @@ class AppWebServer(threading.Thread):
                 ssl_keyfile=self.https_key if self.enable_https else None,
                 log_config=None, timeout_graceful_shutdown=10,
             )
-            self.server = uvicorn.Server(config)
+            self.server = ReadyServer(config, self.ready)
             self.io_loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self.io_loop)
             if not self.alive:
                 self.server.should_exit = True
             self.io_loop.run_until_complete(self.server.serve(sockets=sockets))
-        except Exception:
+            if not self.server.started:
+                self.startup_error = RuntimeError('ASGI application startup failed.')
+        except (Exception, SystemExit) as error:
+            self.startup_error = error
             log.exception('Could not start the FastAPI web server')
         finally:
             self.alive = False
@@ -403,6 +422,17 @@ class AppWebServer(threading.Thread):
                 except OSError as ex:
                     log.warning('Failed to remove unix socket {path}: {ex}',
                                 {'path': unix_socket, 'ex': ex})
+            self.ready.set()
+
+    def wait_until_ready(self, timeout=15):
+        """Report startup failures to the caller before background jobs launch."""
+        if not self.ready.wait(timeout):
+            raise RuntimeError('Timed out waiting for the FastAPI web server to start.')
+        if self.startup_error is not None:
+            raise RuntimeError('Could not start the FastAPI web server: {}'.format(
+                self.startup_error)) from self.startup_error
+        if self.server is None or not self.server.started:
+            raise RuntimeError('The FastAPI web server did not start.')
 
     def shutDown(self):
         self.alive = False
