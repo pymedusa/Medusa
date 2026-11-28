@@ -93,7 +93,7 @@ def select_posters(count):
     raise ValueError('Not enough distinct posters in the bounded show-index scan')
 
 
-def jpeg_dimensions(data):
+def jpeg_dimensions(data, max_dimension=1024):
     """Inspect JPEG headers only; never decode, generate or modify the artwork."""
     if not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'):
         raise ValueError('Expected complete JPEG source bytes; refusing conversion')
@@ -111,8 +111,8 @@ def jpeg_dimensions(data):
         if marker in (0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf):
             height = int.from_bytes(data[offset + 3:offset + 5], 'big')
             width = int.from_bytes(data[offset + 5:offset + 7], 'big')
-            if not 1 <= width <= 1024 or not 1 <= height <= 1024:
-                raise ValueError('Expected medium thumbnail dimensions, at most 1024 px')
+            if not 1 <= width <= max_dimension or not 1 <= height <= max_dimension:
+                raise ValueError(f'Image dimensions exceed the permitted {max_dimension} px')
             return width, height
         offset += size
     raise ValueError('JPEG has no dimensions header')

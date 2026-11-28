@@ -296,3 +296,35 @@ production build passed. Three prefix-only browser checks were skipped because
 no prefixed backend was running. A menu-badge contrast failure found by the full
 browser run was corrected and all three affected accessibility checks passed on
 rerun. The live HTTPS preview still serves Vite HMR and development tools.
+
+### Additional genuine banners from TheTVDB
+
+TVmaze does not carry banners for every show. The real catalogue can fill those
+specific gaps from TheTVDB without enabling network access in the application:
+
+```sh
+.venv/bin/python scripts/benchmark_banners.py \
+  --data-dir /tmp/medusa-benchmark-real-1000
+```
+
+This helper only considers shows without a banner. It follows each show's
+existing external TVDB ID to a public page, verifies that page's series ID, and
+accepts only links explicitly identified by that page as series banners. It does
+not guess image filenames, use credentials, scrape authenticated pages, download
+episodes, or invoke application jobs. Existing TVmaze artwork stays unchanged.
+
+Two bounded workers share limits of one request per second for the website and
+one per second for the artwork CDN, including redirects. Transient failures back
+off and respect `Retry-After`. Artwork is limited to 2 MiB per response and must
+be a genuine JPEG with a wide banner aspect ratio. Original bytes are preserved;
+posters/backgrounds are never cropped or stretched into banners. At most three
+source gallery candidates are tried per show.
+
+Verified images and updated per-show records are published atomically, so the
+running server can serve them immediately. A browser refresh clears previously
+failed image state. No backend restart is required. Each new record includes its
+provider, external ID, public source page, actual image URL, dimensions, checksum,
+fetch time and source-rights notice. Attribution/evidence and the resumable
+`banner-enrichment-report.json` remain inside the isolated data directory, outside
+Git. `catalogue.json` records the resulting total. Rerunning skips existing banners
+and completed empty galleries; `--retry-missing` explicitly rechecks empty ones.
