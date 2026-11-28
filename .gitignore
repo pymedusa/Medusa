@@ -101,3 +101,8 @@ xo-errors.log
 !.yarn/sdks
 !.yarn/versions
 yarn-error.log
+
+# React frontend test artifacts
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/coverage/

@@ -10,7 +10,10 @@
   },
   "homepage": "https://github.com/PyMedusa/Medusa#readme",
   "scripts": {
-    "test-api": "dredd --config dredd/dredd.yml"
+    "test-api": "dredd --config dredd/dredd.yml",
+    "build": "pnpm --filter @medusa/web build",
+    "check": "pnpm --filter @medusa/web check",
+    "dev": "pnpm --filter @medusa/web dev"
   },
   "devDependencies": {
     "dredd": "14.1.0"
@@ -26,5 +29,6 @@
     "async": "^3.2.6",
     "tough-cookie": "^6.0.0",
     "vue-template-compiler": "^2.7.16"
-  }
+  },
+  "packageManager": "pnpm@12.18.0"
 }

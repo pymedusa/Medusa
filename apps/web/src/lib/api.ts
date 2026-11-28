@@ -1,0 +1,53 @@
+/** Same-origin transport. Signed browser sessions bootstrap short-lived API tokens. */
+export const webRoot = document.querySelector<HTMLMetaElement>('meta[name="medusa-web-root"]')?.content.replace(/\/$/, '') ?? '';
+let accessToken: string | null = null;
+let pendingToken: Promise<string> | null = null;
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message); this.name = 'ApiError'; }
+}
+export function clearSession() { accessToken = null; pendingToken = null; }
+async function read<T>(response: Response): Promise<T> {
+  if (response.status === 204 || response.headers.get('content-length') === '0') return undefined as T;
+  const text = await response.text();
+  let value: unknown = text;
+  if (text && response.headers.get('content-type')?.includes('json')) value = JSON.parse(text);
+  if (!response.ok) {
+    const error = value as {error?:string;detail?: unknown};
+    throw new ApiError(typeof error?.error === 'string' ? error.error : typeof error?.detail === 'string' ? error.detail : `Request failed (${response.status})`, response.status);
+  }
+  return value as T;
+}
+export async function sessionToken(): Promise<string> {
+  if (accessToken) return accessToken;
+  pendingToken ??= fetch(`${webRoot}/token`, {credentials:'same-origin', redirect:'manual'}).then(async response => {
+    if (response.type === 'opaqueredirect' || response.status === 302 || response.status === 401 || response.status === 403) throw new ApiError('Please sign in to continue.',401);
+    const value = await read<string>(response);
+    if (typeof value !== 'string' || value.split('.').length !== 3) throw new ApiError('Please sign in to continue.',401);
+    accessToken=value; return value;
+  }).finally(()=>{ pendingToken=null; });
+  return pendingToken;
+}
+export async function webRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers=new Headers(options.headers);
+  if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
+  return read<T>(await fetch(`${webRoot}/${path.replace(/^\//,'')}`, {...options,headers,credentials:'same-origin'}));
+}
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token=await sessionToken();
+  const headers=new Headers(options.headers);
+  headers.set('Authorization',`Bearer ${token}`);
+  headers.set('Accept','application/json');
+  try { return await webRequest<T>(`api/v2/${path.replace(/^\//,'')}`,{...options,headers}); }
+  catch(error) {
+    if(error instanceof ApiError && error.status===401) clearSession();
+    throw error;
+  }
+}
+export async function fetchAll<T>(path: string): Promise<T[]> {
+  const results:T[]=[];
+  for(let page=1;;page++) {
+    const rows=await api<T[]>(`${path}${path.includes('?')?'&':'?'}limit=1000&page=${page}`);
+    results.push(...rows);
+    if(rows.length<1000) return results;
+  }
+}
