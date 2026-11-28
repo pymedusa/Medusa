@@ -139,3 +139,46 @@ async def test_invalid_episode_paging_returns_400(episode_library, http_client, 
     response = await http_client.get(create_url('/series/tvmaze83/episodes') + '&' + query, **auth_headers)
     assert response.status_code == 400
     assert episode_library.show.episodes == {}
+
+
+def test_related_files_are_loaded_in_one_batch(episode_library):
+    """Individual files on a partial page must not issue one SELECT per file."""
+    library = episode_library
+    library.connection.execute("UPDATE tv_episodes SET location = '/media/' || season || '-' || episode || '.mkv'")
+    library.queries.clear()
+    episodes, total = library.show.get_episode_page(limit=3)
+    assert total == 5
+    assert len(episodes) == 3
+    assert all(not episode.related_episodes for episode in episodes)
+    assert len(library.queries) == 3  # Count, page, all file relationships.
+    library.queries.clear()
+    episodes, total = library.show.get_episode_page(limit=1000)
+    assert len(episodes) == total == 5
+    assert len(library.queries) == 2  # The complete page already has every relationship row.
+
+
+def test_worker_episode_list_batches_hydration_and_multiple_seasons(episode_library):
+    """Keep worker cache identity, multi-season selection and related-file ordering."""
+    library = episode_library
+    library.connection.execute("UPDATE tv_episodes SET location = '/media/multi.mkv' WHERE season = 1 AND episode IN (2,3)")
+    library.queries.clear()
+    episodes = library.show.get_all_episodes(season=[0, 1])
+    assert [(ep.season, ep.episode) for ep in episodes] == [(0, 1), (1, 1), (1, 2), (1, 3), (1, 4)]
+    assert len(library.queries) == 1
+    assert episodes[2].related_episodes == [episodes[3]]
+    assert episodes[3].related_episodes == [episodes[2]]
+    assert library.show.episodes[1][2] is episodes[2]
+    episodes[2].name = 'Pending worker change'
+    again = library.show.get_all_episodes(season=1, has_location=True)
+    assert again[0] is episodes[2]
+    assert again[0].name == 'Pending worker change'
+    assert library.show.get_all_episodes(season=[]) == []
+
+
+def test_season_counts_are_scoped_to_indexer(episode_library):
+    """Equal numeric show IDs from different indexers must not share counts."""
+    library = episode_library
+    row = {**library.base, 'indexer': 1, 'episode': 99}
+    library.connection.execute(f'INSERT INTO tv_episodes VALUES ({",".join("?" for _ in row)})', list(row.values()))
+    assert library.show.get_all_seasons() == {0: 1, 1: 4}
+    assert len(library.show.get_all_episodes()) == 5
