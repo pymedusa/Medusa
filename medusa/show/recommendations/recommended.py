@@ -226,8 +226,8 @@ class RecommendedShow(BasePopular):
         for offset in range(0, len(entries), 100):
             batch = entries[offset:offset + 100]
             existing = recommended_db.select(
-                'SELECT recommended_show_id, source, series_id FROM shows WHERE ' +
-                ' OR '.join('(source = ? AND series_id = ?)' for _ in batch),
+                'SELECT recommended_show_id, source, series_id FROM shows WHERE '
+                + ' OR '.join('(source = ? AND series_id = ?)' for _ in batch),
                 [value for key, _ in batch for value in key])
             existing_ids = {}
             for row in existing:

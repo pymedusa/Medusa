@@ -122,8 +122,8 @@ def create_history_item(history_row, compact=False):
 
 
 def _make_history_item(action, ep_obj, resource=None, provider=None, proper_tags='',
-                      manually_searched=False, info_hash=None, size=-1, search_result=None,
-                      part_of_batch=False):
+                       manually_searched=False, info_hash=None, size=-1, search_result=None,
+                       part_of_batch=False):
     """
     Build the values for a history event.
 

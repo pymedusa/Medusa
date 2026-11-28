@@ -7,11 +7,15 @@ from medusa import app, db
 from medusa.common import SKIPPED
 from medusa.tv import series as series_module
 from medusa.tv.episode import Episode
+
 import pytest
 
 
 class Database:
+    """Isolated SQLite fixture with query and transaction tracking."""
+
     def __init__(self):
+        """Create an isolated database fixture."""
         self.connection = sqlite3.connect(':memory:')
         self.connection.row_factory = sqlite3.Row
         integer_columns = ('indexerid indexer season episode showid airdate hasnfo hastbn status quality file_size '
@@ -28,10 +32,12 @@ class Database:
         self.upserts = 0
 
     def select(self, sql, args=()):
+        """Read rows and record the query."""
         self.reads.append((sql, args))
         return [dict(row) for row in self.connection.execute(sql, args)]
 
     def mass_action(self, statements):
+        """Commit statements in one recorded transaction."""
         self.batches.append(statements)
         with self.connection:
             for sql, args in statements:
@@ -40,6 +46,7 @@ class Database:
                     raise sqlite3.OperationalError('isolated transaction failure')
 
     def upsert(self, table, values, keys):
+        """Persist a standalone episode using the original save contract."""
         self.upserts += 1
         with self.connection:
             cursor = self.connection.execute(
@@ -54,6 +61,7 @@ class Database:
 
 @pytest.fixture
 def episode_writer(monkeypatch, create_tvshow):
+    """Provide episode writer."""
     database = Database()
     monkeypatch.setattr(db, 'DBConnection', lambda: database)
     show = create_tvshow(indexer=3, indexerid=83, name='Fixture')
@@ -66,6 +74,7 @@ def episode_writer(monkeypatch, create_tvshow):
 
     def publish(name, event):
         # Data is visible before the WebSocket update and dirty flags are cleared.
+        """Provide publish."""
         row = database.connection.execute('SELECT name FROM tv_episodes WHERE episode=?', [event['episode']]).fetchone()
         assert row['name'] == event['title']
         if database.upserts == 0:
@@ -79,12 +88,17 @@ def episode_writer(monkeypatch, create_tvshow):
 
 
 def metadata(count):
-    return {83: {1: {number: SimpleNamespace(id=number + 500, episodename='Episode {}'.format(number),
-        overview='Description', firstaired='2020-01-01', absolute_number=None)
-        for number in range(1, count + 1)}}}
+    """Provide indexer records without calling a metadata service."""
+    episodes = {
+        number: SimpleNamespace(id=number + 500, episodename='Episode {}'.format(number),
+                                overview='Description', firstaired='2020-01-01', absolute_number=None)
+        for number in range(1, count + 1)
+    }
+    return {83: {1: episodes}}
 
 
 def test_import_batches_new_episodes_and_unchanged_refresh_writes_nothing(episode_writer):
+    """Verify import batches new episodes and unchanged refresh writes nothing."""
     show, database, events, _ = episode_writer
     indexed = metadata(205)
     scanned = show.load_episodes_from_indexer(tvapi=indexed)
@@ -101,6 +115,7 @@ def test_import_batches_new_episodes_and_unchanged_refresh_writes_nothing(episod
 
 
 def test_failed_batch_rolls_back_keeps_dirty_and_emits_no_events_then_retries(episode_writer):
+    """Verify failed batch rolls back keeps dirty and emits no events then retries."""
     show, database, events, _ = episode_writer
     database.fail = True
     with pytest.raises(sqlite3.OperationalError, match='isolated transaction failure'):
@@ -116,6 +131,7 @@ def test_failed_batch_rolls_back_keeps_dirty_and_emits_no_events_then_retries(ep
 
 
 def test_batched_updates_match_standalone_subtitle_persistence(episode_writer, monkeypatch):
+    """Verify batched updates match standalone subtitle persistence."""
     show, database, events, _ = episode_writer
     indexed = metadata(2)
     show.load_episodes_from_indexer(tvapi=indexed)
@@ -131,6 +147,7 @@ def test_batched_updates_match_standalone_subtitle_persistence(episode_writer, m
 
 
 def test_standalone_indexer_load_keeps_immediate_save_behavior(episode_writer):
+    """Verify standalone indexer load keeps immediate save behavior."""
     show, database, events, numbering = episode_writer
     show.indexer_api = metadata(1)
     episode = show.get_episode(1, 1, initialize=False)
@@ -140,6 +157,7 @@ def test_standalone_indexer_load_keeps_immediate_save_behavior(episode_writer):
 
 
 def test_cold_refresh_hydrates_once_and_updates_existing_records_without_constructor_saves(episode_writer):
+    """Verify cold refresh hydrates once and updates existing records without constructor saves."""
     show, database, events, _ = episode_writer
     show.load_episodes_from_indexer(tvapi=metadata(2))
     show.episodes.clear()
@@ -157,6 +175,7 @@ def test_cold_refresh_hydrates_once_and_updates_existing_records_without_constru
 
 
 def test_batch_holds_episode_locks_and_does_not_deadlock_duplicate_objects(episode_writer, monkeypatch):
+    """Verify batch holds episode locks and does not deadlock duplicate objects."""
     show, database, _, _ = episode_writer
     show.load_episodes_from_indexer(tvapi=metadata(2))
     episodes = list(show.episodes[1].values())
@@ -165,6 +184,7 @@ def test_batch_holds_episode_locks_and_does_not_deadlock_duplicate_objects(episo
     write = database.mass_action
 
     def check_locks(statements):
+        """Provide check locks."""
         assert all(episode.lock.locked() for episode in episodes)
         return write(statements)
 
@@ -174,10 +194,12 @@ def test_batch_holds_episode_locks_and_does_not_deadlock_duplicate_objects(episo
 
 
 def test_guarded_insert_preserves_identity_when_another_writer_created_it(episode_writer, monkeypatch):
+    """Verify guarded insert preserves identity when another writer created it."""
     show, database, _, _ = episode_writer
     write = database.mass_action
 
     def insert_before_transaction(statements):
+        """Provide insert before transaction."""
         database.connection.execute("INSERT INTO tv_episodes(indexer,showid,season,episode,name) VALUES(3,83,1,1,'Other writer')")
         database.connection.commit()
         return write(statements)
@@ -189,6 +211,7 @@ def test_guarded_insert_preserves_identity_when_another_writer_created_it(episod
 
 
 def test_indexer_load_does_not_hold_lock_around_file_quality_inspection(episode_writer, monkeypatch, tmp_path):
+    """Verify indexer load does not hold lock around file quality inspection."""
     show, database, _, _ = episode_writer
     show.load_episodes_from_indexer(tvapi=metadata(1))
     episode = show.episodes[1][1]
@@ -198,6 +221,7 @@ def test_indexer_load_does_not_hold_lock_around_file_quality_inspection(episode_
 
     def update_quality(self, filepath):
         # The real method acquires this non-reentrant lock internally.
+        """Provide update quality."""
         assert not self.lock.locked()
         with self.lock:
             self.name = 'Quality inspected'

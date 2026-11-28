@@ -3,24 +3,30 @@ import sqlite3
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from medusa.indexers.config import EXTERNAL_TRAKT, INDEXER_TVDBV2
 from medusa.show.recommendations import recommended
 from medusa.show.recommendations.anilist import AniListPopular
-from medusa.indexers.config import EXTERNAL_TRAKT, INDEXER_TVDBV2
+
 import pytest
 
 
 class Database:
+    """Isolated SQLite fixture with query and transaction tracking."""
+
     def __init__(self):
+        """Create an isolated database fixture."""
         self.connection = sqlite3.connect(':memory:')
         self.connection.row_factory = sqlite3.Row
         self.reads = []
         self.batches = []
 
     def select(self, sql, args=()):
+        """Read rows and record the query."""
         self.reads.append((sql, args))
         return [dict(row) for row in self.connection.execute(sql, args)]
 
     def mass_action(self, statements):
+        """Commit statements in one recorded transaction."""
         self.batches.append(statements)
         with self.connection:
             return [self.connection.execute(sql, args) for sql, args in statements]
@@ -28,13 +34,14 @@ class Database:
 
 @pytest.fixture
 def databases(monkeypatch):
+    """Provide databases."""
     rec, main = Database(), Database()
-    rec.connection.execute('''CREATE TABLE shows (recommended_show_id INTEGER PRIMARY KEY,
+    rec.connection.execute("""CREATE TABLE shows (recommended_show_id INTEGER PRIMARY KEY,
         source INTEGER, series_id INTEGER, mapped_indexer INTEGER, mapped_series_id INTEGER,
         title TEXT, rating NUMERIC, votes INTEGER, is_anime INTEGER, image_href TEXT,
-        image_src TEXT, subcat TEXT, added TEXT, genres TEXT, plot TEXT)''')
-    main.connection.execute('''CREATE TABLE indexer_mapping (indexer_id INTEGER, indexer INTEGER,
-        mindexer_id INTEGER, mindexer INTEGER, UNIQUE(indexer_id,indexer,mindexer_id,mindexer))''')
+        image_src TEXT, subcat TEXT, added TEXT, genres TEXT, plot TEXT)""")
+    main.connection.execute("""CREATE TABLE indexer_mapping (indexer_id INTEGER, indexer INTEGER,
+        mindexer_id INTEGER, mindexer INTEGER, UNIQUE(indexer_id,indexer,mindexer_id,mindexer))""")
     monkeypatch.setattr(recommended.db, 'DBConnection', lambda filename=None: rec if filename else main)
     yield rec, main
     rec.connection.close()
@@ -42,6 +49,7 @@ def databases(monkeypatch):
 
 
 def show(number, **changes):
+    """Provide show."""
     values = dict(source=EXTERNAL_TRAKT, series_id=number, title='Fixture', rating=7.0, votes=12,
                   is_anime=False, image_href='https://fixture.invalid', image_src='local.jpg',
                   subcat='popular', genres=['drama'], plot='Fixture plot', mapped_indexer=None,
@@ -51,6 +59,7 @@ def show(number, **changes):
 
 
 def test_recommendations_and_external_ids_are_batched_and_preserved(databases):
+    """Verify recommendations and external ids are batched and preserved."""
     rec, main = databases
     recommended.RecommendedShow.save_many([show(i) for i in range(205)])
     assert len(rec.reads) == 3
@@ -69,6 +78,7 @@ def test_recommendations_and_external_ids_are_batched_and_preserved(databases):
 
 
 def test_duplicate_list_entries_keep_latest_metadata_and_known_mapping(databases):
+    """Verify duplicate list entries keep latest metadata and known mapping."""
     rec, _ = databases
     recommended.RecommendedShow.save_many([
         show(1, mapped_indexer=INDEXER_TVDBV2, mapped_series_id=1001), show(1, title='Newest'),
@@ -79,6 +89,7 @@ def test_duplicate_list_entries_keep_latest_metadata_and_known_mapping(databases
 
 
 def test_anilist_fetch_hands_accepted_results_to_batch_writer(databases, monkeypatch):
+    """Verify anilist fetch hands accepted results to batch writer."""
     rec, _ = databases
     source = AniListPopular()
     source.session = SimpleNamespace(post=Mock(return_value=SimpleNamespace(

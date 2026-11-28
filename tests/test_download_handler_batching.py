@@ -4,29 +4,36 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from medusa.schedulers import download_handler as module
+
 import pytest
 
 
 class HistoryDatabase:
+    """Isolated SQLite fixture with query and transaction tracking."""
+
     def __init__(self):
+        """Create an isolated database fixture."""
         self.connection = sqlite3.connect(':memory:')
         self.connection.row_factory = sqlite3.Row
-        self.connection.execute('''CREATE TABLE history (info_hash TEXT, resource TEXT, client_status INTEGER,
+        self.connection.execute("""CREATE TABLE history (info_hash TEXT, resource TEXT, client_status INTEGER,
             provider_type TEXT, provider TEXT, part_of_batch INTEGER,
-            indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER)''')
+            indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER)""")
         self.reads = []
         self.batches = []
 
     def add(self, info_hash, status=0, resource='release', episode=1):
-        self.connection.execute('INSERT INTO history VALUES(?,?,?,\'torrent\',\'fixture\',1,3,42,1,?)',
+        """Provide add."""
+        self.connection.execute("INSERT INTO history VALUES(?,?,?,'torrent','fixture',1,3,42,1,?)",
                                 (info_hash, resource, status, episode))
         self.connection.commit()
 
     def select(self, sql, args=()):
+        """Read rows and record the query."""
         self.reads.append((sql, args))
         return [dict(row) for row in self.connection.execute(sql, args)]
 
     def mass_action(self, statements):
+        """Commit statements in one recorded transaction."""
         self.batches.append(statements)
         with self.connection:
             return [self.connection.execute(sql, args) for sql, args in statements]
@@ -34,6 +41,7 @@ class HistoryDatabase:
 
 @pytest.fixture
 def handler(monkeypatch):
+    """Provide handler."""
     database = HistoryDatabase()
     monkeypatch.setattr(module.db, 'DBConnection', lambda: database)
     monkeypatch.setattr(module.app, 'TORRENT_SEED_ACTION', '')
@@ -44,12 +52,14 @@ def handler(monkeypatch):
 
 
 def client_status(name):
+    """Provide client status."""
     result = module.ClientStatus(status_string=name)
     result.destination = '/fixture/download'
     return result
 
 
 def fake_client(responses):
+    """Provide fake client."""
     client = Mock(spec=module.GenericClient)
     client.name = 'Fixture'
     client.get_status = Mock(side_effect=lambda key: responses[key])
@@ -58,6 +68,7 @@ def fake_client(responses):
 
 
 def test_one_history_snapshot_and_one_client_request_per_download(handler):
+    """Verify one history snapshot and one client request per download."""
     instance, database = handler
     for number in range(1, 4):
         database.add('batch', episode=number)
@@ -82,6 +93,7 @@ def test_one_history_snapshot_and_one_client_request_per_download(handler):
 
 
 def test_batches_are_bounded_and_concurrent_postprocessing_status_is_not_overwritten(handler):
+    """Verify batches are bounded and concurrent postprocessing status is not overwritten."""
     instance, database = handler
     for number in range(205):
         database.add('batch', episode=number)
@@ -89,6 +101,7 @@ def test_batches_are_bounded_and_concurrent_postprocessing_status_is_not_overwri
     client = fake_client({'batch': status})
 
     def concurrently_processed(_):
+        """Provide concurrently processed."""
         database.connection.execute('UPDATE history SET client_status=384 WHERE rowid=1')
         database.connection.commit()
         return status
@@ -102,6 +115,7 @@ def test_batches_are_bounded_and_concurrent_postprocessing_status_is_not_overwri
 
 
 def test_missing_client_and_connection_errors_are_distinct_and_cached(handler):
+    """Verify missing client and connection errors are distinct and cached."""
     instance, database = handler
     database.add('error')
     client = fake_client({})
@@ -113,6 +127,7 @@ def test_missing_client_and_connection_errors_are_distinct_and_cached(handler):
 
 
 def test_seed_action_invalidates_status_cache_before_cleanup(handler, monkeypatch):
+    """Verify seed action invalidates status cache before cleanup."""
     from medusa import providers
     instance, database = handler
     database.add('seeded', status=384)
@@ -129,6 +144,7 @@ def test_seed_action_invalidates_status_cache_before_cleanup(handler, monkeypatc
 
 
 def test_postprocess_episode_lookup_deduplicates_history_rows(handler, monkeypatch):
+    """Verify postprocess episode lookup deduplicates history rows."""
     instance, database = handler
     for episode in [1, 1, 2]:
         database.add('batch', episode=episode)
@@ -144,11 +160,13 @@ def test_postprocess_episode_lookup_deduplicates_history_rows(handler, monkeypat
 
 
 def test_concurrent_completion_refreshes_snapshot_before_queueing(handler):
+    """Verify concurrent completion refreshes snapshot before queueing."""
     instance, database = handler
     database.add('completed')
     client = fake_client({})
 
     def finish_in_other_worker(_):
+        """Provide finish in other worker."""
         database.connection.execute('UPDATE history SET client_status=384')
         database.connection.commit()
         return client_status('Completed')

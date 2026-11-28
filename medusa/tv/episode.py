@@ -5,13 +5,13 @@
 from __future__ import unicode_literals
 
 import logging
-from contextlib import ExitStack
 import os.path
 import re
 import time
 import traceback
 import warnings
 from builtins import str
+from contextlib import ExitStack
 from datetime import date, datetime
 
 import knowit
@@ -1394,7 +1394,6 @@ class Episode(TV):
             'manually_searched': self.manually_searched,
             'watched': self.watched,
         }
-
 
     @staticmethod
     def save_many(episodes):

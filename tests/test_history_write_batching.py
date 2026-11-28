@@ -5,20 +5,23 @@ from unittest.mock import Mock
 
 from medusa import common, history, providers
 from medusa.tv.series import Series
+
 import pytest
 
 
 @pytest.fixture
 def history_writer(monkeypatch):
+    """Provide history writer."""
     connection = sqlite3.connect(':memory:')
     connection.row_factory = sqlite3.Row
-    connection.execute('''CREATE TABLE history (action INTEGER, date TEXT, indexer_id INTEGER,
+    connection.execute("""CREATE TABLE history (action INTEGER, date TEXT, indexer_id INTEGER,
         showid INTEGER, season INTEGER, episode INTEGER, quality INTEGER, resource TEXT,
         provider TEXT, version INTEGER, proper_tags TEXT, manually_searched INTEGER,
-        info_hash TEXT, size INTEGER, provider_type TEXT, client_status INTEGER, part_of_batch INTEGER)''')
+        info_hash TEXT, size INTEGER, provider_type TEXT, client_status INTEGER, part_of_batch INTEGER)""")
     batches = []
 
     def write(statements):
+        """Provide write."""
         batches.append(statements)
         with connection:
             for sql, values in statements:
@@ -34,11 +37,13 @@ def history_writer(monkeypatch):
 
 
 def episode(number=1):
+    """Provide episode."""
     return SimpleNamespace(series=SimpleNamespace(indexer=3, series_id=42), season=1, episode=number,
                            quality=common.Quality.HDTV, version=1, file_size=123, status=common.DOWNLOADED)
 
 
 def test_season_snatch_batches_commits_but_preserves_each_episode_event(history_writer):
+    """Verify season snatch batches commits but preserves each episode event."""
     connection, batches, message = history_writer
     result = SimpleNamespace(episodes=[episode(number) for number in range(1, 206)],
                              quality=common.Quality.FULLHDTV, name='Fixture.Season.One', version=2,
@@ -58,6 +63,7 @@ def test_season_snatch_batches_commits_but_preserves_each_episode_event(history_
 
 @pytest.mark.parametrize('release_group', ['group', None])
 def test_single_download_publishes_exactly_the_persisted_event(history_writer, release_group):
+    """Verify single download publishes exactly the persisted event."""
     connection, batches, message = history_writer
     history.log_download(episode(), '/fixture/episode.mkv', release_group=release_group)
     row = dict(connection.execute('SELECT * FROM history').fetchone())

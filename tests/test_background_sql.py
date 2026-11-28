@@ -5,23 +5,28 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from medusa import common
-from medusa.search import core
 from medusa.schedulers import episode_updater
+from medusa.search import core
+
 import pytest
 
 
 class Database:
+    """Isolated SQLite fixture with query and transaction tracking."""
+
     def __init__(self):
+        """Create an isolated database fixture."""
         self.connection = sqlite3.connect(':memory:')
         self.connection.row_factory = sqlite3.Row
         self.reads = []
-        self.connection.executescript('''
+        self.connection.executescript("""
             CREATE TABLE tv_shows (indexer INTEGER, indexer_id INTEGER, paused INTEGER, airdate_offset INTEGER);
             CREATE TABLE tv_episodes (indexer INTEGER, showid INTEGER, season INTEGER, episode INTEGER,
                 airdate INTEGER, status INTEGER, quality INTEGER, manually_searched INTEGER);
-        ''')
+        """)
 
     def select(self, sql, args=()):
+        """Read rows and record the query."""
         rows = [dict(row) for row in self.connection.execute(sql, args)]
         self.reads.append((sql, args, rows))
         return rows
@@ -29,12 +34,14 @@ class Database:
 
 @pytest.fixture
 def database():
+    """Provide database."""
     database = Database()
     yield database
     database.connection.close()
 
 
 def test_daily_search_filters_only_ineligible_statuses_in_sql(database, monkeypatch):
+    """Verify daily search filters only ineligible statuses in sql."""
     statuses = [common.WANTED, common.DOWNLOADED, common.SNATCHED,
                 common.SNATCHED_PROPER, common.SNATCHED_BEST,
                 common.SKIPPED, common.IGNORED, common.ARCHIVED, common.UNAIRED, common.FAILED]
@@ -55,9 +62,10 @@ def test_daily_search_filters_only_ineligible_statuses_in_sql(database, monkeypa
 
 
 def test_episode_scheduler_excludes_paused_or_orphaned_rows_before_hydration(database, monkeypatch):
+    """Verify episode scheduler excludes paused or orphaned rows before hydration."""
     database.connection.execute('INSERT INTO tv_shows VALUES (3,42,1,0)')
     database.connection.executemany('INSERT INTO tv_episodes VALUES(?,?,1,1,100,?,0,0)',
-                                    [(3,42,common.UNAIRED), (3,43,common.UNAIRED)])
+                                    [(3, 42, common.UNAIRED), (3, 43, common.UNAIRED)])
     monkeypatch.setattr(episode_updater, 'DBConnection', lambda: database)
     monkeypatch.setattr(episode_updater, 'network_dict', {'fixture': 'UTC'})
     find = Mock(side_effect=AssertionError('Paused/orphaned shows must not hydrate or refresh caches'))
@@ -69,14 +77,16 @@ def test_episode_scheduler_excludes_paused_or_orphaned_rows_before_hydration(dat
 
 @pytest.fixture
 def history_database(database, monkeypatch):
-    database.connection.execute('''CREATE TABLE history (indexer_id INTEGER, showid INTEGER,
+    """Provide history database."""
+    database.connection.execute("""CREATE TABLE history (indexer_id INTEGER, showid INTEGER,
         season INTEGER, episode INTEGER, action INTEGER, quality INTEGER,
-        info_hash TEXT, resource TEXT, date TEXT)''')
+        info_hash TEXT, resource TEXT, date TEXT)""")
     monkeypatch.setattr(core.db, 'DBConnection', lambda: database)
     return database
 
 
 def test_already_processed_reads_only_latest_matching_download(history_database):
+    """Verify already processed reads only latest matching download."""
     from medusa.process_tv import ProcessResult
     database = history_database
     database.connection.executemany('INSERT INTO history VALUES(3,42,1,?, ?,0,NULL,?,?)', [
@@ -93,6 +103,7 @@ def test_already_processed_reads_only_latest_matching_download(history_database)
 
 @pytest.mark.parametrize('latest_download,expected', [('episode.mkv', False), ('different.mkv', True)])
 def test_priority_uses_latest_snatch_and_download_only(history_database, latest_download, expected):
+    """Verify priority uses latest snatch and download only."""
     from medusa.post_processor import PostProcessor
     database = history_database
     database.connection.execute('INSERT INTO tv_episodes VALUES(3,42,1,1,100,?,?,1)',
