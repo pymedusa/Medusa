@@ -137,9 +137,9 @@ it.each([false, true])(
       "href",
       "/home/displayShow?showslug=tvdb123",
     );
-    expect(screen.getByRole("link", { name: "Search" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Manual search s01e02" })).toHaveAttribute(
       "href",
-      "/home/snatchSelection?showslug=tvdb123&episodes=s01e02",
+      "/home/snatchSelection?showslug=tvdb123&season=1&episode=2&manual_search_type=episode",
     );
     expect(document.querySelector("article img")).toHaveAttribute(
       "src",
@@ -150,9 +150,7 @@ it.each([false, true])(
     expect(screen.getByText("45 min")).toBeInTheDocument();
   },
 );
-it("calendar matches episodes to their airdate and supports changing months", async () => {
-  const now = new Date();
-  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-15`;
+it("calendar presents rolling day columns with artwork, times, networks, titles and collapsed gaps", async () => {
   mount(
     <ScheduleCalendar
       episodes={[
@@ -160,20 +158,33 @@ it("calendar matches episodes to their airdate and supports changing months", as
           showSlug: "tvdb123",
           showName: "Calendar Show",
           episodeSlug: "s02e01",
-          localAirTime: `${date}T12:00:00Z`,
+          epName: "Opening",
+          network: "BBC",
+          localAirTime: "2026-01-30T12:00:00Z",
+        },
+        {
+          showSlug: "tvdb456",
+          showName: "Following Show",
+          episodeSlug: "s01e01",
+          epName: "Following",
+          network: "NBC",
+          localAirTime: "2026-02-04T19:30:00Z",
         },
       ]}
     />,
   );
   const link = await screen.findByRole("link", { name: "Calendar Show" });
-  expect(link.closest(".schedule-day")?.querySelector("time")).toHaveAttribute("datetime", date);
-  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
-  expect(screen.queryByRole("link", { name: "Calendar Show" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
-  expect(screen.getByRole("link", { name: "Calendar Show" })).toHaveAttribute(
-    "href",
-    "/home/displayShow?showslug=tvdb123",
+  expect(link.closest(".schedule-day")?.querySelector("time")).toHaveAttribute(
+    "datetime",
+    "2026-01-30",
   );
+  expect(link.querySelector("img")).toHaveAttribute("src", "/cache/images/tvdb/123.poster.jpg");
+  expect(screen.getByText("12:00 on BBC")).toBeInTheDocument();
+  expect(screen.getByText("s02e01 - Opening")).toBeInTheDocument();
+  expect(screen.getByText("No shows for this day")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Following Show" })).toBeInTheDocument();
+  expect(document.querySelectorAll(".schedule-day")).toHaveLength(3);
+  expect(screen.queryByRole("button", { name: "Next month" })).not.toBeInTheDocument();
 });
 it("system confirmation distinguishes cancellation, disabled state and confirmed operation", async () => {
   const confirm = vi.fn();

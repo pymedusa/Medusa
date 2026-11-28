@@ -1,3 +1,6 @@
+import { ScheduleSearchActions } from "./ScheduleSearchActions";
+import { ShowExternalLinks } from "../library/ShowExternalLinks";
+import { ShowQuality } from "../library/ShowQuality";
 import { DisplayDate } from "../../components/DisplayDate";
 import { AppLink } from "../../components/AppLink";
 import { webRoot } from "../../lib/api";
@@ -5,7 +8,7 @@ import { DataTable } from "./DataTable";
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import { ScheduleEpisodeCard } from "./ScheduleEpisodeCard";
 import { scheduleCategories, useSchedule } from "./useSchedule";
-import { message, text } from "./data";
+import { message, record, text } from "./data";
 import type { Row } from "./data";
 import "./activity.css";
 const columns = [
@@ -27,6 +30,36 @@ const columns = [
   },
   { key: "network", label: "Network" },
   { key: "runtime", label: "Runtime" },
+  {
+    key: "quality",
+    label: "Quality",
+    render: (row: Row) => <ShowQuality values={[Number(row.quality ?? 0)]} />,
+  },
+  {
+    key: "indexers",
+    label: "Indexers",
+    sortable: false,
+    render: (row: Row) => (
+      <ShowExternalLinks
+        show={{
+          id: { slug: String(row.showSlug) },
+          title: String(row.showName),
+          externals: Object.fromEntries(
+            Object.entries(record(row.externals)).map(([key, value]) => [
+              key.replace(/_id$/, ""),
+              value,
+            ]),
+          ),
+        }}
+      />
+    ),
+  },
+  {
+    key: "search",
+    label: "Search",
+    sortable: false,
+    render: (row: Row) => <ScheduleSearchActions episode={row} />,
+  },
 ];
 export function SchedulePage() {
   const state = useSchedule();
@@ -76,6 +109,16 @@ export function SchedulePage() {
             ))}
           </select>
         </label>
+        {!["calendar", "list"].includes(state.layout) && (
+          <label className="field">
+            Sort By
+            <select value={state.sort} onChange={(event) => state.changeSort(event.target.value)}>
+              <option value="date">Date</option>
+              <option value="network">Network</option>
+              <option value="show">Show</option>
+            </select>
+          </label>
+        )}
       </div>
       {state.query.isPending && state.categories.length > 0 && <output>Loading schedule…</output>}
       {(state.query.error || state.save.error) && (
@@ -84,7 +127,12 @@ export function SchedulePage() {
         </p>
       )}
       {state.layout === "list" ? (
-        <DataTable data={state.data} fields={columns} caption="Coming episodes" />
+        <DataTable
+          data={state.data}
+          fields={columns}
+          caption="Coming episodes"
+          pagination={false}
+        />
       ) : state.layout === "calendar" ? (
         <ScheduleCalendar episodes={state.data} />
       ) : (

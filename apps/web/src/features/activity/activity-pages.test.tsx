@@ -63,6 +63,8 @@ const system = {
 };
 afterEach(() => {
   cleanup();
+  for (const category of ["today", "soon", "later", "missed"])
+    document.cookie = `schedule-${category}=; max-age=0; path=/`;
   vi.restoreAllMocks();
 });
 beforeEach(() => {
@@ -76,6 +78,7 @@ beforeEach(() => {
   }));
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (options?.method) return { message: "Fixture operation accepted" };
+    if (path === "config/consts") return { qualities: { values: [] } };
     if (path === "config/layout") return layout;
     if (path === "config/postprocessing")
       return {
@@ -395,4 +398,36 @@ it("manual processing restores configured defaults, available methods and synchr
       .mocked(api)
       .mock.calls.some(([path, options]) => path === "postprocess" && options?.method === "POST"),
   ).toBe(false);
+});
+
+it("schedule restores category cookies and persists sorting without limiting list rows", async () => {
+  document.cookie = "schedule-today=false; path=/";
+  document.cookie = "schedule-missed=true; path=/";
+  mount(<SchedulePage />);
+  await screen.findByText("Fixture episode");
+  expect(screen.getByLabelText("today")).not.toBeChecked();
+  expect(screen.getByLabelText("missed")).toBeChecked();
+  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Manual search s01e01" })).toHaveAttribute(
+    "href",
+    "/home/snatchSelection?showslug=tvdb123&season=1&episode=1&manual_search_type=episode",
+  );
+  fireEvent.click(screen.getByLabelText("later"));
+  expect(document.cookie).toContain("schedule-later=true");
+  fireEvent.change(screen.getByLabelText("Layout"), { target: { value: "poster" } });
+  fireEvent.change(await screen.findByLabelText("Sort By"), { target: { value: "network" } });
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      "config/main",
+      expect.objectContaining({
+        body: JSON.stringify({ layout: { comingEps: { sort: "network" } } }),
+        method: "PATCH",
+      }),
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      vi.mocked(api).mock.calls.some(([path]) => path.startsWith("schedule?sort=network")),
+    ).toBe(true),
+  );
 });

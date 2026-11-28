@@ -1,3 +1,4 @@
+import { ScheduleSearchActions } from "./ScheduleSearchActions";
 import { DisplayDate } from "../../components/DisplayDate";
 import { AppLink } from "../../components/AppLink";
 import { ShowPoster } from "../library/ShowPoster";
@@ -38,11 +39,7 @@ export function ScheduleEpisodeCard({
             <p>{text(episode.epPlot)}</p>
           </details>
         ) : null}
-        <AppLink
-          href={`/home/snatchSelection?showslug=${encodeURIComponent(String(episode.showSlug))}&episodes=${encodeURIComponent(String(episode.episodeSlug))}`}
-        >
-          Search
-        </AppLink>
+        <ScheduleSearchActions episode={episode} />
       </div>
     </article>
   );

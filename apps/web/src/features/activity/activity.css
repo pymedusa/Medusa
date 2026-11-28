@@ -33,30 +33,45 @@
     align-self: center;
 }
 .schedule-calendar {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
-    border-left: 1px solid var(--line);
+    display: flex;
+    justify-content: center;
 }
-.schedule-day,
-.schedule-weekday {
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    padding: 8px;
+.schedule-day-columns {
+    display: flex;
+    flex-wrap: wrap;
 }
 .schedule-day {
-    min-height: 100px;
-    overflow-wrap: anywhere;
-    font-size: 0.85rem;
+    width: 150px;
+    margin-bottom: 20px;
 }
-.schedule-day time {
-    font-weight: bold;
+.schedule-day ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
-.schedule-day p {
-    margin: 8px 0;
+.schedule-day-header {
+    display: block;
+    text-align: center;
+    font-weight: normal;
+    padding: 4px;
+    height: 30px;
 }
-.schedule-weekday {
-    background: var(--raised);
+.schedule-calendar-show .show-poster,
+.schedule-calendar-show .poster-placeholder {
+    width: 150px;
+    height: 220px;
+    object-fit: cover;
+}
+.schedule-calendar-text {
+    padding: 3px 5px 10px;
+    width: 150px;
+}
+.schedule-calendar-text span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
 }
 @media (max-width: 640px) {
     .schedule-posters {
@@ -64,12 +79,6 @@
     }
     .schedule-banner {
         display: block;
-    }
-    .schedule-calendar {
-        min-width: 620px;
-    }
-    .schedule-calendar-scroll {
-        overflow-x: auto;
     }
 }
 .irc-frame {
