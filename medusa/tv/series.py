@@ -868,12 +868,14 @@ class Series(TV):
             episode.related_episodes = [other for other in related if other.episode != episode.episode]
         return episodes
 
-    def get_episode_page(self, season=None, limit=None, offset=0, reverse=False):
+    def get_episode_page(self, season=None, limit=None, offset=0, reverse=False, order_by=None):
         """Read API records without retaining new episodes in the worker cache.
 
         Existing cached objects are copied so an active job's in-memory state is
         preserved without attaching request-local relationships to its cache.
-        A limit requests database pagination in air-date order; None loads rows in season/episode order for the API's other stable sorts.
+        A limit requests database pagination, using vetted API order_by SQL
+        when supplied or air-date order otherwise. None loads rows in
+        season/episode order for the API's other stable sorts.
         """
         database = db.DBConnection()
         where = 'indexer = ? AND showid = ?'
@@ -886,7 +888,8 @@ class Series(TV):
         if limit is None:
             query += ' ORDER BY season, episode'
         else:
-            query += ' ORDER BY airdate ' + ('DESC' if reverse else 'ASC') + ', season, episode LIMIT ? OFFSET ?'
+            ordering = order_by or ('airdate ' + ('DESC' if reverse else 'ASC') + ', season, episode')
+            query += ' ORDER BY ' + ordering + ' LIMIT ? OFFSET ?'
             args = args + [limit, offset]
         rows = database.select(query, args)
         # This request-local map also shares objects for multi-episode files.

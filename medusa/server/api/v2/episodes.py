@@ -13,6 +13,7 @@ from medusa.server.api.v2.base import (
     iter_nested_items,
     set_nested_value,
 )
+from medusa.server.api.v2.episode_ordering import episode_order_by
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier
@@ -56,14 +57,15 @@ class EpisodeHandler(ApiController):
         if not episode_slug:
             detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
             season = self._parse(self.request.query_params.get('season', None), int)
-            # Page before hydrating records for the default API ordering. Other
-            # public sort fields retain the existing JSON sort semantics.
+            # Page common database-backed sorts before hydrating/serializing.
+            # Computed fields and live worker objects retain Python ordering.
             order = self._get_sort(default='airDate')
             page, limit = self._get_page(), self._get_limit()
-            paged = order in ([('airDate', False)], [('airDate', True)])
+            order_by = episode_order_by(series, season, order)
+            paged = order_by is not None
             episodes, total = series.get_episode_page(
                 season=season, limit=limit if paged else None,
-                offset=(page - 1) * limit, reverse=paged and order[0][1])
+                offset=(page - 1) * limit, order_by=order_by)
             data = [episode.to_json(detailed=detailed) for episode in episodes]
             return self._paginate(data, sort='airDate', total=total if paged else None)
 
