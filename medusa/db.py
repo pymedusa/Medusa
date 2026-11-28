@@ -36,6 +36,7 @@ from six import itervalues, text_type
 
 db_cons = {}
 db_locks = {}
+_db_registry_lock = threading.Lock()
 
 
 class DBConnection(object):
@@ -44,17 +45,16 @@ class DBConnection(object):
         self.filename = filename or app.APPLICATION_DB
         self.suffix = suffix
         self.row_type = row_type
+        self._db_key = os.path.realpath(self.path)
 
         try:
-            if self.filename not in db_cons or not db_cons[self.filename]:
-                db_locks[self.filename] = threading.Lock()
-
-                self.connection = sqlite3.connect(self.path, 20, check_same_thread=False)
-                self.connection.text_factory = DBConnection._unicode_text_factory
-
-                db_cons[self.filename] = self.connection
-            else:
-                self.connection = db_cons[self.filename]
+            with _db_registry_lock:
+                if self._db_key not in db_cons or not db_cons[self._db_key]:
+                    connection = sqlite3.connect(self._db_key, 20, check_same_thread=False)
+                    connection.text_factory = DBConnection._unicode_text_factory
+                    db_locks[self._db_key] = threading.Lock()
+                    db_cons[self._db_key] = connection
+                self.connection = db_cons[self._db_key]
 
             # start off row factory configured as before out of
             # paranoia but wait to do so until other potential users
@@ -62,12 +62,13 @@ class DBConnection(object):
             # it... technically not required as row factory is reset
             # in all the public methods after the lock has been
             # aquired
-            with db_locks[self.filename]:
+            with db_locks[self._db_key]:
                 self._set_row_factory()
 
         except sqlite3.OperationalError:
             logger.log(u'Please check your database owner/permissions: {0}'.format(
                        self.path), logger.WARNING)
+            raise
         except Exception as e:
             logger.log(u'DB error: ' + ex(e), logger.ERROR)
             raise
@@ -81,6 +82,8 @@ class DBConnection(object):
                     automatically, i.e. suffix='v0' will make dbfile.db.v0
         @return: the path to the database file.
         """
+        if hasattr(self, '_db_key'):
+            return self._db_key
         filename = self.filename
         if self.suffix:
             filename = '%s.%s' % (filename, self.suffix)
@@ -218,7 +221,7 @@ class DBConnection(object):
     def _run_transaction(self, operation, begin=False):
         """Retry a complete operation, never a partially consumed transaction."""
         for attempt in range(5):
-            with db_locks[self.filename]:
+            with db_locks[self._db_key]:
                 self._set_row_factory()
                 try:
                     if begin:

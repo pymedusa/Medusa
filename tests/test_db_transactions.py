@@ -127,3 +127,34 @@ def test_upsert_retries_whole_operation_after_insert_failure(database, monkeypat
     monkeypatch.setattr(database, '_execute', fail_insert_once)
     database.upsert('records', {'value': 'inserted'}, {'id': 1})
     assert database.select('SELECT * FROM records') == [{'id': 1, 'value': 'inserted'}]
+
+
+def test_connection_identity_includes_suffix_and_directory(database, tmp_path, monkeypatch):
+    suffixed = db.DBConnection('transactions.db', suffix='backup')
+    assert not suffixed.hasTable('records')
+    other_directory = tmp_path / 'other'
+    other_directory.mkdir()
+    monkeypatch.setattr(app, 'DATA_DIR', str(other_directory))
+    different = db.DBConnection('transactions.db')
+    assert not different.hasTable('records')
+    assert database.hasTable('records')
+    assert database.path == str(tmp_path / 'transactions.db')
+    assert len(db.db_cons) == 3
+
+
+def test_concurrent_first_use_shares_one_connection_and_lock(database):
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        connections = list(workers.map(lambda _: db.DBConnection('new.db'), range(32)))
+    assert len({id(connection.connection) for connection in connections}) == 1
+    assert len({id(db.db_locks[connection._db_key]) for connection in connections}) == 1
+    assert len(db.db_cons) == 2
+
+
+def test_connection_failure_is_not_cached(database, monkeypatch):
+    def fail_connect(*args, **kwargs):
+        raise sqlite3.OperationalError('unable to open database file')
+
+    monkeypatch.setattr(db.sqlite3, 'connect', fail_connect)
+    with pytest.raises(sqlite3.OperationalError):
+        db.DBConnection('unavailable.db')
+    assert len(db.db_cons) == len(db.db_locks) == 1
