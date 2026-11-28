@@ -62,5 +62,9 @@ class Message(object):
             return json.dumps(self.content, default=json_default_encoder)
 
     def push(self):
-        """Push the message to all connected WebSocket clients."""
-        return broadcast_lazy(self.json)
+        """Publish once, releasing unneeded factory captures even without listeners."""
+        try:
+            return broadcast_lazy(self.json)
+        finally:
+            with self._payload_lock:
+                self._data_factory = None

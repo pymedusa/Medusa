@@ -170,3 +170,31 @@ def test_lazy_json_fallback_does_not_evaluate_payload_twice(websocket_client):
         ws.Message.lazy('custom', payload).push()
         assert connection.receive_json() == {'event': 'custom', 'data': {'date': '2026-11-28'}}
     payload.assert_called_once_with()
+
+
+@pytest.mark.parametrize('connected', [False, True])
+def test_lazy_push_releases_factory_captures(monkeypatch, connected):
+    """Neither an idle message nor the outgoing queue retains its operation object."""
+    import gc
+    import weakref
+    from types import SimpleNamespace
+    from medusa.ws import handler
+
+    class Operation:
+        """Represent a large queue operation captured by an event factory."""
+
+    sent = []
+    subscribers = [SimpleNamespace(closed=False, write_message=sent.append)] if connected else []
+    monkeypatch.setattr(handler, 'clients', subscribers)
+    operation = Operation()
+    reference = weakref.ref(operation)
+    message = ws.Message.lazy('update', lambda operation=operation: {'type': type(operation).__name__})
+    del operation
+    assert reference() is not None
+    message.push()
+    gc.collect()
+    assert reference() is None
+    assert message._data_factory is None
+    assert len(sent) == int(connected)
+    if connected:
+        assert json.loads(sent[0]) == {'event': 'update', 'data': {'type': 'Operation'}}

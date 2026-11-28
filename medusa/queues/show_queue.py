@@ -423,7 +423,7 @@ class QueueItemChangeIndexer(ShowQueueItem):
         def message_step(new_step):
             step.append(new_step)
 
-            ws.Message('QueueItemShow', dict(
+            ws.Message.lazy('QueueItemShow', lambda: dict(
                 step=step,
                 oldShow=self.old_show.to_json() if self.old_show else {},
                 newShow=self.new_show.to_json() if self.new_show else {},
@@ -520,7 +520,7 @@ class QueueItemChangeIndexer(ShowQueueItem):
             self.old_show.delete_show(full=False)
 
             # Send showRemoved to frontend, so we can remove it from localStorage.
-            ws.Message('showRemoved', self.old_show.to_json(detailed=False)).push()  # Send ws update to client
+            ws.Message.lazy('showRemoved', lambda: self.old_show.to_json(detailed=False)).push()  # Send ws update to client
 
             # Double check to see if the show really has been removed, else bail.
             if get_show_from_slug(self.old_slug):
@@ -576,7 +576,7 @@ class QueueItemChangeIndexer(ShowQueueItem):
 
         self.success = True
 
-        ws.Message('showAdded', self.new_show.to_json(detailed=False)).push()  # Send ws update to client
+        ws.Message.lazy('showAdded', lambda: self.new_show.to_json(detailed=False)).push()  # Send ws update to client
         message_step('finished')
         self.finish()
 
@@ -655,7 +655,7 @@ class QueueItemAdd(ShowQueueItem):
         # Small helper, to reduce code for messaging
         def message_step(new_step):
             step.append(new_step)
-            ws.Message('QueueItemShow', dict(
+            ws.Message.lazy('QueueItemShow', lambda: dict(
                 step=step, **self.to_json
             )).push()
 
@@ -765,7 +765,7 @@ class QueueItemAdd(ShowQueueItem):
 
         self.success = True
 
-        ws.Message('showAdded', self.show.to_json(detailed=False)).push()  # Send ws update to client
+        ws.Message.lazy('showAdded', lambda: self.show.to_json(detailed=False)).push()  # Send ws update to client
         message_step('finished')
         self.finish()
 
@@ -1263,4 +1263,4 @@ class QueueItemRemove(ShowQueueItem):
 
         self.finish()
         # Send showRemoved to frontend, so we can remove it from localStorage.
-        ws.Message('QueueItemShow', self.show.to_json(detailed=False)).push()
+        ws.Message.lazy('QueueItemShow', lambda: self.show.to_json(detailed=False)).push()

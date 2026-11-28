@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 from medusa import common, history, providers
 from medusa.tv.series import Series
+from medusa.ws import Message as LiveMessage
 
 import pytest
 
@@ -31,6 +32,7 @@ def history_writer(monkeypatch):
     monkeypatch.setattr(Series, 'find_by_identifier', lambda *args: SimpleNamespace(title='Fixture'))
     monkeypatch.setattr(providers, 'get_provider_class', lambda _: None)
     message = Mock()
+    message.lazy.side_effect = lambda event, factory: message(event, factory())
     monkeypatch.setattr(history.ws, 'Message', message)
     yield connection, batches, message
     connection.close()
@@ -72,3 +74,18 @@ def test_single_download_publishes_exactly_the_persisted_event(history_writer, r
     assert row['resource'] == '/fixture/episode.mkv'
     assert row['provider'] == (release_group or '-1')
     message.assert_called_once_with('historyUpdate', history.create_history_item(row))
+
+
+def test_unobserved_history_commits_without_hydrating_notifications(history_writer, monkeypatch):
+    """No UI listeners means no show lookups or history event transformation."""
+    from medusa.ws import handler
+
+    connection, batches, _ = history_writer
+    monkeypatch.setattr(handler, 'clients', [])
+    monkeypatch.setattr(history.ws, 'Message', LiveMessage)
+    payload = Mock(side_effect=AssertionError('Notification payload is unnecessary'))
+    monkeypatch.setattr(history, 'create_history_item', payload)
+    history.log_download(episode(), '/fixture/episode.mkv', release_group='group')
+    assert len(batches) == 1
+    assert connection.execute('SELECT COUNT(*) FROM history').fetchone()[0] == 1
+    payload.assert_not_called()

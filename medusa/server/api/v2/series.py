@@ -210,7 +210,7 @@ class SeriesHandler(ApiController):
             log.warning('Series patch ignored {items!r}', {'items': ignored})
 
         # Push an update to any open Web UIs through the WebSocket
-        msg = ws.Message('showUpdated', series.to_json(detailed=False))
+        msg = ws.Message.lazy('showUpdated', lambda: series.to_json(detailed=False))
         msg.push()
 
         return self._ok(data=accepted)

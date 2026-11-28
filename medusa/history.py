@@ -186,7 +186,7 @@ def _write_history_items(rows):
             ', '.join(columns), ', '.join('?' for _ in columns))
         main_db_con.mass_action([[sql, [row[column] for column in columns]] for row in batch])
         for row in batch:
-            ws.Message('historyUpdate', create_history_item(row)).push()
+            ws.Message.lazy('historyUpdate', lambda row=row: create_history_item(row)).push()
 
 
 def _log_history_item(*args, **kwargs):
