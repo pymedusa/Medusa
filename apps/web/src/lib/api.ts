@@ -10,7 +10,9 @@ async function read<T>(response: Response): Promise<T> {
   if (response.status === 204 || response.headers.get('content-length') === '0') return undefined as T;
   const text = await response.text();
   let value: unknown = text;
-  if (text && response.headers.get('content-type')?.includes('json')) value = JSON.parse(text);
+  if (text) {
+    try { value = JSON.parse(text); } catch { /* Legacy web actions may return plain text or HTML. */ }
+  }
   if (!response.ok) {
     const error = value as {error?:string;detail?: unknown};
     throw new ApiError(typeof error?.error === 'string' ? error.error : typeof error?.detail === 'string' ? error.detail : `Request failed (${response.status})`, response.status);

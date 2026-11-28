@@ -5,6 +5,6 @@ import { NotFoundPage } from './components/NotFoundPage';
 import { RouteError } from './components/RouteError';
 import { webRoot } from './lib/api';
 const root=createRootRoute({component:RootLayout,notFoundComponent:NotFoundPage,errorComponent:RouteError});
-const paths=['/','/library','/home','/shows/$slug','/shows/$slug/edit','/shows/$slug/search','/shows/$slug/rename','/add-shows','/add-shows/existing','/recommended','/schedule','/history','/downloads','/logs','/status','/postprocess','/config','/config/$section','/manage','/manage/$section','/system/$section','/login','/news','/changelog','/changes','/IRC','/errorlogs','/errorlogs/viewlog','/home/$section','/addShows','/addShows/$section','/addRecommended'] as const;
+const paths=['/','/home','/home/$section','/addShows','/addShows/$section','/addRecommended','/schedule','/history','/downloads','/config','/config/$section','/manage','/manage/$section','/login','/news','/changes','/IRC','/errorlogs','/errorlogs/viewlog'] as const;
 const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,component:FeaturePage}));
 export const router=createRouter({routeTree:root.addChildren(routes),basepath:webRoot||'/',defaultPreload:'intent',scrollRestoration:true});

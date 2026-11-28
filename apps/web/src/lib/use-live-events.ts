@@ -5,6 +5,8 @@ export function useLiveEvents() {
   const client=useQueryClient();
   const [connected,setConnected]=useState(false);
   const [notice,setNotice]=useState('');
+  // Every reconnect replaces the closed socket; cleanup closes the current socket and cancels its timer.
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup
   useEffect(()=>{
     let socket:WebSocket|undefined;
     let timer:ReturnType<typeof setTimeout>|undefined;

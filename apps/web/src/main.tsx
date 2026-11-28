@@ -7,6 +7,4 @@ import { queryClient } from './lib/query-client';
 import { dbClient } from './lib/collections';
 import { router } from './router';
 import './styles.css';
-const theme=localStorage.getItem('medusa-theme');
-if(theme==='light'||theme==='dark') document.documentElement.dataset.theme=theme;
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queryClient}><DbProvider client={dbClient}><RouterProvider router={router}/></DbProvider></QueryClientProvider></StrictMode>);
