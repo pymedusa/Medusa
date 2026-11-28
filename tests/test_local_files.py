@@ -292,25 +292,64 @@ def test_unreadable_subdirectory_preserves_all_episode_records(library, monkeypa
     library.message.assert_not_called()
 
 
-def test_missing_show_directory_preserves_episode_records(library):
-    """Unavailable storage does not erase the last successful inventory."""
+@pytest.mark.parametrize('missing_directory', [False, True])
+@pytest.mark.parametrize('skip_removed', [False, True])
+def test_missing_or_empty_show_uses_removal_policy(library, monkeypatch, missing_directory, skip_removed):
+    """A confirmed absent or empty path follows the same policy as an absent file."""
     missing = library.folder / 'Example.S01E01.mkv'
     record_episode(library, 1, missing, 5)
-    library.folder.rmdir()
+    if missing_directory:
+        library.folder.rmdir()
+    monkeypatch.setattr(app, 'SKIP_REMOVED_FILES', skip_removed)
 
-    assert local_files.reconcile_local_files(library.series) is False
-    assert saved_episode(library, 1)['location'] == str(missing)
-    library.database.mass_action.assert_not_called()
+    assert local_files.reconcile_local_files(library.series) is True
+    row = saved_episode(library, 1)
+    assert row['location'] == (str(missing) if skip_removed else '')
+    assert row['status'] == (DOWNLOADED if skip_removed else SKIPPED)
+    assert library.database.mass_action.call_count == (0 if skip_removed else 1)
+    library.snapshot_cache.set.assert_called_once()
+
+
+def test_returning_show_folder_reattaches_episodes(library):
+    """A folder can disappear and return with its original timestamps and files."""
+    path = media_file(library)
+    record_episode(library, 1, path, path.stat().st_size)
+    assert local_files.reconcile_local_files(library.series) is True
+    offline = library.folder.with_name('Offline')
+    library.folder.rename(offline)
+    assert local_files.reconcile_local_files(library.series) is True
+    assert saved_episode(library, 1)['location'] == ''
+
+    library.database.reset_mock()
+    library.snapshot_cache.set.reset_mock()
+    assert local_files.reconcile_local_files(library.series) is True
+    library.database.select.assert_not_called()
     library.snapshot_cache.set.assert_not_called()
 
+    offline.rename(library.folder)
+    assert local_files.reconcile_local_files(library.series) is True
+    assert local_files.normalized_path(saved_episode(library, 1)['location']) == local_files.normalized_path(path)
+    assert saved_episode(library, 1)['status'] == DOWNLOADED
 
-def test_empty_mountpoint_does_not_erase_every_recorded_file(library):
-    """An empty accessible mountpoint is not evidence that all media was deleted."""
-    missing = library.folder / 'Example.S01E01.mkv'
-    record_episode(library, 1, missing, 5)
 
+def test_folder_returning_during_scan_preserves_episode_records(library):
+    """Confirm the directory stayed absent before clearing episode locations."""
+    path = media_file(library)
+    record_episode(library, 1, path, path.stat().st_size)
+    assert local_files.reconcile_local_files(library.series) is True
+    baseline = next(iter(library.snapshots.values()))
+    offline = library.folder.with_name('Offline')
+    library.folder.rename(offline)
+    select = library.database.select.side_effect
+
+    def returning_select(*args):
+        offline.rename(library.folder)
+        return select(*args)
+
+    library.database.select.side_effect = returning_select
     assert local_files.reconcile_local_files(library.series) is False
-    assert saved_episode(library, 1)['location'] == str(missing)
+    assert saved_episode(library, 1)['location'] == str(path)
+    assert next(iter(library.snapshots.values())) is baseline
     library.database.mass_action.assert_not_called()
 
 
@@ -424,9 +463,10 @@ def test_overlapping_multi_episode_files_remain_wholly_unassigned(library):
 
 @pytest.mark.parametrize('old_format', [False, True])
 @pytest.mark.parametrize('changed_directory', ['root', 'season'])
-def test_changed_storage_identity_preserves_records(library, monkeypatch, changed_directory, old_format):
-    """A changed show or season mount is not treated as ordinary file deletion."""
-    path = media_file(library, 'Season 01/Example.S01E01.mkv')
+def test_changed_device_number_rescans_current_folder(library, monkeypatch, changed_directory, old_format):
+    """A new device number invalidates the cached entries and allows a rename to be found."""
+    filename = 'Example.S01E01.old.mkv'
+    path = media_file(library, 'Season 01/' + filename if changed_directory == 'season' else filename)
     record_episode(library, 1, path, path.stat().st_size)
     assert local_files.reconcile_local_files(library.series) is True
     key = next(iter(library.snapshots))
@@ -437,28 +477,25 @@ def test_changed_storage_identity_preserves_records(library, monkeypatch, change
             'files': snapshot['files'],
             'directories': {directory: entry['fingerprint'][:2] for directory, entry in snapshot['directories'].items()},
         }
-    previous = dict(library.snapshots[key])
     library.snapshot_cache.set.reset_mock()
-    library.message.reset_mock()
-    directory = library.folder if changed_directory == 'root' else path.parent
-    directory_key = os.path.normcase(os.path.abspath(directory))
+    directory_key = local_files.normalized_path(path.parent)
+    baseline_metadata = path.parent.stat()
+    renamed = path.rename(path.with_name('Example.S01E01.new.mkv'))
     real_stat = os.stat
 
     def stat(file_path, *args, **kwargs):
         metadata = real_stat(file_path, *args, **kwargs)
-        if os.path.normcase(os.path.abspath(file_path)) == directory_key:
-            return SimpleNamespace(st_dev=metadata.st_dev + 1, st_ino=metadata.st_ino,
-                                   st_mtime_ns=metadata.st_mtime_ns, st_ctime_ns=metadata.st_ctime_ns)
+        if local_files.normalized_path(file_path) == directory_key:
+            return SimpleNamespace(st_dev=metadata.st_dev + 1, st_ino=metadata.st_ino, st_mode=metadata.st_mode,
+                                   st_mtime_ns=baseline_metadata.st_mtime_ns, st_ctime_ns=baseline_metadata.st_ctime_ns)
         return metadata
 
     monkeypatch.setattr(local_files.os, 'stat', stat)
 
-    assert local_files.reconcile_local_files(library.series) is False
-    assert saved_episode(library, 1)['location'] == str(path)
-    assert next(iter(library.snapshots.values())) == previous
-    library.database.mass_action.assert_not_called()
-    library.snapshot_cache.set.assert_not_called()
-    library.message.assert_not_called()
+    assert local_files.reconcile_local_files(library.series) is True
+    assert local_files.normalized_path(saved_episode(library, 1)['location']) == local_files.normalized_path(renamed)
+    assert library.snapshots[key]['directories'][directory_key]['fingerprint'][0] == baseline_metadata.st_dev + 1
+    library.snapshot_cache.set.assert_called_once()
 
 
 def test_file_changed_during_inventory_defers_the_pass(library, monkeypatch):
@@ -725,26 +762,24 @@ def test_cached_file_size_does_not_overwrite_newer_postprocessing_record(library
     library.database.mass_action.assert_not_called()
 
 
-def test_disappeared_recorded_season_preserves_previous_inventory(library):
-    """A missing season folder is still treated as unavailable storage after caching."""
+def test_disappeared_season_clears_only_missing_episode_locations(library):
+    """A removed season is missing while episodes in other seasons stay available."""
     first = media_file(library, 'Season 01/Example.S01E01.mkv')
     second = media_file(library, 'Season 02/Example.S02E01.mkv')
     record_episode(library, 1, first, first.stat().st_size)
     record_episode(library, 2, second, second.stat().st_size, season=2)
     assert local_files.reconcile_local_files(library.series) is True
-    key = next(iter(library.snapshots))
-    previous = library.snapshots[key]
     first.unlink()
     first.parent.rmdir()
     advance_folder_timestamp(library.folder)
     library.database.mass_action.reset_mock()
     library.snapshot_cache.set.reset_mock()
 
-    assert local_files.reconcile_local_files(library.series) is False
-    assert saved_episode(library, 1)['location'] == str(first)
-    assert library.snapshots[key] is previous
-    library.database.mass_action.assert_not_called()
-    library.snapshot_cache.set.assert_not_called()
+    assert local_files.reconcile_local_files(library.series) is True
+    assert saved_episode(library, 1)['location'] == ''
+    assert saved_episode(library, 2)['location'] == str(second)
+    library.database.mass_action.assert_called_once()
+    library.snapshot_cache.set.assert_called_once()
 
 
 def test_directory_timestamp_race_does_not_accept_a_partial_baseline(library, monkeypatch):
