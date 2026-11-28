@@ -18,8 +18,22 @@ vi.mock("../../lib/api", () => ({ api: vi.fn(), webRequest: vi.fn() }));
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(api).mockResolvedValue({});
+  vi.mocked(api).mockImplementation(async (path) => (path === "config" ? optionConfiguration : {}));
 });
+const optionConfiguration = {
+  main: { datePresets: ["%d/%m/%Y", "%Y-%m-%d"], timePresets: ["%H:%M:%S", "%I:%M:%S %p"] },
+  indexers: {
+    indexers: { tvdb: { id: 1, name: "TheTVDB" }, tvmaze: { id: 3, name: "TVmaze" } },
+    main: { validLanguages: ["en", "nl"], traktIndexers: { tvdb: true, tvmaze: true } },
+  },
+  consts: {
+    statuses: [
+      { key: "skipped", value: 5, name: "Skipped" },
+      { key: "ignored", value: 7, name: "Ignored" },
+      { key: "archived", value: 6, name: "Archived" },
+    ],
+  },
+};
 const bespoke = new Set([
   "rootDirs",
   "showDefaults.quality",
@@ -47,6 +61,7 @@ it.each(sections)(
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
+    client.setQueryData(["configuration"], optionConfiguration);
     render(
       <QueryClientProvider client={client}>
         <ConfigurationForm specs={specs} data={data} />
@@ -95,8 +110,14 @@ it.each(sections)(
       }
     }
     fireEvent.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
-    await waitFor(() => expect(api).toHaveBeenCalledOnce());
-    const [path, options] = vi.mocked(api).mock.calls[0]!;
+    await waitFor(() =>
+      expect(
+        vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PATCH"),
+      ).toHaveLength(1),
+    );
+    const [path, options] = vi
+      .mocked(api)
+      .mock.calls.find(([, options]) => options?.method === "PATCH")!;
     expect(path).toBe("config/main");
     expect(options?.method).toBe("PATCH");
     expect(JSON.parse(String(options?.body))).toEqual(expected);
