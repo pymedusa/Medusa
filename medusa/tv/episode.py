@@ -784,7 +784,9 @@ class Episode(TV):
         scene_season = try_int(row['scene_season'], None)
         scene_episode = try_int(row['scene_episode'], 0)
         scene_absolute = try_int(row['scene_absolute_number'], 0)
-        if not scene_absolute:
+        # Match fresh hydration: a positive absolute number is already the
+        # public fallback when the stored scene number is zero.
+        if (scene_absolute or self.absolute_number) == 0:
             scene_absolute = numbering.absolute(self.absolute_number)
         if self.series.is_scene:
             mapped_season, mapped_episode = numbering.relative(self.season, self.episode)

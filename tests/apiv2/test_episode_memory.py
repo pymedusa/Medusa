@@ -341,3 +341,24 @@ def test_page_refreshes_invalidated_numbering_from_page_rows(episode_library, mo
     library.show.scene = False
     library.show.flush_episodes()
     assert (episode.scene_season, episode.scene_episode) == (1, 1)
+
+
+
+@pytest.mark.parametrize('absolute', [0, 2, None])
+def test_numbering_refresh_preserves_fresh_absolute_fallback(episode_library, absolute):
+    """Retained and freshly hydrated episodes must resolve absolute numbering alike."""
+    library = episode_library
+    library.connection.execute('CREATE TABLE scene_numbering (indexer, indexer_id, season, episode, absolute_number, '
+                               'scene_season, scene_episode, scene_absolute_number)')
+    library.connection.execute('INSERT INTO scene_numbering VALUES (3,83,1,2,?,NULL,NULL,42)', [absolute])
+    library.connection.execute('UPDATE tv_episodes SET absolute_number=?, scene_absolute_number=0 WHERE season=1 AND episode=2',
+                               [absolute])
+    row = dict(library.connection.execute('SELECT * FROM tv_episodes WHERE season=1 AND episode=2').fetchone())
+    episode = library.show.get_episode(1, 2, db_row=row)
+    expected = episode.scene_absolute_number
+    episode.name = 'Pending edit'
+    library.show.flush_episodes()
+    assert episode.scene_absolute_number == expected
+    fresh = Episode(library.show, 1, 2, db_row=row)
+    assert fresh.scene_absolute_number == expected
+    assert episode.name == 'Pending edit' and episode.dirty
