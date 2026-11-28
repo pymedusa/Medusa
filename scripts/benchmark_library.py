@@ -17,6 +17,7 @@ import ipaddress
 import json
 import locale
 import os
+import re
 import shutil
 import signal
 import sys
@@ -172,6 +173,36 @@ def seed(app, directory, count, episode_count):
             'schedulerThreadsStarted': running, 'externalNetwork': 'blocked'}
 
 
+# Only these existing, passive document routes are useful for UI inspection.
+BENCHMARK_PAGES = {
+    '/', '/home', '/home/displayShow', '/home/editShow', '/home/status',
+    '/schedule', '/history', '/downloads', '/config', '/config/general',
+    '/config/search', '/config/providers', '/config/postProcessing',
+    '/config/subtitles', '/config/notifications', '/config/anime',
+    '/config/backuprestore',
+}
+BENCHMARK_ASSETS = ('/react/', '/images/', '/cache/images/', '/css/', '/fonts/')
+BENCHMARK_READ_API = re.compile(
+    r'/api/v2/(?:'
+    r'config(?:/\w+(?:/\w+)?)?'
+    r'|stats(?:/(?:overall|show))?'
+    r'|series(?:/\w+(?:/(?:'
+    r'episodes(?:/s[0-9]+e[0-9]+(?:/\w+)?)?'
+    r'|history(?:/\w+)?'
+    r'|asset/(?:poster|banner|fanart|posterThumb|bannerThumb|network)'
+    r'))?)?'
+    r')'
+)
+
+
+def allows_benchmark_read(path):
+    """Allow passive UI routes, static assets and explicit read API v2 resources."""
+    path = path.rstrip('/') or '/'
+    return (path in BENCHMARK_PAGES or path in ('/token', '/favicon.ico')
+            or path.startswith(BENCHMARK_ASSETS)
+            or BENCHMARK_READ_API.fullmatch(path) is not None)
+
+
 def serve(app, directory, port, report):
     """Serve the existing FastAPI/React application with benchmark-only write guards."""
     from fastapi.responses import JSONResponse
@@ -190,8 +221,8 @@ def serve(app, directory, port, report):
                 if isinstance(payload, dict) and set(payload) == {'layout'}:
                     return await call_next(request)
             return JSONResponse({'error': 'Benchmark library is read-only; background jobs are disabled.'}, status_code=403)
-        if request.url.path.rstrip('/') in ('/home/update', '/home/restart', '/home/shutdown'):
-            return JSONResponse({'error': 'System operations are disabled in the benchmark.'}, status_code=403)
+        if not allows_benchmark_read(request.url.path):
+            return JSONResponse({'error': 'This action is disabled in the read-only benchmark.'}, status_code=403)
         return await call_next(request)
 
     server.start()
