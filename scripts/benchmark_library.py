@@ -96,7 +96,7 @@ def initialize(directory, port):
     return app, application
 
 
-def seed(app, directory, count, episode_count, fixture=None):
+def seed(app, directory, count, episode_count, fixture=None, catalogue=None):
     """Populate real Series/episode records and verify all download work is disabled."""
     from medusa import db, image_cache, network_timezones
     from medusa.common import SKIPPED, SD
@@ -105,8 +105,8 @@ def seed(app, directory, count, episode_count, fixture=None):
 
     database = db.DBConnection()
     allowed = {(INDEXER_TVDBV2, 900000000 + number) for number in range(1, count + 1)}
-    if fixture:
-        allowed.add((INDEXER_TVMAZE, fixture['show']['id']))
+    fixtures = catalogue or ([fixture] if fixture else [])
+    allowed.update((INDEXER_TVMAZE, item['show']['id']) for item in fixtures)
     existing = database.select('SELECT indexer, indexer_id FROM tv_shows')
     if any((row['indexer'], row['indexer_id']) not in allowed for row in existing):
         raise RuntimeError('Refusing to reseed shows outside this benchmark/explicit fixture; use a new --data-dir')
@@ -144,8 +144,8 @@ def seed(app, directory, count, episode_count, fixture=None):
             print(f'Seeded {number}/{count} paused shows', flush=True)
 
     synthetic_shows = list(app.showList)
-    real_show = None
-    if fixture:
+    real_shows = []
+    for fixture in fixtures:
         metadata = fixture['show']
         real_show = Series(INDEXER_TVMAZE, metadata['id'], lang='en', quality=SD)
         real_show.name = metadata['name']
@@ -173,11 +173,16 @@ def seed(app, directory, count, episode_count, fixture=None):
                                'imdb_id': real_show.imdb_id}
         real_show._save_externals_to_db()
         app.showList.append(real_show)
+        real_shows.append((real_show, fixture))
+        if len(real_shows) % 100 == 0:
+            print(f'Seeded {len(real_shows)}/{len(fixtures)} real paused shows', flush=True)
         for kind in (image_cache.POSTER, image_cache.BANNER):
             target = Path(image_cache.get_path(kind, real_show))
             target.parent.mkdir(parents=True, exist_ok=True)
             label = 'poster' if kind == image_cache.POSTER else 'banner'
-            shutil.copyfile(fixture['artwork'][label]['localPath'], target)
+            asset = fixture['artwork'].get(label)
+            if asset and asset['localPath'].resolve() != target.resolve():
+                shutil.copyfile(asset['localPath'], target)
 
     columns = ['indexer', 'showid', 'indexerid', 'season', 'episode', 'name', 'description',
                'airdate', 'status', 'quality', 'location', 'file_size', 'subtitles',
@@ -193,7 +198,7 @@ def seed(app, directory, count, episode_count, fixture=None):
                          (date(2020, 1, 1) + timedelta(days=episode * 7)).toordinal(),
                          SKIPPED, 0, '', 0, '', 0, '0001-01-01 00:00:00', 0, 0, '', 0,
                          episode, -1, '', 0, 0, 0, 0, 0))
-    if real_show:
+    for real_show, fixture in real_shows:
         for episode, (season, number) in zip(fixture['episodes'], fixture['episodeNumbers']):
             airdate = date.fromisoformat(episode['airdate']).toordinal() if episode.get('airdate') else 1
             summary = html.unescape(re.sub(r'<[^>]+>', '', episode.get('summary') or ''))
@@ -216,7 +221,9 @@ def seed(app, directory, count, episode_count, fixture=None):
             'skippedEpisodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status = ?', [SKIPPED])[0]['total'],
             'wantedEpisodes': 0, 'queuedJobs': queued,
             'schedulerThreadsStarted': running, 'externalNetwork': 'blocked',
-            'realFixture': {'slug': real_show.slug, 'episodes': len(fixture['episodes'])} if real_show else None}
+            'realFixture': {'slug': real_shows[0][0].slug, 'episodes': len(real_shows[0][1]['episodes'])} if len(real_shows) == 1 else None,
+            'realCatalogueShows': len(real_shows),
+            'genuineBanners': sum('banner' in item['artwork'] for item in fixtures)}
 
 
 # Only these existing, passive document routes are useful for UI inspection.
@@ -300,15 +307,23 @@ def main():
     parser.add_argument('--episodes-per-show', type=int, default=20)
     parser.add_argument('--port', type=int, default=8083)
     parser.add_argument('--seed-only', action='store_true')
-    parser.add_argument('--fixture', type=Path, help='Explicit local TVmaze fixture.json downloaded by benchmark_fixture.py')
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument('--fixture', type=Path, help='Explicit local TVmaze fixture.json downloaded by benchmark_fixture.py')
+    sources.add_argument('--catalogue', type=Path, help='Real catalogue.json; replaces all synthetic shows/episodes')
     options = parser.parse_args()
     if options.shows < 1 or not 0 <= options.episodes_per_show <= 100:
         parser.error('Use at least one show and between 0 and 100 episodes per show')
+    catalogue = None
+    if options.catalogue:
+        from benchmark_catalogue import load_catalogue
+        catalogue = load_catalogue(options.catalogue)
     fixture = None
     if options.fixture:
         from benchmark_fixture import load_fixture
         fixture = load_fixture(options.fixture)
     directory = options.data_dir.resolve()
+    if options.catalogue and options.catalogue.resolve().parent != directory:
+        parser.error('--data-dir must be the staged catalogue directory')
     if directory == ROOT or ROOT in directory.parents:
         parser.error('Benchmark data must live outside the repository/primary installation')
     if directory.exists() and any(directory.iterdir()) and not (directory / MARKER).exists():
@@ -322,7 +337,7 @@ def main():
             parser.error('This benchmark directory is already in use')
         sys.addaudithook(offline_only)
         app, _application = initialize(directory, options.port)
-        report = seed(app, directory, options.shows, options.episodes_per_show, fixture)
+        report = seed(app, directory, 0 if catalogue else options.shows, options.episodes_per_show, fixture, catalogue)
         if options.seed_only:
             print(json.dumps(report), flush=True)
         else:

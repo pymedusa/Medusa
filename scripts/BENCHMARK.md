@@ -189,3 +189,50 @@ has 811 regular episodes across 17 pages at that size, plus three specials in
 their separate table. All 814 episode records remain loaded and skipped; page
 selection limits rendered rows, not the fixture data. Season navigation selects
 the page containing the requested season before scrolling to its anchor.
+
+## Real catalogue matching the artwork
+
+To replace the numbered synthetic shows with the actual shows pictured in the
+artwork manifest, stage a separate catalogue while the current server stays up:
+
+```sh
+.venv/bin/python scripts/benchmark_catalogue.py \
+  --source-dir /tmp/medusa-benchmark-1000 \
+  --data-dir /tmp/medusa-benchmark-real-1000
+```
+
+The source must be a marked isolated benchmark with a completed
+`artwork-manifest.json` (created by `benchmark_artwork.py`). The helper verifies
+and reuses each poster, fetches the matching TVmaze show metadata and full episode
+list including specials, and downloads genuine banner images where available.
+A show without a TVmaze banner retains the application's normal missing-image
+fallback: a poster is never relabeled or stretched into a banner.
+
+Metadata requests are limited to two per second with transient-error/rate-limit
+backoff. The fetch resumes from verified per-show JSON files and writes
+`catalogue.json` atomically; an incomplete catalogue cannot be imported. Raw
+metadata, source URLs, attribution, timestamps, artwork and checksums remain
+outside Git. The 1,000 source IDs already include The Simpsons, so the resulting
+library contains **1,000 distinct real shows**, not 1,001. Each keeps its native
+TVmaze identity, title, network, plot, year and external IDs. There are no invented
+episodes. Unnumbered TVmaze specials use the same season-zero mapping described
+above.
+
+When fetching finishes, stop the previous isolated server and start:
+
+```sh
+.venv/bin/python scripts/benchmark_library.py \
+  --data-dir /tmp/medusa-benchmark-real-1000 \
+  --catalogue /tmp/medusa-benchmark-real-1000/catalogue.json \
+  --port 8083
+```
+
+`--catalogue` imports only the real catalogue; synthetic `--shows` and
+`--episodes-per-show` values do not add any records. The helper verifies that its
+destination is the staged catalogue directory. The original synthetic directory
+is preserved as a backup. Layout, theme and pagination preferences are copied
+from that isolated source; the normal installation is never used. Every real
+show remains paused, every real episode is skipped, and all network, scheduler,
+queue and HTTP action guards remain active. Use the same command for subsequent
+restarts. The previous 1,000-synthetic-show timings are not measurements of this
+larger real-episode dataset.

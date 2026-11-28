@@ -61,7 +61,7 @@ def isolated_cache(directory):
     if directory == ROOT or ROOT in directory.parents:
         raise ValueError('Benchmark downloads must remain outside the repository')
     marker = json.loads((directory / '.medusa-ui-benchmark.json').read_text())
-    if marker.get('syntheticBenchmarkOnly') is not True or marker.get('repository') != str(ROOT):
+    if not (marker.get('syntheticBenchmarkOnly') or marker.get('isolatedBenchmarkOnly')) or marker.get('repository') != str(ROOT):
         raise ValueError('Directory is not an isolated benchmark for this checkout')
     cache = directory / 'cache' / 'images' / 'tvdb'
     cache.mkdir(parents=True, exist_ok=True)
@@ -119,6 +119,7 @@ def jpeg_dimensions(data):
 
 
 def write_manifest(path, manifest):
+    """Atomically publish a resumable manifest."""
     temporary = path.with_suffix('.json.tmp')
     temporary.write_text(json.dumps(manifest, indent=2) + '\n')
     temporary.replace(path)
