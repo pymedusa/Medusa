@@ -281,3 +281,18 @@ episodes skipped; missing banners display the show's full title. Source episode
 IDs were checked against SQLite. The old synthetic directory remains available
 for reproducible comparisons. Import-only metadata is released before serving
 so it does not remain in the benchmark process alongside the application data.
+
+A follow-up dev sample after switching to the actual 1,000-show catalogue measured
+medians of 55 ms Banner, 44 ms Small Poster, 74 ms Simple, and 33 ms Poster. This
+uses different titles, metadata and banner availability, so the controlled
+comparison remains the old-fixture before/after pair above. Its raw sample is
+`ui-layout-dev-windowed.json` in the real catalogue directory. The mounted-image
+check decoded all 20 already-loaded posters successfully; that warm-cache check
+is not a full-catalogue download benchmark.
+
+Validation: 71 frontend unit tests, 32 browser checks, eight benchmark helper
+checks, strict lint, formatting, typecheck, one-component-per-file checks, and
+production build passed. Three prefix-only browser checks were skipped because
+no prefixed backend was running. A menu-badge contrast failure found by the full
+browser run was corrected and all three affected accessibility checks passed on
+rerun. The live HTTPS preview still serves Vite HMR and development tools.
