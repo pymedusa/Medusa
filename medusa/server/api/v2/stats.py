@@ -98,7 +98,7 @@ def per_show_stats():
         GROUP BY tv_eps.showid, tv_eps.indexer
         )
         SELECT tv_eps.indexer AS indexerId, tv_eps.showid AS seriesId,
-            epSnatched, epDownloaded, epTotal,
+            SUM(epSnatched) AS epSnatched, SUM(epDownloaded) AS epDownloaded, SUM(epTotal) AS epTotal,
             (SELECT airdate FROM tv_episodes
             WHERE tv_episodes.showid=tv_eps.showid AND
                     tv_episodes.indexer=tv_eps.indexer AND
@@ -115,12 +115,12 @@ def per_show_stats():
             ORDER BY airdate DESC
             LIMIT 1
             ) AS epAirsPrev,
-            seriesSize,
+            SUM(seriesSize) AS seriesSize,
             tv_shows.airs as airs,
             tv_shows.network as network
         FROM episode_totals tv_eps, tv_shows
         WHERE tv_eps.showid = tv_shows.indexer_id AND tv_eps.indexer = tv_shows.indexer
-        ORDER BY tv_eps.showid, tv_eps.indexer;
+        GROUP BY tv_eps.showid, tv_eps.indexer;
     """).format(
         status_quality=query_in(snatched),
         status_download=query_in(downloaded),

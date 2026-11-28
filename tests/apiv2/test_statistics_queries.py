@@ -105,3 +105,15 @@ def test_per_show_empty_and_large_count(statistics_database):
         [(episode, today) for episode in range(1, 1002)],
     )
     assert per_show_stats()['maxDownloadCount'] == 100100
+
+
+def test_per_show_preserves_duplicate_metadata_aggregation(statistics_database):
+    """Legacy duplicate show identities still produce one aggregate entry."""
+    database = statistics_database
+    database.connection.executemany('INSERT INTO tv_shows VALUES (3,83,?,?)', [('20:00', 'Network')] * 2)
+    database.connection.execute('INSERT INTO tv_episodes VALUES (3,83,1,1,?,4,100)', (date.today().toordinal(),))
+    result = per_show_stats()
+    assert len(result['stats']) == 1
+    assert result['stats'][0]['epDownloaded'] == 2
+    assert result['stats'][0]['epTotal'] == 2
+    assert result['stats'][0]['seriesSize'] == 200
