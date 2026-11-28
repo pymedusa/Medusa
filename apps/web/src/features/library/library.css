@@ -322,6 +322,10 @@
 .legacy-library-table td[data-column="Show"] {
     text-align: left;
 }
+.legacy-library-table td:not([data-column="Show"]) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
 .legacy-library-table.layout-small td[data-column="Show"] a {
     display: flex;
     align-items: center;

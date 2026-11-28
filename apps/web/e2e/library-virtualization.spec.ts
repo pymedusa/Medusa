@@ -25,9 +25,26 @@ const records = Array.from({ length: showCount }, (_, index) => ({
   },
 }));
 
-async function mockLibrary(page: Page, initialLayout: Layout, fixtureRecords = records) {
+async function mockLibrary(
+  page: Page,
+  initialLayout: Layout,
+  fixtureRecords = records,
+  preferences = {},
+) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // Vite's public HTTPS origin is not resolvable in every test browser. Use the identical local font.
+  await page.route("**/src/assets/open-sans-*.ttf", (route) =>
+    route.fulfill({
+      path: fileURLToPath(
+        new URL(
+          `../src/assets/${new URL(route.request().url()).pathname.split("/").pop()}`,
+          import.meta.url,
+        ),
+      ),
+      contentType: "font/ttf",
+    }),
+  );
   await page.addInitScript(() => localStorage.setItem("posterSize", "188"));
   await page.route("**/token", (route) => route.fulfill({ json: "benchmark.test.token" }));
   const layout: Record<string, unknown> = {
@@ -39,6 +56,7 @@ async function mockLibrary(page: Page, initialLayout: Layout, fixtureRecords = r
     show: { showListOrder: ["Series"] },
     dateStyle: "%Y-%m-%d",
     timeStyle: "%H:%M:%S",
+    ...preferences,
   };
   await page.route("**/api/v2/**", async (route) => {
     const request = route.request();
@@ -55,7 +73,18 @@ async function mockLibrary(page: Page, initialLayout: Layout, fixtureRecords = r
     if (path === "config/layout") return route.fulfill({ json: layout });
     if (path === "config/main") return route.fulfill({ json: { rootDirs: [0, "/tv"] } });
     if (path === "config/consts")
-      return route.fulfill({ json: { qualities: { values: [{ value: 4, name: "HDTV" }] } } });
+      return route.fulfill({
+        json: {
+          qualities: {
+            values: [
+              { value: 4, name: "HDTV" },
+              { value: 1, name: "SDTV" },
+              { value: 2, name: "SD DVD" },
+              { value: 32, name: "1080p BluRay" },
+            ],
+          },
+        },
+      });
     if (path === "config/system")
       return route.fulfill({
         json: { branch: "master", schedulers: [], memoryUsage: "Benchmark fixture" },
@@ -94,7 +123,43 @@ async function mockLibrary(page: Page, initialLayout: Layout, fixtureRecords = r
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${process.env.MEDUSA_DEV_TEST_URL ?? ""}/home/`);
   await expect(page.getByLabel("Layout", { exact: true })).toHaveValue(initialLayout);
+  await page.evaluate(() => document.fonts.load('13px "Open Sans"').then(() => undefined));
   return errors;
+}
+
+for (const layout of ["small", "banner", "simple"] as const) {
+  test(`${layout}: long formatted dates and multiple qualities fit without wrapping or clipping`, async ({
+    page,
+  }) => {
+    const shows = records.map((show) => ({
+      ...show,
+      config: { ...show.config, qualities: { allowed: [1, 2, 4, 32], preferred: [] } },
+    }));
+    await mockLibrary(page, layout, shows, { dateStyle: "%A, %d %B %Y", timeStyle: "%I:%M:%S %p" });
+    const table = surface(page, layout);
+    await expect(table.locator('td[data-column="Quality"]').first()).toHaveText(
+      "SDTV, SD DVD, HDTV, 1080p BluRay",
+    );
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const column of ["Next Ep", "Prev Ep", "Quality", "Indexer", "Status", "Size"]) {
+        const cell = table.locator(`td[data-column="${column}"]`).first();
+        await expect(cell).toHaveCSS("white-space", "nowrap");
+        await expect
+          .poll(() =>
+            cell.evaluate((element) => {
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              return (
+                range.getBoundingClientRect().width <= element.clientWidth - 10 &&
+                element.scrollWidth <= element.clientWidth
+              );
+            }),
+          )
+          .toBe(true);
+      }
+    }
+  });
 }
 
 const variedRecords = records.map((show, index) => ({
@@ -293,6 +358,7 @@ for (const layout of ["poster", "small", "banner", "simple"] as const) {
         "aria-sort",
         "descending",
       );
+      await page.evaluate(() => window.scrollTo(0, 0));
       await expect
         .poll(() => showLinks(page, layout).first().getAttribute("href"))
         .toBe(`/home/displayShow?showslug=tvdb${firstId + showCount - 1}`);

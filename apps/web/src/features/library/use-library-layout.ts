@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { refreshConfiguration } from "../../lib/refresh-configuration";
 import { json, indexerNames, type ShowStats } from "./library-data";
 
 interface LayoutPreferences {
@@ -9,6 +10,7 @@ interface LayoutPreferences {
   posterSortby: string;
   selectedRootIndex: number;
   splitHomeInTabs?: boolean;
+  sortArticle?: boolean;
   show?: { showListOrder?: string[] };
 }
 const emptyGroups: string[] = [];
@@ -46,7 +48,7 @@ export function useLibraryLayout() {
   const save = useMutation({
     mutationFn: (layout: Partial<LayoutPreferences>) =>
       api("config/main", json("PATCH", { layout })),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["library-layout"] }),
+    onSuccess: (_result, layout) => refreshConfiguration(client, { layout }),
   });
   function update(values: Partial<LayoutPreferences>) {
     setOverrides((current) => ({ ...current, ...values }));
@@ -64,6 +66,7 @@ export function useLibraryLayout() {
     rootDirs,
     groups: overrides.show?.showListOrder ?? settings.data?.show?.showListOrder ?? emptyGroups,
     splitInTabs: settings.data?.splitHomeInTabs ?? false,
+    sortArticle: settings.data?.sortArticle ?? false,
     posterSize,
     error: save.error,
     setLayout: (home: string) => update({ home }),
