@@ -172,7 +172,6 @@ class TraktPopular(BasePopular):
 
                     recommended_show = self._create_recommended_show(show, subcat=trakt_list)
                     if recommended_show:
-                        recommended_show.save_to_db()
                         recommended_shows.append(recommended_show)
 
                 except MultipleShowObjectsException:
@@ -190,6 +189,7 @@ class TraktPopular(BasePopular):
         except Exception as error:
             log.exception('Could not connect to Trakt service: {0}', error)
 
+        RecommendedShow.save_many(recommended_shows)
         return blacklist, recommended_shows, removed_from_medusa
 
     def check_cache_for_poster(self, tvdb_id):
