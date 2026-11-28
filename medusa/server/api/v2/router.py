@@ -31,8 +31,11 @@ def _endpoint(controller, method, parameters, response_model=None):
     return endpoint
 
 
-def build_api_router(controllers, prefix='/api/v2'):
-    router = APIRouter(prefix=prefix)
+def build_api_router(controllers, prefix='/api/v2', router=None):
+    """Register native routes, optionally directly on their owning application."""
+    path_prefix = prefix if router is not None else ''
+    if router is None:
+        router = APIRouter(prefix=prefix)
     for controller in controllers:
         parent = controller.parent_handler
         base = ''
@@ -75,12 +78,12 @@ def build_api_router(controllers, prefix='/api/v2'):
                 endpoint.__signature__ = inspect.Signature(parameters)
                 dependencies = [] if controller.name == 'authenticate' else [Depends(require_api_auth)]
                 route_name = '{}_{}_{}'.format(controller.__name__, method.lower(), count)
-                router.add_api_route(path, endpoint, methods=[method], dependencies=dependencies,
+                router.add_api_route(path_prefix + path, endpoint, methods=[method], dependencies=dependencies,
                                      tags=[parent.name if parent else controller.name],
                                      operation_id=route_name, response_class=response_class,
                                      response_model=response_model)
                 # Preserve URLs with trailing slashes without redirecting POST bodies.
-                router.add_api_route(path + '/', endpoint, methods=[method], dependencies=dependencies,
+                router.add_api_route(path_prefix + path + '/', endpoint, methods=[method], dependencies=dependencies,
                                      include_in_schema=False, response_class=response_class,
                                      response_model=response_model)
     return router

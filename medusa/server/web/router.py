@@ -57,21 +57,29 @@ def _action_endpoint(controller_class, action_name):
     return endpoint
 
 
-def build_web_router(web_root='', settings=None):
+def build_web_router(web_root='', settings=None, router=None):
     """Build explicit browser routes; include after API and static routes."""
-    router = APIRouter(prefix=web_root, tags=['Web interface'])
+    path_prefix = web_root if router is not None else ''
+    route_tags = ['Web interface'] if router is not None else []
+    if router is None:
+        router = APIRouter(prefix=web_root, tags=['Web interface'])
+
+    def add_route(path, endpoint, **options):
+        options.setdefault('tags', route_tags)
+        router.add_api_route(path_prefix + path, endpoint, **options)
+
     for suffix in ('', '/'):
-        router.add_api_route('/login' + suffix, login_page, methods=['GET', 'HEAD'], include_in_schema=False)
-        router.add_api_route('/login' + suffix, login, methods=['POST'], include_in_schema=False)
-        router.add_api_route('/logout' + suffix, logout, methods=['GET', 'HEAD'], include_in_schema=False)
-        router.add_api_route('/token' + suffix, get_token, methods=['GET', 'HEAD'], include_in_schema=False)
-        router.add_api_route('/getkey' + suffix, get_key, methods=['GET', 'HEAD'], include_in_schema=False)
-    router.add_api_route('/calendar', get_calendar, methods=['GET'], response_class=Response)
-    router.add_api_route('/calendar', get_calendar, methods=['HEAD'], response_class=Response, include_in_schema=False)
+        add_route('/login' + suffix, login_page, methods=['GET', 'HEAD'], include_in_schema=False)
+        add_route('/login' + suffix, login, methods=['POST'], include_in_schema=False)
+        add_route('/logout' + suffix, logout, methods=['GET', 'HEAD'], include_in_schema=False)
+        add_route('/token' + suffix, get_token, methods=['GET', 'HEAD'], include_in_schema=False)
+        add_route('/getkey' + suffix, get_key, methods=['GET', 'HEAD'], include_in_schema=False)
+    add_route('/calendar', get_calendar, methods=['GET'], response_class=Response)
+    add_route('/calendar', get_calendar, methods=['HEAD'], response_class=Response, include_in_schema=False)
 
     def builder_redirect():
         return RedirectResponse(web_root + '/apibuilder/', status_code=301)
-    router.add_api_route('/api/builder', builder_redirect, methods=['GET', 'HEAD'], include_in_schema=False)
+    add_route('/api/builder', builder_redirect, methods=['GET', 'HEAD'], include_in_schema=False)
 
     # Specific route groups precede parents (e.g. /home/postprocess before /home).
     seen = set()
@@ -97,7 +105,7 @@ def build_web_router(web_root='', settings=None):
                 if path in seen:
                     continue
                 seen.add(path)
-                router.add_api_route(path, endpoint, methods=['GET', 'HEAD', 'POST'], response_class=HTMLResponse,
+                add_route(path, endpoint, methods=['GET', 'HEAD', 'POST'], response_class=HTMLResponse,
                                      include_in_schema=False)
 
     def spa(request: Request, response: Response, user=Depends(require_web_user)):
@@ -105,5 +113,5 @@ def build_web_router(web_root='', settings=None):
             raise HTTPException(status_code=404, detail='API route not found')
         return HTMLResponse(PageTemplate(WebRoot(request, response, user), 'index.mako').render())
 
-    router.add_api_route('/{path:path}', spa, methods=['GET', 'HEAD'], include_in_schema=False)
+    add_route('/{path:path}', spa, methods=['GET', 'HEAD'], include_in_schema=False)
     return router

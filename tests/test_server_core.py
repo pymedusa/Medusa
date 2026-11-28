@@ -289,3 +289,43 @@ def test_packaged_react_assets_and_legacy_frontend(asgi_server_options, tmp_path
         unauthorized = client.get(web_root + '/vue', follow_redirects=False)
         assert unauthorized.status_code == 302
         assert unauthorized.headers['location'].startswith(web_root + '/login/')
+
+
+@pytest.mark.parametrize('web_root', ['', '/medusa'])
+def test_app_owned_routes_preserve_dependency_overrides_and_aliases(asgi_server_options,
+                                                                   monkeypatch, web_root):
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+    from medusa.server.api.v2 import stats
+    from medusa.server.api.v2.base import require_api_auth
+    from medusa.server.web.core.authentication import require_web_user
+    expected = {'episodes': {'downloaded': 12, 'snatched': 2, 'total': 20},
+                'shows': {'active': 3, 'total': 4}}
+    monkeypatch.setattr(stats, 'overall_stats', lambda: expected)
+    asgi_server_options['web_root'] = web_root
+    server = core.AppWebServer(asgi_server_options)
+    calls = []
+
+    def authorized():
+        calls.append(True)
+
+    def forbidden():
+        raise HTTPException(status_code=403)
+
+    with TestClient(server.app) as client:
+        assert client.get(web_root + '/api/v2/stats/').status_code == 401
+        server.app.dependency_overrides[require_api_auth] = authorized
+        for path in ('/api/v2/stats', '/api/v2/stats/', '/api/v2/stats/overall'):
+            response = client.get(web_root + path)
+            assert response.status_code == 200
+            assert response.json() == expected
+        assert len(calls) == 3
+        # Body validation is still FastAPI's responsibility on aliases.
+        response = client.post(web_root + '/api/v2/series/', json=[], follow_redirects=False)
+        assert response.status_code == 422
+        server.app.dependency_overrides[require_web_user] = forbidden
+        for path in ('/robots_txt', '/robots.txt/', '/robots-txt'):
+            assert client.get(web_root + path).status_code == 403
+        schema = client.get(web_root + '/openapi.json').json()
+        assert web_root + '/api/v2/stats' in schema['paths']
+        assert web_root + '/api/v2/stats/' not in schema['paths']

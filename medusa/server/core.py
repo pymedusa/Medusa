@@ -314,7 +314,9 @@ class AppWebServer(threading.Thread):
         configure_api_errors(self.app)
         configure_api_middleware(self.app, root + '/api/v2')
 
-        self.app.include_router(build_api_router(get_api_controllers(), root + '/api/v2'))
+        # Register on the owning application so FastAPI does not retain another
+        # full dependency graph for an included copy of every legacy URL.
+        build_api_router(get_api_controllers(), root + '/api/v2', router=self.app)
         async def api_builder():
             return RedirectResponse(root + '/apibuilder/')
 
@@ -354,7 +356,7 @@ class AppWebServer(threading.Thread):
                                dependencies=[Depends(require_web_user)], include_in_schema=False)
         self.app.add_api_route(root + '/vue/{path:path}', legacy_frontend, methods=['GET', 'HEAD'],
                                dependencies=[Depends(require_web_user)], include_in_schema=False)
-        self.app.include_router(build_web_router(root, self.settings))
+        build_web_router(root, self.settings, router=self.app)
 
     def change_theme(self):
         """Refresh Starlette static directories after the configured theme changes."""
