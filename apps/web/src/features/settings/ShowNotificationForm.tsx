@@ -21,7 +21,7 @@ export function ShowNotificationForm({ show }: { show: ConfigObject }) {
     },
     validators: { onSubmit: z.object({ emails: z.string(), prowlAPIs: z.string() }) },
     onSubmit: async ({ value }) => {
-      await save.mutateAsync(value);
+      save.mutate(value);
     },
   });
   return (

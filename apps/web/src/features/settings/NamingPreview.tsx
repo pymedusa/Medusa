@@ -29,7 +29,7 @@ export function NamingPreview({ config }: { config: ConfigObject }) {
     },
     validators: { onSubmit: z.object({ pattern: z.string().min(1), style: z.string() }) },
     onSubmit: async ({ value }) => {
-      await preview.mutateAsync(value);
+      preview.mutate(value);
     },
   });
   return (

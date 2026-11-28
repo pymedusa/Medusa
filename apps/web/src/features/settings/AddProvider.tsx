@@ -11,7 +11,7 @@ const schema = z.object({
   cookies: z.string(),
   titleTag: z.string(),
 });
-export function AddProvider() {
+export function AddProvider({ kind }: { kind?: string }) {
   const queryClient = useQueryClient();
   const add = useMutation({
     mutationFn: (value: z.infer<typeof schema>) =>
@@ -29,7 +29,7 @@ export function AddProvider() {
   });
   const form = useForm({
     defaultValues: {
-      kind: "torznab",
+      kind: kind ?? "torznab",
       name: "",
       url: "",
       apikey: "",
@@ -38,11 +38,11 @@ export function AddProvider() {
     },
     validators: { onSubmit: schema },
     onSubmit: async ({ value }) => {
-      await add.mutateAsync(value);
+      add.mutate(value);
     },
   });
   return (
-    <details className="panel">
+    <details className="panel" open={Boolean(kind)}>
       <summary>Add a custom provider</summary>
       <form
         onSubmit={(event) => {
@@ -50,21 +50,23 @@ export function AddProvider() {
           void form.handleSubmit();
         }}
       >
-        <form.Field name="kind">
-          {(field) => (
-            <label className="field">
-              Provider type
-              <select
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-              >
-                <option value="torznab">Torznab</option>
-                <option value="newznab">Newznab</option>
-                <option value="torrentrss">Torrent RSS</option>
-              </select>
-            </label>
-          )}
-        </form.Field>
+        {!kind && (
+          <form.Field name="kind">
+            {(field) => (
+              <label className="field">
+                Provider type
+                <select
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                >
+                  <option value="torznab">Torznab</option>
+                  <option value="newznab">Newznab</option>
+                  <option value="torrentrss">Torrent RSS</option>
+                </select>
+              </label>
+            )}
+          </form.Field>
+        )}
         {(["name", "url", "apikey", "cookies", "titleTag"] as const).map((name) => (
           <form.Field key={name} name={name}>
             {(field) => (

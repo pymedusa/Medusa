@@ -143,8 +143,32 @@ const notifications: Connection[] = [
   },
   { label: "Desktop notification", action: "testLibnotify", values: {} },
 ];
-export function ConnectionTests({ section, config }: { section: string; config: ConfigObject }) {
-  const actions = section === "search" ? clients : notifications;
+export function ConnectionTests({
+  section,
+  tab,
+  config,
+}: {
+  section: string;
+  tab?: string;
+  config: ConfigObject;
+}) {
+  const homeActions = new Set([
+    "testKODI",
+    "testPMS",
+    "testPHT",
+    "testEMBY",
+    "testNMJ",
+    "testNMJv2",
+  ]);
+  const socialActions = new Set(["testEmail", "testTrakt", "testslack", "testTwitter"]);
+  const actions = (section === "search" ? clients : notifications).filter((action) => {
+    if (!tab) return true;
+    if (tab === "nzb-search") return action.action !== "testTorrent";
+    if (tab === "torrent-search") return action.action === "testTorrent";
+    if (tab === "home-theater-nas") return homeActions.has(action.action);
+    if (tab === "social") return socialActions.has(action.action);
+    return !homeActions.has(action.action) && !socialActions.has(action.action);
+  });
   const test = useMutation({
     mutationFn: async (action: Connection) => {
       const params = new URLSearchParams();

@@ -10,6 +10,9 @@ export type FieldSpec = {
   hint: string;
   group: string;
   options?: string[];
+  tab?: string;
+  order?: number;
+  id?: string;
 };
 export const fields: FieldSpec[] = catalog;
 export const formSchema = z.object({
@@ -107,11 +110,17 @@ export function changedPatch(
           ? items.map((item) => z.coerce.number().parse(item))
           : items;
     }
+    if (spec.path === "rootDirs" && Array.isArray(value) && value.length)
+      value = [Number(value[0]), ...value.slice(1)];
     setPath(patch, spec.path, value);
   }
   return patch;
 }
 export const choices: Record<string, { value: string; label: string }[]> = {
+  "layout.themeName": [
+    { value: "dark", label: "Dark" },
+    { value: "light", label: "Light" },
+  ],
   "clients.torrents.method": [
     "blackhole",
     "rss",

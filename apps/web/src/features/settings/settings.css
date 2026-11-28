@@ -1,0 +1,190 @@
+/* Preserve Medusa's original configuration tabs and sidebar/field proportions. */
+.medusa-settings #config-content {
+    display: block;
+    padding: 0 0 40px;
+    margin: 0 auto;
+    clear: both;
+    text-align: left;
+}
+.medusa-settings .config-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid var(--line, #555);
+}
+.medusa-settings .config-tabs a {
+    display: block;
+    padding: 10px 15px;
+    margin-bottom: -1px;
+    border: 1px solid transparent;
+    border-radius: 4px 4px 0 0;
+    color: inherit;
+    text-decoration: none;
+    font-size: 14px;
+}
+.medusa-settings .config-tabs a:hover {
+    background: var(--raised, #3d3d3d);
+}
+.medusa-settings .config-tabs a[aria-current="page"] {
+    background: var(--surface, #333);
+    border-color: var(--line, #555);
+    border-bottom-color: var(--surface, #333);
+}
+.medusa-settings .component-group {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) minmax(0, 5fr);
+    gap: 30px;
+    padding: 15px 15px 25px;
+    border-bottom: 1px dotted var(--line, #666);
+    min-height: 200px;
+}
+.medusa-settings .component-group-desc {
+    margin-top: 5px;
+}
+.medusa-settings .component-group-desc h3 {
+    margin: 5px 0 10px;
+    font-size: 18px;
+    font-weight: 500;
+}
+.medusa-settings .component-group-desc p {
+    margin: 10px 0;
+    line-height: 1.45;
+    color: var(--muted, #999);
+}
+.medusa-settings .component-group-list {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+}
+.medusa-settings .setting-row {
+    display: grid;
+    grid-template-columns: minmax(100px, 1fr) minmax(0, 5fr);
+    gap: 15px;
+    margin: 0 0 15px;
+}
+.medusa-settings .control-label {
+    padding-top: 5px;
+    font-size: 14px;
+    font-weight: 400;
+}
+.medusa-settings .setting-content {
+    min-width: 0;
+}
+.medusa-settings .setting-content input:not([type="checkbox"]):not([type="radio"]),
+.medusa-settings .setting-content select,
+.medusa-settings .setting-content textarea {
+    width: min(100%, 350px);
+    max-width: 100%;
+}
+.medusa-settings .setting-explanation {
+    margin: 4px 0 0;
+    line-height: 1.4;
+    color: var(--muted, #999);
+    font-size: 13px;
+}
+.medusa-settings .medusa-toggle {
+    appearance: none;
+    display: block;
+    width: 45px;
+    height: 22px;
+    min-height: 22px;
+    border: 0;
+    border-radius: 11px;
+    background: #888;
+    position: relative;
+    cursor: pointer;
+    padding: 0;
+}
+.medusa-settings .medusa-toggle::after {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 2px;
+    top: 2px;
+    border-radius: 50%;
+    background: white;
+    transition: transform 0.15s;
+}
+.medusa-settings .medusa-toggle:checked {
+    background: #75b936;
+}
+.medusa-settings .medusa-toggle:checked::after {
+    transform: translateX(23px);
+}
+.medusa-settings .medusa-toggle:focus-visible {
+    outline: 2px solid var(--focus, #8cbd47);
+    outline-offset: 3px;
+}
+.medusa-settings .config_submitter {
+    margin: 10px 0;
+}
+.medusa-settings .panel {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    margin: 0;
+    padding: 15px;
+}
+.medusa-settings .settings-grid {
+    display: block;
+}
+.medusa-settings .information-grid {
+    display: block;
+}
+.medusa-settings .information-grid > div {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    padding: 7px 5px;
+}
+.medusa-settings .provider-list {
+    list-style: none;
+    padding: 0;
+    max-width: 550px;
+}
+.medusa-settings .provider-list li {
+    padding: 7px 10px;
+    border: 1px solid var(--line, #555);
+}
+.medusa-settings .root-directories {
+    border: 1px solid var(--line, #555);
+    max-width: 550px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+}
+.medusa-settings .root-directories li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px;
+}
+@media (max-width: 767px) {
+    .medusa-settings .component-group {
+        grid-template-columns: 1fr;
+        gap: 10px;
+        min-height: 0;
+        padding: 15px 0;
+    }
+    .medusa-settings .setting-row {
+        grid-template-columns: 1fr;
+        gap: 5px;
+    }
+    .medusa-settings .config-tabs a {
+        padding: 10px;
+    }
+    .medusa-settings .information-grid > div {
+        grid-template-columns: 1fr;
+    }
+    .medusa-settings .control-label {
+        font-weight: 600;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .medusa-settings .medusa-toggle::after {
+        transition: none;
+    }
+}

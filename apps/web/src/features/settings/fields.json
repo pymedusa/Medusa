@@ -3,41 +3,48 @@
         "path": "rootDirs",
         "section": "general",
         "type": "list",
-        "label": "Root dirs",
+        "label": "Show root directories",
         "hint": "",
-        "group": "Application"
+        "group": "Misc",
+        "tab": "misc"
     },
     {
         "path": "addTitleWithYear",
         "section": "general",
         "type": "boolean",
         "label": "Append (year) to each show title",
-        "hint": "",
-        "group": "Application"
+        "hint": " ",
+        "group": "",
+        "tab": "misc",
+        "order": 7,
+        "id": "add_title_year"
     },
     {
         "path": "showDefaults.status",
         "section": "general",
         "type": "integer",
-        "label": "Status",
+        "label": "Status for previously aired episodes",
         "hint": "",
-        "group": "showDefaults"
+        "group": "Advanced Settings",
+        "tab": "advanced-settings"
     },
     {
         "path": "showDefaults.statusAfter",
         "section": "general",
         "type": "integer",
-        "label": "Status after",
+        "label": "Status for unaired episodes",
         "hint": "",
-        "group": "showDefaults"
+        "group": "Advanced Settings",
+        "tab": "advanced-settings"
     },
     {
         "path": "showDefaults.quality",
         "section": "general",
         "type": "integer",
-        "label": "Quality",
+        "label": "Default quality",
         "hint": "",
-        "group": "showDefaults"
+        "group": "Advanced Settings",
+        "tab": "advanced-settings"
     },
     {
         "path": "showDefaults.subtitles",
@@ -45,7 +52,9 @@
         "type": "boolean",
         "label": "Subtitles",
         "hint": "",
-        "group": "showDefaults"
+        "group": "showDefaults",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "showDefaults.seasonFolders",
@@ -53,7 +62,9 @@
         "type": "boolean",
         "label": "Season folders",
         "hint": "",
-        "group": "showDefaults"
+        "group": "showDefaults",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "showDefaults.anime",
@@ -61,7 +72,9 @@
         "type": "boolean",
         "label": "Anime",
         "hint": "",
-        "group": "showDefaults"
+        "group": "showDefaults",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "showDefaults.scene",
@@ -69,7 +82,9 @@
         "type": "boolean",
         "label": "Scene",
         "hint": "",
-        "group": "showDefaults"
+        "group": "showDefaults",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "showDefaults.showLists",
@@ -77,7 +92,9 @@
         "type": "list",
         "label": "Show lists",
         "hint": "",
-        "group": "showDefaults"
+        "group": "showDefaults",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "anonRedirect",
@@ -85,15 +102,10 @@
         "type": "string",
         "label": "Anonymous redirect",
         "hint": "",
-        "group": "Application"
-    },
-    {
-        "path": "emby.enabled",
-        "section": "notifications",
-        "type": "boolean",
-        "label": "Enabled",
-        "hint": "",
-        "group": "emby"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 52,
+        "id": "anon_redirect"
     },
     {
         "path": "launchBrowser",
@@ -101,15 +113,21 @@
         "type": "boolean",
         "label": "Launch browser",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 0,
+        "id": "launch_browser"
     },
     {
         "path": "defaultPage",
         "section": "general",
         "type": "string",
-        "label": "Default page",
+        "label": "Initial page",
         "hint": "",
-        "group": "Application"
+        "group": "Misc",
+        "tab": "misc",
+        "order": 1,
+        "id": "default_page"
     },
     {
         "path": "trashRemoveShow",
@@ -117,7 +135,10 @@
         "type": "boolean",
         "label": "Trash remove show",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 2,
+        "id": "trash_remove_show"
     },
     {
         "path": "trashRotateLogs",
@@ -125,7 +146,10 @@
         "type": "boolean",
         "label": "Trash rotate logs",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 3,
+        "id": "trash_rotate_logs"
     },
     {
         "path": "brokenProviders",
@@ -133,23 +157,29 @@
         "type": "list",
         "label": "Broken providers",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "indexerDefaultLanguage",
         "section": "general",
         "type": "string",
-        "label": "Indexer default language",
+        "label": "Default Indexer Language",
         "hint": "",
-        "group": "Application"
+        "group": "Indexer",
+        "tab": "misc"
     },
     {
         "path": "showUpdateHour",
         "section": "general",
         "type": "integer",
         "label": "Choose hour to update shows",
-        "hint": "",
-        "group": "Application"
+        "hint": " ",
+        "group": "",
+        "tab": "misc",
+        "order": 14,
+        "id": "showupdate_hour"
     },
     {
         "path": "recommendedShowUpdateHour",
@@ -157,7 +187,9 @@
         "type": "integer",
         "label": "Recommended show update hour",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "indexerTimeout",
@@ -165,15 +197,21 @@
         "type": "integer",
         "label": "Timeout show indexer at",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 15,
+        "id": "indexer_timeout"
     },
     {
         "path": "indexerDefault",
         "section": "general",
         "type": "integer",
-        "label": "Indexer default",
+        "label": "Use initial indexer set to",
         "hint": "",
-        "group": "Application"
+        "group": "Indexer",
+        "tab": "misc",
+        "order": 16,
+        "id": "indexer_default"
     },
     {
         "path": "plexFallBack.enable",
@@ -181,7 +219,10 @@
         "type": "boolean",
         "label": "Enable fallback to plex",
         "hint": "",
-        "group": "plexFallBack"
+        "group": "",
+        "tab": "misc",
+        "order": 17,
+        "id": "fallback_plex_enable"
     },
     {
         "path": "plexFallBack.notifications",
@@ -189,7 +230,10 @@
         "type": "boolean",
         "label": "Enable fallback notifications",
         "hint": "",
-        "group": "plexFallBack"
+        "group": "",
+        "tab": "misc",
+        "order": 18,
+        "id": "fallback_plex_notifications"
     },
     {
         "path": "plexFallBack.timeout",
@@ -197,7 +241,10 @@
         "type": "integer",
         "label": "Timeout show indexer at",
         "hint": "",
-        "group": "plexFallBack"
+        "group": "",
+        "tab": "misc",
+        "order": 19,
+        "id": "Fallback duration"
     },
     {
         "path": "versionNotify",
@@ -205,7 +252,10 @@
         "type": "boolean",
         "label": "Check software updates",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 20,
+        "id": "version_notify"
     },
     {
         "path": "autoUpdate",
@@ -213,7 +263,10 @@
         "type": "boolean",
         "label": "Automatically update",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 21,
+        "id": "auto_update"
     },
     {
         "path": "updateFrequency",
@@ -221,7 +274,10 @@
         "type": "integer",
         "label": "Check the server every*",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 22,
+        "id": "update_frequency duration"
     },
     {
         "path": "notifyOnUpdate",
@@ -229,15 +285,21 @@
         "type": "boolean",
         "label": "Notify on software update",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "misc",
+        "order": 23,
+        "id": "notify_on_update"
     },
     {
         "path": "webInterface.apiKey",
         "section": "general",
         "type": "string",
         "label": "API key",
-        "hint": "",
-        "group": "webInterface"
+        "hint": " ",
+        "group": "",
+        "tab": "interface",
+        "order": 38,
+        "id": "api_key"
     },
     {
         "path": "webInterface.log",
@@ -245,7 +307,10 @@
         "type": "boolean",
         "label": "HTTP logs",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 39,
+        "id": "web_log"
     },
     {
         "path": "webInterface.username",
@@ -253,7 +318,10 @@
         "type": "string",
         "label": "HTTP username",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 40,
+        "id": "web_username"
     },
     {
         "path": "webInterface.password",
@@ -261,15 +329,21 @@
         "type": "string",
         "label": "HTTP password",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 41,
+        "id": "web_password"
     },
     {
         "path": "webInterface.port",
         "section": "general",
         "type": "integer",
         "label": "HTTP port",
-        "hint": "",
-        "group": "webInterface"
+        "hint": " ",
+        "group": "",
+        "tab": "interface",
+        "order": 42,
+        "id": "web_port"
     },
     {
         "path": "webInterface.host",
@@ -277,15 +351,20 @@
         "type": "string",
         "label": "Host",
         "hint": "",
-        "group": "webInterface"
+        "group": "webInterface",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "webInterface.unixSocket",
         "section": "general",
         "type": "string",
         "label": "Unix socket",
-        "hint": "",
-        "group": "webInterface"
+        "hint": "  ",
+        "group": "",
+        "tab": "interface",
+        "order": 43,
+        "id": "web_unix_socket"
     },
     {
         "path": "webInterface.notifyOnLogin",
@@ -293,7 +372,10 @@
         "type": "boolean",
         "label": "Notify on login",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 44,
+        "id": "notify_on_login"
     },
     {
         "path": "webInterface.ipv6",
@@ -301,7 +383,10 @@
         "type": "boolean",
         "label": "Listen on IPv6",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 45,
+        "id": "web_ipv6"
     },
     {
         "path": "webInterface.httpsEnable",
@@ -309,7 +394,10 @@
         "type": "boolean",
         "label": "Enable HTTPS",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 46,
+        "id": "enable_https"
     },
     {
         "path": "webInterface.httpsCert",
@@ -317,7 +405,10 @@
         "type": "string",
         "label": "HTTPS certificate",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 47,
+        "id": "https_cert"
     },
     {
         "path": "webInterface.httpsKey",
@@ -325,7 +416,10 @@
         "type": "string",
         "label": "HTTPS key",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 48,
+        "id": "https_key"
     },
     {
         "path": "webInterface.handleReverseProxy",
@@ -333,31 +427,43 @@
         "type": "boolean",
         "label": "Reverse proxy headers",
         "hint": "",
-        "group": "webInterface"
+        "group": "",
+        "tab": "interface",
+        "order": 49,
+        "id": "handle_reverse_proxy"
     },
     {
         "path": "backup.cacheDb",
-        "section": "backuprestore",
+        "section": "general",
         "type": "boolean",
         "label": "Backup cache related databases",
-        "hint": "",
-        "group": "backup"
+        "hint": " ",
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 77,
+        "id": "cache_db"
     },
     {
         "path": "backup.cacheFiles",
-        "section": "backuprestore",
+        "section": "general",
         "type": "boolean",
         "label": "Backup the cache folder (excluding the images)",
-        "hint": "",
-        "group": "backup"
+        "hint": " ",
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 78,
+        "id": "cache_files"
     },
     {
         "path": "webRoot",
         "section": "general",
         "type": "string",
         "label": "HTTP web root",
-        "hint": "",
-        "group": "Application"
+        "hint": "  ",
+        "group": "",
+        "tab": "interface",
+        "order": 50,
+        "id": "web_root"
     },
     {
         "path": "cpuPreset",
@@ -365,7 +471,10 @@
         "type": "string",
         "label": "Cpu preset",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 51,
+        "id": "cpu_presets"
     },
     {
         "path": "sslVerify",
@@ -373,7 +482,10 @@
         "type": "boolean",
         "label": "Verify SSL Certs",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 53,
+        "id": "ssl_verify"
     },
     {
         "path": "sslCaBundle",
@@ -381,7 +493,10 @@
         "type": "string",
         "label": "SSL CA Bundle",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 54,
+        "id": "ssl_ca_bundle"
     },
     {
         "path": "noRestart",
@@ -389,7 +504,10 @@
         "type": "boolean",
         "label": "No Restart",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 55,
+        "id": "no_restart"
     },
     {
         "path": "encryptionVersion",
@@ -397,7 +515,10 @@
         "type": "boolean",
         "label": "Encrypt passwords",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 56,
+        "id": "encryption_version"
     },
     {
         "path": "calendarUnprotected",
@@ -405,7 +526,10 @@
         "type": "boolean",
         "label": "Unprotected calendar",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 57,
+        "id": "calendar_unprotected"
     },
     {
         "path": "calendarIcons",
@@ -413,7 +537,10 @@
         "type": "boolean",
         "label": "Google Calendar Icons",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 58,
+        "id": "calendar_icons"
     },
     {
         "path": "proxySetting",
@@ -421,7 +548,10 @@
         "type": "string",
         "label": "Proxy host",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 59,
+        "id": "proxy_setting"
     },
     {
         "path": "proxyProviders",
@@ -429,7 +559,10 @@
         "type": "boolean",
         "label": "Use proxy for providers",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 60,
+        "id": "proxy_providers"
     },
     {
         "path": "proxyIndexers",
@@ -437,7 +570,10 @@
         "type": "boolean",
         "label": "Use proxy for indexers",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 61,
+        "id": "proxy_indexers"
     },
     {
         "path": "proxyClients",
@@ -445,7 +581,10 @@
         "type": "boolean",
         "label": "Use proxy for clients",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 62,
+        "id": "proxy_clients"
     },
     {
         "path": "proxyOthers",
@@ -453,7 +592,10 @@
         "type": "boolean",
         "label": "Use proxy for other sites",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 63,
+        "id": "proxy_others"
     },
     {
         "path": "skipRemovedFiles",
@@ -461,7 +603,10 @@
         "type": "boolean",
         "label": "Skip Remove Detection",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 64,
+        "id": "skip_removed_files"
     },
     {
         "path": "epDefaultDeletedStatus",
@@ -469,7 +614,10 @@
         "type": "integer",
         "label": "Ep default deleted status",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 65,
+        "id": "ep_default_deleted_status"
     },
     {
         "path": "logs.debug",
@@ -477,7 +625,10 @@
         "type": "boolean",
         "label": "Enable debug",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 67,
+        "id": "debug"
     },
     {
         "path": "logs.dbDebug",
@@ -485,7 +636,10 @@
         "type": "boolean",
         "label": "Enable DB debug",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 68,
+        "id": "dbdebug"
     },
     {
         "path": "logs.actualLogDir",
@@ -493,7 +647,10 @@
         "type": "string",
         "label": "Location for Log files",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "misc",
+        "order": 4,
+        "id": "log_id"
     },
     {
         "path": "logs.nr",
@@ -501,7 +658,10 @@
         "type": "integer",
         "label": "Number of Log files saved",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "misc",
+        "order": 5,
+        "id": "log_nr"
     },
     {
         "path": "logs.size",
@@ -509,7 +669,10 @@
         "type": "number",
         "label": "Size of Log files saved",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "misc",
+        "order": 6,
+        "id": "log_size"
     },
     {
         "path": "logs.subliminalLog",
@@ -517,7 +680,10 @@
         "type": "boolean",
         "label": "Subliminal logs",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 69,
+        "id": "subliminal_log"
     },
     {
         "path": "logs.privacyLevel",
@@ -525,7 +691,10 @@
         "type": "string",
         "label": "Privacy level",
         "hint": "",
-        "group": "logs"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 70,
+        "id": "privacy_level"
     },
     {
         "path": "logs.custom",
@@ -533,7 +702,9 @@
         "type": "list",
         "label": "Custom",
         "hint": "",
-        "group": "logs"
+        "group": "logs",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "developer",
@@ -541,7 +712,9 @@
         "type": "boolean",
         "label": "Developer",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "experimental",
@@ -549,7 +722,10 @@
         "type": "boolean",
         "label": "Enable experimental features",
         "hint": "",
-        "group": "Application"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 66,
+        "id": "experimental"
     },
     {
         "path": "git.token",
@@ -557,7 +733,10 @@
         "type": "string",
         "label": "GitHub personal access token",
         "hint": "",
-        "group": "git"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 72,
+        "id": "git_token"
     },
     {
         "path": "git.remote",
@@ -565,7 +744,10 @@
         "type": "string",
         "label": "GitHub remote for branch",
         "hint": "",
-        "group": "git"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 73,
+        "id": "git_remote"
     },
     {
         "path": "git.path",
@@ -573,7 +755,10 @@
         "type": "string",
         "label": "Git executable path",
         "hint": "",
-        "group": "git"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 74,
+        "id": "git_path"
     },
     {
         "path": "git.org",
@@ -581,7 +766,9 @@
         "type": "string",
         "label": "Org",
         "hint": "",
-        "group": "git"
+        "group": "git",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "git.reset",
@@ -589,7 +776,10 @@
         "type": "boolean",
         "label": "Git reset",
         "hint": "",
-        "group": "git"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 75,
+        "id": "git_reset"
     },
     {
         "path": "git.resetBranches",
@@ -597,7 +787,9 @@
         "type": "list",
         "label": "Reset branches",
         "hint": "",
-        "group": "git"
+        "group": "",
+        "tab": "advanced-settings",
+        "order": 76
     },
     {
         "path": "git.url",
@@ -605,7 +797,9 @@
         "type": "string",
         "label": "Url",
         "hint": "",
-        "group": "git"
+        "group": "git",
+        "tab": "advanced-settings",
+        "order": 10000
     },
     {
         "path": "wikiUrl",
@@ -613,7 +807,9 @@
         "type": "string",
         "label": "Wiki url",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "donationsUrl",
@@ -621,7 +817,9 @@
         "type": "string",
         "label": "Donations url",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "sourceUrl",
@@ -629,7 +827,9 @@
         "type": "string",
         "label": "Source url",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "namingForceFolders",
@@ -637,7 +837,9 @@
         "type": "boolean",
         "label": "Naming force folders",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "recentShows",
@@ -645,7 +847,9 @@
         "type": "list",
         "label": "Recent shows",
         "hint": "",
-        "group": "Application"
+        "group": "Application",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "providers.prowlarr.url",
@@ -653,7 +857,9 @@
         "type": "string",
         "label": "Url",
         "hint": "",
-        "group": "providers.prowlarr"
+        "group": "providers.prowlarr",
+        "tab": "custom_prowlarr_providers",
+        "order": 10000
     },
     {
         "path": "providers.prowlarr.apikey",
@@ -661,7 +867,9 @@
         "type": "string",
         "label": "Apikey",
         "hint": "",
-        "group": "providers.prowlarr"
+        "group": "providers.prowlarr",
+        "tab": "custom_prowlarr_providers",
+        "order": 10000
     },
     {
         "path": "recommended.cache.shows",
@@ -669,7 +877,10 @@
         "type": "boolean",
         "label": "Cache recommended shows",
         "hint": "",
-        "group": "recommended.cache"
+        "group": "",
+        "tab": "misc",
+        "order": 8,
+        "id": "cache_rec_shows"
     },
     {
         "path": "recommended.cache.trakt",
@@ -677,7 +888,10 @@
         "type": "boolean",
         "label": "Cache Trakt lists",
         "hint": "",
-        "group": "recommended.cache"
+        "group": "",
+        "tab": "misc",
+        "order": 9,
+        "id": "cache_rec_trakt"
     },
     {
         "path": "recommended.cache.imdb",
@@ -685,7 +899,10 @@
         "type": "boolean",
         "label": "Cache Imdb lists",
         "hint": "",
-        "group": "recommended.cache"
+        "group": "",
+        "tab": "misc",
+        "order": 10,
+        "id": "cache_rec_imdb"
     },
     {
         "path": "recommended.cache.anidb",
@@ -693,7 +910,10 @@
         "type": "boolean",
         "label": "Cache Anidb lists",
         "hint": "",
-        "group": "recommended.cache"
+        "group": "",
+        "tab": "misc",
+        "order": 11,
+        "id": "cache_rec_anidb"
     },
     {
         "path": "recommended.cache.anilist",
@@ -701,7 +921,10 @@
         "type": "boolean",
         "label": "Cache AniList lists",
         "hint": "",
-        "group": "recommended.cache"
+        "group": "",
+        "tab": "misc",
+        "order": 12,
+        "id": "cache_rec_anilist"
     },
     {
         "path": "recommended.cache.purgeAfterDays",
@@ -709,7 +932,10 @@
         "type": "integer",
         "label": "Purge shows from db after x days",
         "hint": "",
-        "group": "recommended.cache"
+        "group": "",
+        "tab": "misc",
+        "order": 13,
+        "id": "cache_purge_days"
     },
     {
         "path": "recommended.trakt.selectedLists",
@@ -717,7 +943,9 @@
         "type": "list",
         "label": "Selected lists",
         "hint": "",
-        "group": "recommended.trakt"
+        "group": "recommended.trakt",
+        "tab": "misc",
+        "order": 10000
     },
     {
         "path": "clients.torrents.authType",
@@ -725,7 +953,10 @@
         "type": "string",
         "label": "Auth type",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 33,
+        "id": "torrent_auth_type"
     },
     {
         "path": "clients.torrents.dir",
@@ -733,7 +964,9 @@
         "type": "string",
         "label": "Dir",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "clients.torrents",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.torrents.enabled",
@@ -741,7 +974,10 @@
         "type": "boolean",
         "label": "Search torrents",
         "hint": "enable torrent search providers",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 28,
+        "id": "use_torrents"
     },
     {
         "path": "clients.torrents.highBandwidth",
@@ -749,7 +985,10 @@
         "type": "boolean",
         "label": "Allow high bandwidth",
         "hint": "use high bandwidth allocation if priority is high",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 40,
+        "id": "torrent_high_bandwidth"
     },
     {
         "path": "clients.torrents.host",
@@ -757,7 +996,10 @@
         "type": "string",
         "label": "clientsConfig.torrent[clients.torrents.method].shortTitle || `${clientsConfig.torrent[clients.torrents.method].title} host:port`",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 31,
+        "id": "torrent_host"
     },
     {
         "path": "clients.torrents.label",
@@ -765,7 +1007,10 @@
         "type": "string",
         "label": "Add label to torrent",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 37,
+        "id": "torrent_label"
     },
     {
         "path": "clients.torrents.labelAnime",
@@ -773,7 +1018,10 @@
         "type": "string",
         "label": "Add label to torrent for anime",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 38,
+        "id": "torrent_label_anime"
     },
     {
         "path": "clients.torrents.method",
@@ -781,15 +1029,21 @@
         "type": "string",
         "label": "Method",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 29,
+        "id": "torrent_method"
     },
     {
         "path": "clients.torrents.saveMagnetFile",
         "section": "search",
         "type": "boolean",
         "label": "Save to .magnet",
-        "hint": "",
-        "group": "clients.torrents"
+        "hint": " ",
+        "group": "",
+        "tab": "torrent-search",
+        "order": 30,
+        "id": "save_to_magnet"
     },
     {
         "path": "clients.torrents.password",
@@ -797,7 +1051,10 @@
         "type": "string",
         "label": "(clientsConfig.torrent[clients.torrents.method].shortTitle || clientsConfig.torrent[clients.torrents.method].title) + ' password'",
         "hint": "(blank for none)",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 36,
+        "id": "torrent_password"
     },
     {
         "path": "clients.torrents.path",
@@ -805,7 +1062,9 @@
         "type": "string",
         "label": "Path",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "clients.torrents",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.torrents.paused",
@@ -813,7 +1072,10 @@
         "type": "boolean",
         "label": "Start torrent paused",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 39,
+        "id": "torrent_paused"
     },
     {
         "path": "clients.torrents.stopped",
@@ -821,7 +1083,9 @@
         "type": "boolean",
         "label": "Stopped",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "clients.torrents",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.torrents.rpcUrl",
@@ -829,7 +1093,10 @@
         "type": "string",
         "label": "clientsConfig.torrent[clients.torrents.method].shortTitle || `${clientsConfig.torrent[clients.torrents.method].title} RPC URL`",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 32,
+        "id": "rpcurl_title"
     },
     {
         "path": "clients.torrents.seedLocation",
@@ -837,7 +1104,9 @@
         "type": "string",
         "label": "Seed location",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "clients.torrents",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.torrents.seedTime",
@@ -845,7 +1114,9 @@
         "type": "integer",
         "label": "Seed time",
         "hint": "",
-        "group": "clients.torrents"
+        "group": "clients.torrents",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.torrents.username",
@@ -853,15 +1124,21 @@
         "type": "string",
         "label": "(clientsConfig.torrent[clients.torrents.method].shortTitle || clientsConfig.torrent[clients.torrents.method].title) + ' username'",
         "hint": "(blank for none)",
-        "group": "clients.torrents"
+        "group": "",
+        "tab": "torrent-search",
+        "order": 35,
+        "id": "torrent_username"
     },
     {
         "path": "clients.torrents.verifySSL",
         "section": "search",
         "type": "boolean",
         "label": "Verify certificate",
-        "hint": "",
-        "group": "clients.torrents"
+        "hint": " ",
+        "group": "",
+        "tab": "torrent-search",
+        "order": 34,
+        "id": "torrent_verify_cert"
     },
     {
         "path": "clients.rss.dir",
@@ -869,7 +1146,9 @@
         "type": "string",
         "label": "Dir",
         "hint": "",
-        "group": "clients.rss"
+        "group": "clients.rss",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.rss.max_items",
@@ -877,7 +1156,9 @@
         "type": "integer",
         "label": "Max items",
         "hint": "",
-        "group": "clients.rss"
+        "group": "clients.rss",
+        "tab": "torrent-search",
+        "order": 10000
     },
     {
         "path": "clients.nzb.enabled",
@@ -885,7 +1166,10 @@
         "type": "boolean",
         "label": "Search NZBs",
         "hint": "enable NZB search providers",
-        "group": "clients.nzb"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 8,
+        "id": "use_nzbs"
     },
     {
         "path": "clients.nzb.dir",
@@ -893,7 +1177,9 @@
         "type": "string",
         "label": "Dir",
         "hint": "",
-        "group": "clients.nzb"
+        "group": "clients.nzb",
+        "tab": "nzb-search",
+        "order": 10000
     },
     {
         "path": "clients.nzb.method",
@@ -901,7 +1187,10 @@
         "type": "string",
         "label": "Method",
         "hint": "",
-        "group": "clients.nzb"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 9,
+        "id": "nzb_method"
     },
     {
         "path": "clients.nzb.nzbget.category",
@@ -909,7 +1198,10 @@
         "type": "string",
         "label": "Use NZBget category",
         "hint": "send downloads marked this category (e.g. TV)",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 23,
+        "id": "nzbget_category"
     },
     {
         "path": "clients.nzb.nzbget.categoryAnime",
@@ -917,7 +1209,10 @@
         "type": "string",
         "label": "Use NZBget category for anime",
         "hint": "send anime downloads marked this category (e.g. anime)",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 25,
+        "id": "nzbget_category_anime"
     },
     {
         "path": "clients.nzb.nzbget.categoryAnimeBacklog",
@@ -925,7 +1220,10 @@
         "type": "string",
         "label": "Use NZBget category for anime (backlog episodes)",
         "hint": "send anime downloads of old episodes marked this category (e.g. anime)",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 26,
+        "id": "nzbget_category_anime_backlog"
     },
     {
         "path": "clients.nzb.nzbget.categoryBacklog",
@@ -933,7 +1231,10 @@
         "type": "string",
         "label": "Use NZBget category (backlog episodes)",
         "hint": "send downloads of old episodes marked this category (e.g. TV)",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 24,
+        "id": "nzbget_category_backlog"
     },
     {
         "path": "clients.nzb.nzbget.host",
@@ -941,7 +1242,10 @@
         "type": "string",
         "label": "NZBget host:port",
         "hint": "",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 20,
+        "id": "nzbget_host"
     },
     {
         "path": "clients.nzb.nzbget.password",
@@ -949,7 +1253,10 @@
         "type": "string",
         "label": "NZBget password",
         "hint": "locate in nzbget.conf (default:tegbzn6789)",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 22,
+        "id": "nzbget_password"
     },
     {
         "path": "clients.nzb.nzbget.priority",
@@ -957,7 +1264,10 @@
         "type": "integer",
         "label": "Priority",
         "hint": "",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 27,
+        "id": "nzbget_priority"
     },
     {
         "path": "clients.nzb.nzbget.useHttps",
@@ -965,7 +1275,10 @@
         "type": "boolean",
         "label": "Connect using HTTPS",
         "hint": "",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 19,
+        "id": "nzbget_use_https"
     },
     {
         "path": "clients.nzb.nzbget.username",
@@ -973,7 +1286,10 @@
         "type": "string",
         "label": "NZBget username",
         "hint": "locate in nzbget.conf (default:nzbget)",
-        "group": "clients.nzb.nzbget"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 21,
+        "id": "nzbget_username"
     },
     {
         "path": "clients.nzb.sabnzbd.apiKey",
@@ -981,7 +1297,10 @@
         "type": "string",
         "label": "SABnzbd API key",
         "hint": "locate at... SABnzbd Config ->",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 13,
+        "id": "sab_apikey"
     },
     {
         "path": "clients.nzb.sabnzbd.category",
@@ -989,7 +1308,10 @@
         "type": "string",
         "label": "Use SABnzbd category",
         "hint": "add downloads to this category (e.g. TV)",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 14,
+        "id": "sab_category"
     },
     {
         "path": "clients.nzb.sabnzbd.categoryAnime",
@@ -997,7 +1319,10 @@
         "type": "string",
         "label": "Use SABnzbd category for anime",
         "hint": "add anime downloads to this category (e.g. anime)",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 16,
+        "id": "sab_category_anime"
     },
     {
         "path": "clients.nzb.sabnzbd.categoryAnimeBacklog",
@@ -1005,7 +1330,10 @@
         "type": "string",
         "label": "Use SABnzbd category for anime (backlog episodes)",
         "hint": "add anime downloads of old episodes to this category (e.g. anime)",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 17,
+        "id": "sab_category_anime_backlog"
     },
     {
         "path": "clients.nzb.sabnzbd.categoryBacklog",
@@ -1013,7 +1341,10 @@
         "type": "string",
         "label": "Use SABnzbd category (backlog episodes)",
         "hint": "add downloads of old episodes to this category (e.g. TV)",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 15,
+        "id": "sab_category_backlog"
     },
     {
         "path": "clients.nzb.sabnzbd.forced",
@@ -1021,15 +1352,21 @@
         "type": "boolean",
         "label": "Use forced priority",
         "hint": "enable to change priority from HIGH to FORCED",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 18,
+        "id": "sab_forced"
     },
     {
         "path": "clients.nzb.sabnzbd.host",
         "section": "search",
         "type": "string",
         "label": "SABnzbd server URL",
-        "hint": "",
-        "group": "clients.nzb.sabnzbd"
+        "hint": " ",
+        "group": "",
+        "tab": "nzb-search",
+        "order": 10,
+        "id": "sab_host"
     },
     {
         "path": "clients.nzb.sabnzbd.password",
@@ -1037,7 +1374,10 @@
         "type": "string",
         "label": "SABnzbd password",
         "hint": "(blank for none)",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 12,
+        "id": "sab_password"
     },
     {
         "path": "clients.nzb.sabnzbd.username",
@@ -1045,7 +1385,10 @@
         "type": "string",
         "label": "SABnzbd username",
         "hint": "(blank for none)",
-        "group": "clients.nzb.sabnzbd"
+        "group": "",
+        "tab": "nzb-search",
+        "order": 11,
+        "id": "sab_username"
     },
     {
         "path": "postProcessing.showDownloadDir",
@@ -1053,7 +1396,9 @@
         "type": "string",
         "label": "Show download dir",
         "hint": "",
-        "group": "postProcessing"
+        "group": "postProcessing",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.defaultClientPath",
@@ -1061,7 +1406,9 @@
         "type": "string",
         "label": "Default client path",
         "hint": "",
-        "group": "postProcessing"
+        "group": "postProcessing",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.processAutomatically",
@@ -1069,7 +1416,10 @@
         "type": "boolean",
         "label": "Scheduled Post-Processor",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 0,
+        "id": "process_automatically"
     },
     {
         "path": "postProcessing.processMethod",
@@ -1077,7 +1427,10 @@
         "type": "string",
         "label": "Process method",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 5,
+        "id": "processing_method"
     },
     {
         "path": "postProcessing.specificProcessMethod",
@@ -1085,7 +1438,10 @@
         "type": "boolean",
         "label": "Specific postprocessing methods",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 6,
+        "id": "specific_post_processing"
     },
     {
         "path": "postProcessing.processMethodTorrent",
@@ -1093,7 +1449,10 @@
         "type": "string",
         "label": "Process method torrent",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 7,
+        "id": "processing_method_torrent"
     },
     {
         "path": "postProcessing.processMethodNzb",
@@ -1101,7 +1460,10 @@
         "type": "string",
         "label": "Process method nzb",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 8,
+        "id": "processing_method_nzb"
     },
     {
         "path": "postProcessing.deleteRarContent",
@@ -1109,7 +1471,10 @@
         "type": "boolean",
         "label": "Delete RAR contents",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 19,
+        "id": "del_rar_contents"
     },
     {
         "path": "postProcessing.unpack",
@@ -1117,7 +1482,10 @@
         "type": "boolean",
         "label": "Unpack",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 18,
+        "id": "unpack"
     },
     {
         "path": "postProcessing.noDelete",
@@ -1125,7 +1493,10 @@
         "type": "boolean",
         "label": "Don't delete empty folders",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 20,
+        "id": "no_delete"
     },
     {
         "path": "postProcessing.postponeIfSyncFiles",
@@ -1133,7 +1504,10 @@
         "type": "boolean",
         "label": "Postpone post-processing",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 9,
+        "id": "postpone_if_sync_files"
     },
     {
         "path": "postProcessing.autoPostprocessorFrequency",
@@ -1141,7 +1515,10 @@
         "type": "integer",
         "label": "Auto Post-Processing Frequency",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 1,
+        "id": "autopostprocessor_frequency"
     },
     {
         "path": "postProcessing.airdateEpisodes",
@@ -1149,7 +1526,10 @@
         "type": "boolean",
         "label": "Change File Date",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 16,
+        "id": "airdate_episodes"
     },
     {
         "path": "postProcessing.moveAssociatedFiles",
@@ -1157,7 +1537,10 @@
         "type": "boolean",
         "label": "Delete associated files",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 14,
+        "id": "move_associated_files"
     },
     {
         "path": "postProcessing.allowedExtensions",
@@ -1165,7 +1548,9 @@
         "type": "list",
         "label": "Allowed extensions",
         "hint": "",
-        "group": "postProcessing"
+        "group": "postProcessing",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.addShowsWithoutDir",
@@ -1173,7 +1558,10 @@
         "type": "boolean",
         "label": "Add shows without directory",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 13,
+        "id": "add_shows_wo_dir"
     },
     {
         "path": "postProcessing.createMissingShowDirs",
@@ -1181,7 +1569,10 @@
         "type": "boolean",
         "label": "Create missing show directories",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 12,
+        "id": "create_missing_show_dirs"
     },
     {
         "path": "postProcessing.renameEpisodes",
@@ -1189,7 +1580,10 @@
         "type": "boolean",
         "label": "Rename Episodes",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 11,
+        "id": "rename_episodes"
     },
     {
         "path": "postProcessing.postponeIfNoSubs",
@@ -1197,7 +1591,10 @@
         "type": "boolean",
         "label": "Postpone if no subtitle",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 10,
+        "id": "postpone_if_no_subs"
     },
     {
         "path": "postProcessing.nfoRename",
@@ -1205,7 +1602,10 @@
         "type": "boolean",
         "label": "Rename .nfo file",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 15,
+        "id": "nfo_rename"
     },
     {
         "path": "postProcessing.syncFiles",
@@ -1213,7 +1613,9 @@
         "type": "list",
         "label": "Sync files",
         "hint": "",
-        "group": "postProcessing"
+        "group": "postProcessing",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.fileTimestampTimezone",
@@ -1221,7 +1623,10 @@
         "type": "string",
         "label": "File timestamp timezone",
         "hint": "",
-        "group": "postProcessing"
+        "group": "",
+        "tab": "post_processing",
+        "order": 17,
+        "id": "file_timestamp_timezone"
     },
     {
         "path": "postProcessing.extraScripts",
@@ -1229,7 +1634,9 @@
         "type": "list",
         "label": "Extra scripts",
         "hint": "",
-        "group": "postProcessing"
+        "group": "postProcessing",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.pattern",
@@ -1237,7 +1644,9 @@
         "type": "string",
         "label": "Pattern",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.enableCustomNamingAnime",
@@ -1245,7 +1654,9 @@
         "type": "boolean",
         "label": "Enable custom naming anime",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.enableCustomNamingSports",
@@ -1253,7 +1664,9 @@
         "type": "boolean",
         "label": "Enable custom naming sports",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.enableCustomNamingAirByDate",
@@ -1261,7 +1674,9 @@
         "type": "boolean",
         "label": "Enable custom naming air by date",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.patternSports",
@@ -1269,7 +1684,9 @@
         "type": "string",
         "label": "Pattern sports",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.patternAirByDate",
@@ -1277,7 +1694,9 @@
         "type": "string",
         "label": "Pattern air by date",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.patternAnime",
@@ -1285,7 +1704,9 @@
         "type": "string",
         "label": "Pattern anime",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.animeMultiEp",
@@ -1293,7 +1714,9 @@
         "type": "integer",
         "label": "Anime multi ep",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.animeNamingType",
@@ -1301,7 +1724,9 @@
         "type": "integer",
         "label": "Anime naming type",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.multiEp",
@@ -1309,7 +1734,9 @@
         "type": "integer",
         "label": "Multi ep",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "postProcessing.naming",
+        "tab": "Episode Naming",
+        "order": 10000
     },
     {
         "path": "postProcessing.naming.stripYear",
@@ -1317,15 +1744,21 @@
         "type": "boolean",
         "label": "Strip Show Year",
         "hint": "",
-        "group": "postProcessing.naming"
+        "group": "",
+        "tab": "Episode Naming",
+        "order": 22,
+        "id": "naming_strip_year"
     },
     {
         "path": "postProcessing.downloadHandler.enabled",
         "section": "postProcessing",
         "type": "boolean",
         "label": "Enable download handler",
-        "hint": "",
-        "group": "postProcessing.downloadHandler"
+        "hint": " ",
+        "group": "",
+        "tab": "post_processing",
+        "order": 2,
+        "id": "enable_download_handler"
     },
     {
         "path": "postProcessing.downloadHandler.frequency",
@@ -1333,7 +1766,9 @@
         "type": "integer",
         "label": "Frequency",
         "hint": "",
-        "group": "postProcessing.downloadHandler"
+        "group": "postProcessing.downloadHandler",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.downloadHandler.minFrequency",
@@ -1341,7 +1776,9 @@
         "type": "integer",
         "label": "Min frequency",
         "hint": "",
-        "group": "postProcessing.downloadHandler"
+        "group": "postProcessing.downloadHandler",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "postProcessing.downloadHandler.torrentSeedRatio",
@@ -1349,7 +1786,10 @@
         "type": "number",
         "label": "Global torrent seed ratio",
         "hint": "",
-        "group": "postProcessing.downloadHandler"
+        "group": "",
+        "tab": "post_processing",
+        "order": 3,
+        "id": "torrent_seed_ratio"
     },
     {
         "path": "postProcessing.downloadHandler.torrentSeedAction",
@@ -1357,7 +1797,10 @@
         "type": "string",
         "label": "Torrent seed action",
         "hint": "",
-        "group": "postProcessing.downloadHandler"
+        "group": "",
+        "tab": "post_processing",
+        "order": 4,
+        "id": "torrent_seed_action"
     },
     {
         "path": "postProcessing.ffmpeg.checkStreams",
@@ -1365,7 +1808,10 @@
         "type": "boolean",
         "label": "Use ffprobe to validate downloaded video files for a minimum of one video and audio stream",
         "hint": "",
-        "group": "postProcessing.ffmpeg"
+        "group": "",
+        "tab": "post_processing",
+        "order": 21,
+        "id": "check_streams"
     },
     {
         "path": "postProcessing.ffmpeg.path",
@@ -1373,7 +1819,9 @@
         "type": "string",
         "label": "Path",
         "hint": "",
-        "group": "postProcessing.ffmpeg"
+        "group": "postProcessing.ffmpeg",
+        "tab": "post_processing",
+        "order": 10000
     },
     {
         "path": "search.general.randomizeProviders",
@@ -1381,7 +1829,10 @@
         "type": "boolean",
         "label": "Randomize Providers",
         "hint": "randomize the provider search order instead of going in order of placement",
-        "group": "search.general"
+        "group": "",
+        "tab": "episode-search",
+        "order": 0,
+        "id": "randomize_providers"
     },
     {
         "path": "search.general.downloadPropers",
@@ -1389,7 +1840,10 @@
         "type": "boolean",
         "label": "Download propers",
         "hint": "replace original download with \\",
-        "group": "search.general"
+        "group": "",
+        "tab": "episode-search",
+        "order": 1,
+        "id": "download_propers"
     },
     {
         "path": "search.general.checkPropersInterval",
@@ -1397,7 +1851,10 @@
         "type": "string",
         "label": "Check propers interval",
         "hint": "",
-        "group": "search.general"
+        "group": "",
+        "tab": "episode-search",
+        "order": 2,
+        "id": "check_propers_interval"
     },
     {
         "path": "search.general.propersSearchDays",
@@ -1405,7 +1862,9 @@
         "type": "integer",
         "label": "Propers search days",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.backlogDays",
@@ -1413,7 +1872,9 @@
         "type": "integer",
         "label": "Backlog days",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.backlogFrequency",
@@ -1421,7 +1882,9 @@
         "type": "integer",
         "label": "Backlog frequency",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.minBacklogFrequency",
@@ -1429,7 +1892,9 @@
         "type": "integer",
         "label": "Min backlog frequency",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.dailySearchFrequency",
@@ -1437,7 +1902,9 @@
         "type": "integer",
         "label": "Daily search frequency",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.minDailySearchFrequency",
@@ -1445,7 +1912,9 @@
         "type": "integer",
         "label": "Min daily search frequency",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.removeFromClient",
@@ -1453,7 +1922,9 @@
         "type": "boolean",
         "label": "Remove from client",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.usenetRetention",
@@ -1461,7 +1932,9 @@
         "type": "integer",
         "label": "Usenet retention",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.trackersList",
@@ -1469,7 +1942,9 @@
         "type": "list",
         "label": "Trackers list",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.allowHighPriority",
@@ -1477,7 +1952,10 @@
         "type": "boolean",
         "label": "Allow high priority",
         "hint": "set downloads of recently aired episodes to high priority",
-        "group": "search.general"
+        "group": "",
+        "tab": "episode-search",
+        "order": 3,
+        "id": "allow_high_priority"
     },
     {
         "path": "search.general.cacheTrimming",
@@ -1485,7 +1963,10 @@
         "type": "boolean",
         "label": "Cache Trimming",
         "hint": "Enable trimming of provider cache",
-        "group": "search.general"
+        "group": "",
+        "tab": "episode-search",
+        "order": 6,
+        "id": "cache_trimming"
     },
     {
         "path": "search.general.maxCacheAge",
@@ -1493,15 +1974,20 @@
         "type": "integer",
         "label": "Max cache age",
         "hint": "",
-        "group": "search.general"
+        "group": "search.general",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.general.failedDownloads.enabled",
         "section": "search",
         "type": "boolean",
         "label": "Use Failed Downloads",
-        "hint": "",
-        "group": "search.general.failedDownloads"
+        "hint": " ",
+        "group": "",
+        "tab": "episode-search",
+        "order": 4,
+        "id": "use_failed_downloads"
     },
     {
         "path": "search.general.failedDownloads.deleteFailed",
@@ -1509,7 +1995,10 @@
         "type": "boolean",
         "label": "Delete Failed",
         "hint": "",
-        "group": "search.general.failedDownloads"
+        "group": "",
+        "tab": "episode-search",
+        "order": 5,
+        "id": "delete_failed"
     },
     {
         "path": "search.filters.ignored",
@@ -1517,7 +2006,9 @@
         "type": "list",
         "label": "Ignored",
         "hint": "",
-        "group": "search.filters"
+        "group": "search.filters",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.filters.undesired",
@@ -1525,7 +2016,9 @@
         "type": "list",
         "label": "Undesired",
         "hint": "",
-        "group": "search.filters"
+        "group": "search.filters",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.filters.preferred",
@@ -1533,7 +2026,9 @@
         "type": "list",
         "label": "Preferred",
         "hint": "",
-        "group": "search.filters"
+        "group": "search.filters",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.filters.required",
@@ -1541,7 +2036,9 @@
         "type": "list",
         "label": "Required",
         "hint": "",
-        "group": "search.filters"
+        "group": "search.filters",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.filters.ignoredSubsList",
@@ -1549,7 +2046,9 @@
         "type": "list",
         "label": "Ignored subs list",
         "hint": "",
-        "group": "search.filters"
+        "group": "search.filters",
+        "tab": "episode-search",
+        "order": 10000
     },
     {
         "path": "search.filters.ignoreUnknownSubs",
@@ -1557,7 +2056,10 @@
         "type": "boolean",
         "label": "Ignore unknown subbed releases",
         "hint": "Ignore subbed releases without language names",
-        "group": "search.filters"
+        "group": "",
+        "tab": "episode-search",
+        "order": 7,
+        "id": "ignore_und_subs"
     },
     {
         "path": "notifiers.kodi.enabled",
@@ -1565,7 +2067,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send KODI commands?",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 0,
+        "id": "use_kodi"
     },
     {
         "path": "notifiers.kodi.alwaysOn",
@@ -1573,7 +2078,10 @@
         "type": "boolean",
         "label": "Always on",
         "hint": "log errors when unreachable?",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 1,
+        "id": "kodi_always_on"
     },
     {
         "path": "notifiers.kodi.notifyOnSnatch",
@@ -1581,7 +2089,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 2,
+        "id": "kodi_notify_onsnatch"
     },
     {
         "path": "notifiers.kodi.notifyOnDownload",
@@ -1589,7 +2100,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 3,
+        "id": "kodi_notify_ondownload"
     },
     {
         "path": "notifiers.kodi.notifyOnSubtitleDownload",
@@ -1597,7 +2111,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 4,
+        "id": "kodi_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.kodi.update.library",
@@ -1605,7 +2122,10 @@
         "type": "boolean",
         "label": "Update library",
         "hint": "update KODI library when a download finishes?",
-        "group": "notifiers.kodi.update"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 5,
+        "id": "kodi_update_library"
     },
     {
         "path": "notifiers.kodi.update.full",
@@ -1613,7 +2133,10 @@
         "type": "boolean",
         "label": "Full library update",
         "hint": "perform a full library update if update per-show fails?",
-        "group": "notifiers.kodi.update"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 6,
+        "id": "kodi_update_full"
     },
     {
         "path": "notifiers.kodi.update.onlyFirst",
@@ -1621,7 +2144,10 @@
         "type": "boolean",
         "label": "Only update first host",
         "hint": "only send library updates/clean to the first active host?",
-        "group": "notifiers.kodi.update"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 8,
+        "id": "kodi_update_onlyfirst"
     },
     {
         "path": "notifiers.kodi.host",
@@ -1629,7 +2155,9 @@
         "type": "list",
         "label": "Host",
         "hint": "",
-        "group": "notifiers.kodi"
+        "group": "notifiers.kodi",
+        "tab": "home-theater-nas",
+        "order": 10000
     },
     {
         "path": "notifiers.kodi.username",
@@ -1637,7 +2165,10 @@
         "type": "string",
         "label": "Username",
         "hint": "username for your KODI server (blank for none)",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 9,
+        "id": "kodi_username"
     },
     {
         "path": "notifiers.kodi.password",
@@ -1645,7 +2176,10 @@
         "type": "string",
         "label": "Password",
         "hint": "password for your KODI server (blank for none)",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 10,
+        "id": "kodi_password"
     },
     {
         "path": "notifiers.kodi.libraryCleanPending",
@@ -1653,7 +2187,9 @@
         "type": "boolean",
         "label": "Library clean pending",
         "hint": "",
-        "group": "notifiers.kodi"
+        "group": "notifiers.kodi",
+        "tab": "home-theater-nas",
+        "order": 10000
     },
     {
         "path": "notifiers.kodi.cleanLibrary",
@@ -1661,7 +2197,10 @@
         "type": "boolean",
         "label": "Clean library",
         "hint": "clean KODI library when replaces a already downloaded episode?",
-        "group": "notifiers.kodi"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 7,
+        "id": "kodi_clean_library"
     },
     {
         "path": "notifiers.plex.server.enabled",
@@ -1669,7 +2208,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Plex server notifications?",
-        "group": "notifiers.plex.server"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 11,
+        "id": "use_plex_server"
     },
     {
         "path": "notifiers.plex.server.updateLibrary",
@@ -1677,7 +2219,10 @@
         "type": "boolean",
         "label": "Update Library",
         "hint": "log errors when unreachable?",
-        "group": "notifiers.plex.server"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 15,
+        "id": "plex_update_library"
     },
     {
         "path": "notifiers.plex.server.host",
@@ -1685,7 +2230,9 @@
         "type": "list",
         "label": "Host",
         "hint": "",
-        "group": "notifiers.plex.server"
+        "group": "notifiers.plex.server",
+        "tab": "home-theater-nas",
+        "order": 10000
     },
     {
         "path": "notifiers.plex.server.https",
@@ -1693,7 +2240,10 @@
         "type": "boolean",
         "label": "HTTPS",
         "hint": "use https for plex media server requests?",
-        "group": "notifiers.plex.server"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 16,
+        "id": "plex_server_https"
     },
     {
         "path": "notifiers.plex.server.username",
@@ -1701,7 +2251,10 @@
         "type": "string",
         "label": "Username",
         "hint": "blank = no authentication",
-        "group": "notifiers.plex.server"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 13,
+        "id": "plex_server_username"
     },
     {
         "path": "notifiers.plex.server.password",
@@ -1709,15 +2262,21 @@
         "type": "string",
         "label": "Password",
         "hint": "blank = no authentication",
-        "group": "notifiers.plex.server"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 14,
+        "id": "plex_server_password"
     },
     {
         "path": "notifiers.plex.server.token",
         "section": "notifications",
         "type": "string",
         "label": "Plex Media Server Auth Token",
-        "hint": "",
-        "group": "notifiers.plex.server"
+        "hint": " ",
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 12,
+        "id": "plex_server_token"
     },
     {
         "path": "notifiers.plex.client.enabled",
@@ -1725,7 +2284,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Plex Home Theater notifications?",
-        "group": "notifiers.plex.client"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 17,
+        "id": "use_plex_client"
     },
     {
         "path": "notifiers.plex.client.username",
@@ -1733,7 +2295,10 @@
         "type": "string",
         "label": "Username",
         "hint": "blank = no authentication",
-        "group": "notifiers.plex.client"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 21,
+        "id": "plex_client_username"
     },
     {
         "path": "notifiers.plex.client.host",
@@ -1741,7 +2306,9 @@
         "type": "list",
         "label": "Host",
         "hint": "",
-        "group": "notifiers.plex.client"
+        "group": "notifiers.plex.client",
+        "tab": "home-theater-nas",
+        "order": 10000
     },
     {
         "path": "notifiers.plex.client.notifyOnSnatch",
@@ -1749,7 +2316,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.plex.client"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 18,
+        "id": "plex_notify_onsnatch"
     },
     {
         "path": "notifiers.plex.client.notifyOnDownload",
@@ -1757,7 +2327,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.plex.client"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 19,
+        "id": "plex_notify_ondownload"
     },
     {
         "path": "notifiers.plex.client.notifyOnSubtitleDownload",
@@ -1765,7 +2338,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.plex.client"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 20,
+        "id": "plex_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.emby.enabled",
@@ -1773,7 +2349,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send update commands to Emby?",
-        "group": "notifiers.emby"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 23,
+        "id": "use_emby"
     },
     {
         "path": "notifiers.emby.host",
@@ -1781,7 +2360,10 @@
         "type": "string",
         "label": "Emby IP:Port",
         "hint": "host running Emby (eg. 192.168.1.100:8096)",
-        "group": "notifiers.emby"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 24,
+        "id": "emby_host"
     },
     {
         "path": "notifiers.emby.apiKey",
@@ -1789,7 +2371,10 @@
         "type": "string",
         "label": "Api Key",
         "hint": "",
-        "group": "notifiers.emby"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 25,
+        "id": "emby_apikey"
     },
     {
         "path": "notifiers.nmj.enabled",
@@ -1797,7 +2382,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send update commands to NMJ?",
-        "group": "notifiers.nmj"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 26,
+        "id": "use_nmj"
     },
     {
         "path": "notifiers.nmj.host",
@@ -1805,7 +2393,10 @@
         "type": "string",
         "label": "Popcorn IP address",
         "hint": "IP address of Popcorn 200-series (eg. 192.168.1.100)",
-        "group": "notifiers.nmj"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 27,
+        "id": "nmj_host"
     },
     {
         "path": "notifiers.nmj.database",
@@ -1813,7 +2404,10 @@
         "type": "string",
         "label": "NMJ database",
         "hint": "automatically filled via the \\",
-        "group": "notifiers.nmj"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 28,
+        "id": "nmj_database"
     },
     {
         "path": "notifiers.nmj.mount",
@@ -1821,7 +2415,10 @@
         "type": "string",
         "label": "NMJ mount",
         "hint": "automatically filled via the \\",
-        "group": "notifiers.nmj"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 29,
+        "id": "nmj_mount"
     },
     {
         "path": "notifiers.nmjv2.enabled",
@@ -1829,7 +2426,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send popcorn hour (nmjv2) notifications?",
-        "group": "notifiers.nmjv2"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 30,
+        "id": "use_nmjv2"
     },
     {
         "path": "notifiers.nmjv2.host",
@@ -1837,7 +2437,10 @@
         "type": "string",
         "label": "Popcorn IP address",
         "hint": "IP address of Popcorn 300/400-series (eg. 192.168.1.100)",
-        "group": "notifiers.nmjv2"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 31,
+        "id": "nmjv2_host"
     },
     {
         "path": "notifiers.nmjv2.dbloc",
@@ -1845,7 +2448,10 @@
         "type": "string",
         "label": "Dbloc",
         "hint": "",
-        "group": "notifiers.nmjv2"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 33,
+        "id": "NMJV2_DBLOC_B"
     },
     {
         "path": "notifiers.nmjv2.database",
@@ -1853,7 +2459,10 @@
         "type": "string",
         "label": "NMJv2 database",
         "hint": "automatically filled via the \\",
-        "group": "notifiers.nmjv2"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 34,
+        "id": "nmjv2_database"
     },
     {
         "path": "notifiers.synologyIndex.enabled",
@@ -1861,7 +2470,10 @@
         "type": "boolean",
         "label": "HTTPS",
         "hint": "Note: requires Medusa to be running on your Synology NAS.",
-        "group": "notifiers.synologyIndex"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 35,
+        "id": "use_synoindex"
     },
     {
         "path": "notifiers.synology.enabled",
@@ -1869,7 +2481,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send notifications to the Synology Notifier?",
-        "group": "notifiers.synology"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 36,
+        "id": "use_synologynotifier"
     },
     {
         "path": "notifiers.synology.notifyOnSnatch",
@@ -1877,7 +2492,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.synology"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 37,
+        "id": "_notify_onsnatch"
     },
     {
         "path": "notifiers.synology.notifyOnDownload",
@@ -1885,7 +2503,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.synology"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 38,
+        "id": "synology_notify_ondownload"
     },
     {
         "path": "notifiers.synology.notifyOnSubtitleDownload",
@@ -1893,7 +2514,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.synology"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 39,
+        "id": "synology_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.pyTivo.enabled",
@@ -1901,7 +2525,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send notifications to pyTivo?",
-        "group": "notifiers.pyTivo"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 40,
+        "id": "use_pytivo"
     },
     {
         "path": "notifiers.pyTivo.host",
@@ -1909,7 +2536,10 @@
         "type": "string",
         "label": "pyTivo IP:Port",
         "hint": "host running pyTivo (eg. 192.168.1.1:9032)",
-        "group": "notifiers.pyTivo"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 41,
+        "id": "pytivo_host"
     },
     {
         "path": "notifiers.pyTivo.name",
@@ -1917,7 +2547,10 @@
         "type": "string",
         "label": "Tivo name",
         "hint": "value used in pyTivo Web Configuration to name the share.",
-        "group": "notifiers.pyTivo"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 43,
+        "id": "pytivo_tivo_name"
     },
     {
         "path": "notifiers.pyTivo.shareName",
@@ -1925,7 +2558,10 @@
         "type": "string",
         "label": "pyTivo share name",
         "hint": "(Messages \\& Settings >",
-        "group": "notifiers.pyTivo"
+        "group": "",
+        "tab": "home-theater-nas",
+        "order": 42,
+        "id": "pytivo_name"
     },
     {
         "path": "notifiers.growl.enabled",
@@ -1933,7 +2569,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Growl notifications?",
-        "group": "notifiers.growl"
+        "group": "",
+        "tab": "devices",
+        "order": 44,
+        "id": "use_growl_client"
     },
     {
         "path": "notifiers.growl.host",
@@ -1941,7 +2580,10 @@
         "type": "string",
         "label": "Growl IP:Port",
         "hint": "host running Growl (eg. 192.168.1.100:23053)",
-        "group": "notifiers.growl"
+        "group": "",
+        "tab": "devices",
+        "order": 48,
+        "id": "growl_host"
     },
     {
         "path": "notifiers.growl.password",
@@ -1949,7 +2591,10 @@
         "type": "string",
         "label": "Password",
         "hint": "may leave blank if Medusa is on the same host.",
-        "group": "notifiers.growl"
+        "group": "",
+        "tab": "devices",
+        "order": 49,
+        "id": "growl_password"
     },
     {
         "path": "notifiers.growl.notifyOnSnatch",
@@ -1957,7 +2602,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.growl"
+        "group": "",
+        "tab": "devices",
+        "order": 45,
+        "id": "growl_notify_onsnatch"
     },
     {
         "path": "notifiers.growl.notifyOnDownload",
@@ -1965,7 +2613,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.growl"
+        "group": "",
+        "tab": "devices",
+        "order": 46,
+        "id": "growl_notify_ondownload"
     },
     {
         "path": "notifiers.growl.notifyOnSubtitleDownload",
@@ -1973,7 +2624,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.growl"
+        "group": "",
+        "tab": "devices",
+        "order": 47,
+        "id": "growl_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.prowl.enabled",
@@ -1981,7 +2635,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Prowl notifications?",
-        "group": "notifiers.prowl"
+        "group": "",
+        "tab": "devices",
+        "order": 50,
+        "id": "use_prowl"
     },
     {
         "path": "notifiers.prowl.api",
@@ -1989,7 +2646,9 @@
         "type": "list",
         "label": "Api",
         "hint": "",
-        "group": "notifiers.prowl"
+        "group": "notifiers.prowl",
+        "tab": "devices",
+        "order": 10000
     },
     {
         "path": "notifiers.prowl.messageTitle",
@@ -1997,7 +2656,10 @@
         "type": "string",
         "label": "Prowl Message Title",
         "hint": "",
-        "group": "notifiers.prowl"
+        "group": "",
+        "tab": "devices",
+        "order": 54,
+        "id": "prowl_message_title"
     },
     {
         "path": "notifiers.prowl.priority",
@@ -2005,7 +2667,10 @@
         "type": "integer",
         "label": "Priority",
         "hint": "",
-        "group": "notifiers.prowl"
+        "group": "",
+        "tab": "devices",
+        "order": 55,
+        "id": "prowl_priority"
     },
     {
         "path": "notifiers.prowl.notifyOnSnatch",
@@ -2013,7 +2678,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.prowl"
+        "group": "",
+        "tab": "devices",
+        "order": 51,
+        "id": "prowl_notify_onsnatch"
     },
     {
         "path": "notifiers.prowl.notifyOnDownload",
@@ -2021,7 +2689,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.prowl"
+        "group": "",
+        "tab": "devices",
+        "order": 52,
+        "id": "prowl_notify_ondownload"
     },
     {
         "path": "notifiers.prowl.notifyOnSubtitleDownload",
@@ -2029,7 +2700,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.prowl"
+        "group": "",
+        "tab": "devices",
+        "order": 53,
+        "id": "prowl_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.libnotify.enabled",
@@ -2037,7 +2711,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Libnotify notifications?",
-        "group": "notifiers.libnotify"
+        "group": "",
+        "tab": "devices",
+        "order": 56,
+        "id": "use_libnotify_client"
     },
     {
         "path": "notifiers.libnotify.notifyOnSnatch",
@@ -2045,7 +2722,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.libnotify"
+        "group": "",
+        "tab": "devices",
+        "order": 57,
+        "id": "libnotify_notify_onsnatch"
     },
     {
         "path": "notifiers.libnotify.notifyOnDownload",
@@ -2053,7 +2733,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.libnotify"
+        "group": "",
+        "tab": "devices",
+        "order": 58,
+        "id": "libnotify_notify_ondownload"
     },
     {
         "path": "notifiers.libnotify.notifyOnSubtitleDownload",
@@ -2061,7 +2744,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.libnotify"
+        "group": "",
+        "tab": "devices",
+        "order": 59,
+        "id": "libnotify_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.pushover.enabled",
@@ -2069,7 +2755,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Pushover notifications?",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 60,
+        "id": "use_pushover_client"
     },
     {
         "path": "notifiers.pushover.apiKey",
@@ -2077,7 +2766,10 @@
         "type": "string",
         "label": "Pushover API Key",
         "hint": "",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 65,
+        "id": "pushover_apikey"
     },
     {
         "path": "notifiers.pushover.userKey",
@@ -2085,7 +2777,10 @@
         "type": "string",
         "label": "Pushover User Key",
         "hint": "User Key of your Pushover account",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 64,
+        "id": "pushover_userkey"
     },
     {
         "path": "notifiers.pushover.device",
@@ -2093,7 +2788,9 @@
         "type": "list",
         "label": "Device",
         "hint": "",
-        "group": "notifiers.pushover"
+        "group": "notifiers.pushover",
+        "tab": "devices",
+        "order": 10000
     },
     {
         "path": "notifiers.pushover.sound",
@@ -2101,7 +2798,10 @@
         "type": "string",
         "label": "Sound",
         "hint": "",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 66,
+        "id": "pushover_sound"
     },
     {
         "path": "notifiers.pushover.priority",
@@ -2109,7 +2809,10 @@
         "type": "integer",
         "label": "Priority",
         "hint": "",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 67,
+        "id": "pushover_priority"
     },
     {
         "path": "notifiers.pushover.notifyOnSnatch",
@@ -2117,7 +2820,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 61,
+        "id": "pushover_notify_onsnatch"
     },
     {
         "path": "notifiers.pushover.notifyOnDownload",
@@ -2125,7 +2831,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 62,
+        "id": "pushover_notify_ondownload"
     },
     {
         "path": "notifiers.pushover.notifyOnSubtitleDownload",
@@ -2133,7 +2842,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.pushover"
+        "group": "",
+        "tab": "devices",
+        "order": 63,
+        "id": "pushover_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.boxcar2.enabled",
@@ -2141,7 +2853,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send boxcar2 notifications?",
-        "group": "notifiers.boxcar2"
+        "group": "",
+        "tab": "devices",
+        "order": 68,
+        "id": "use_boxcar2"
     },
     {
         "path": "notifiers.boxcar2.accessToken",
@@ -2149,7 +2864,10 @@
         "type": "string",
         "label": "Boxcar2 Access token",
         "hint": "access token for your Boxcar account.",
-        "group": "notifiers.boxcar2"
+        "group": "",
+        "tab": "devices",
+        "order": 72,
+        "id": "boxcar2_accesstoken"
     },
     {
         "path": "notifiers.boxcar2.notifyOnSnatch",
@@ -2157,7 +2875,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.boxcar2"
+        "group": "",
+        "tab": "devices",
+        "order": 69,
+        "id": "boxcar2_notify_onsnatch"
     },
     {
         "path": "notifiers.boxcar2.notifyOnDownload",
@@ -2165,7 +2886,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.boxcar2"
+        "group": "",
+        "tab": "devices",
+        "order": 70,
+        "id": "boxcar2_notify_ondownload"
     },
     {
         "path": "notifiers.boxcar2.notifyOnSubtitleDownload",
@@ -2173,7 +2897,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.boxcar2"
+        "group": "",
+        "tab": "devices",
+        "order": 71,
+        "id": "boxcar2_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.pushalot.enabled",
@@ -2181,7 +2908,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Pushalot notifications?",
-        "group": "notifiers.pushalot"
+        "group": "",
+        "tab": "devices",
+        "order": 73,
+        "id": "use_pushalot"
     },
     {
         "path": "notifiers.pushalot.authToken",
@@ -2189,7 +2919,10 @@
         "type": "string",
         "label": "Pushalot authorization token",
         "hint": "authorization token of your Pushalot account.",
-        "group": "notifiers.pushalot"
+        "group": "",
+        "tab": "devices",
+        "order": 77,
+        "id": "pushalot_authorizationtoken"
     },
     {
         "path": "notifiers.pushalot.notifyOnSnatch",
@@ -2197,7 +2930,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.pushalot"
+        "group": "",
+        "tab": "devices",
+        "order": 74,
+        "id": "pushalot_notify_onsnatch"
     },
     {
         "path": "notifiers.pushalot.notifyOnDownload",
@@ -2205,7 +2941,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.pushalot"
+        "group": "",
+        "tab": "devices",
+        "order": 75,
+        "id": "pushalot_notify_ondownload"
     },
     {
         "path": "notifiers.pushalot.notifyOnSubtitleDownload",
@@ -2213,7 +2952,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.pushalot"
+        "group": "",
+        "tab": "devices",
+        "order": 76,
+        "id": "pushalot_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.pushbullet.enabled",
@@ -2221,7 +2963,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send pushbullet notifications?",
-        "group": "notifiers.pushbullet"
+        "group": "",
+        "tab": "devices",
+        "order": 78,
+        "id": "use_pushbullet"
     },
     {
         "path": "notifiers.pushbullet.api",
@@ -2229,7 +2974,10 @@
         "type": "string",
         "label": "Pushbullet API key",
         "hint": "API key of your Pushbullet account.",
-        "group": "notifiers.pushbullet"
+        "group": "",
+        "tab": "devices",
+        "order": 82,
+        "id": "pushbullet_api"
     },
     {
         "path": "notifiers.pushbullet.device",
@@ -2237,7 +2985,10 @@
         "type": "string",
         "label": "Device",
         "hint": "",
-        "group": "notifiers.pushbullet"
+        "group": "",
+        "tab": "devices",
+        "order": 83,
+        "id": "pushbullet_device_list"
     },
     {
         "path": "notifiers.pushbullet.notifyOnSnatch",
@@ -2245,7 +2996,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.pushbullet"
+        "group": "",
+        "tab": "devices",
+        "order": 79,
+        "id": "pushbullet_notify_onsnatch"
     },
     {
         "path": "notifiers.pushbullet.notifyOnDownload",
@@ -2253,7 +3007,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.pushbullet"
+        "group": "",
+        "tab": "devices",
+        "order": 80,
+        "id": "pushbullet_notify_ondownload"
     },
     {
         "path": "notifiers.pushbullet.notifyOnSubtitleDownload",
@@ -2261,7 +3018,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.pushbullet"
+        "group": "",
+        "tab": "devices",
+        "order": 81,
+        "id": "pushbullet_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.join.enabled",
@@ -2269,7 +3029,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send join notifications?",
-        "group": "notifiers.join"
+        "group": "",
+        "tab": "devices",
+        "order": 84,
+        "id": "use_join"
     },
     {
         "path": "notifiers.join.api",
@@ -2277,7 +3040,10 @@
         "type": "string",
         "label": "Join API key",
         "hint": "API key of your Join account.",
-        "group": "notifiers.join"
+        "group": "",
+        "tab": "devices",
+        "order": 88,
+        "id": "join_api"
     },
     {
         "path": "notifiers.join.device",
@@ -2285,7 +3051,10 @@
         "type": "string",
         "label": "Join Device ID(s) key",
         "hint": "Enter DeviceID of the device(s) you wish to send notifications to, comma separated if using multiple.",
-        "group": "notifiers.join"
+        "group": "",
+        "tab": "devices",
+        "order": 89,
+        "id": "join_device"
     },
     {
         "path": "notifiers.join.notifyOnSnatch",
@@ -2293,7 +3062,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.join"
+        "group": "",
+        "tab": "devices",
+        "order": 85,
+        "id": "join_notify_onsnatch"
     },
     {
         "path": "notifiers.join.notifyOnDownload",
@@ -2301,7 +3073,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.join"
+        "group": "",
+        "tab": "devices",
+        "order": 86,
+        "id": "join_notify_ondownload"
     },
     {
         "path": "notifiers.join.notifyOnSubtitleDownload",
@@ -2309,7 +3084,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.join"
+        "group": "",
+        "tab": "devices",
+        "order": 87,
+        "id": "join_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.freemobile.enabled",
@@ -2317,7 +3095,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send SMS notifications?",
-        "group": "notifiers.freemobile"
+        "group": "",
+        "tab": "devices",
+        "order": 90,
+        "id": "use_freemobile"
     },
     {
         "path": "notifiers.freemobile.api",
@@ -2325,7 +3106,10 @@
         "type": "string",
         "label": "Free Mobile API Key",
         "hint": "Find your API Key in your customer portal.",
-        "group": "notifiers.freemobile"
+        "group": "",
+        "tab": "devices",
+        "order": 95,
+        "id": "freemobile_apikey"
     },
     {
         "path": "notifiers.freemobile.id",
@@ -2333,7 +3117,10 @@
         "type": "string",
         "label": "Free Mobile customer ID",
         "hint": "It\\",
-        "group": "notifiers.freemobile"
+        "group": "",
+        "tab": "devices",
+        "order": 94,
+        "id": "freemobile_id"
     },
     {
         "path": "notifiers.freemobile.notifyOnSnatch",
@@ -2341,7 +3128,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send an SMS when a download starts?",
-        "group": "notifiers.freemobile"
+        "group": "",
+        "tab": "devices",
+        "order": 91,
+        "id": "freemobile_notify_onsnatch"
     },
     {
         "path": "notifiers.freemobile.notifyOnDownload",
@@ -2349,7 +3139,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send an SMS when a download finishes?",
-        "group": "notifiers.freemobile"
+        "group": "",
+        "tab": "devices",
+        "order": 92,
+        "id": "freemobile_notify_ondownload"
     },
     {
         "path": "notifiers.freemobile.notifyOnSubtitleDownload",
@@ -2357,7 +3150,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send an SMS when subtitles are downloaded?",
-        "group": "notifiers.freemobile"
+        "group": "",
+        "tab": "devices",
+        "order": 93,
+        "id": "freemobile_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.telegram.enabled",
@@ -2365,7 +3161,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Telegram notifications?",
-        "group": "notifiers.telegram"
+        "group": "",
+        "tab": "devices",
+        "order": 96,
+        "id": "use_telegram"
     },
     {
         "path": "notifiers.telegram.api",
@@ -2373,7 +3172,10 @@
         "type": "string",
         "label": "Bot API token",
         "hint": "Contact @BotFather on Telegram to set up one",
-        "group": "notifiers.telegram"
+        "group": "",
+        "tab": "devices",
+        "order": 101,
+        "id": "telegram_apikey"
     },
     {
         "path": "notifiers.telegram.id",
@@ -2381,7 +3183,10 @@
         "type": "string",
         "label": "User/group ID",
         "hint": "Contact @myidbot on Telegram to get an ID",
-        "group": "notifiers.telegram"
+        "group": "",
+        "tab": "devices",
+        "order": 100,
+        "id": "telegram_id"
     },
     {
         "path": "notifiers.telegram.notifyOnSnatch",
@@ -2389,7 +3194,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "Send a message when a download starts??",
-        "group": "notifiers.telegram"
+        "group": "",
+        "tab": "devices",
+        "order": 97,
+        "id": "telegram_notify_onsnatch"
     },
     {
         "path": "notifiers.telegram.notifyOnDownload",
@@ -2397,7 +3205,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a message when a download finishes?",
-        "group": "notifiers.telegram"
+        "group": "",
+        "tab": "devices",
+        "order": 98,
+        "id": "telegram_notify_ondownload"
     },
     {
         "path": "notifiers.telegram.notifyOnSubtitleDownload",
@@ -2405,7 +3216,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a message when subtitles are downloaded?",
-        "group": "notifiers.telegram"
+        "group": "",
+        "tab": "devices",
+        "order": 99,
+        "id": "telegram_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.discord.enabled",
@@ -2413,7 +3227,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Discord notifications?",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 102,
+        "id": "use_discord"
     },
     {
         "path": "notifiers.discord.webhook",
@@ -2421,7 +3238,10 @@
         "type": "string",
         "label": "Channel webhook",
         "hint": "Add a webhook to a channel, use the returned url here",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 106,
+        "id": "discord_webhook"
     },
     {
         "path": "notifiers.discord.tts",
@@ -2429,7 +3249,10 @@
         "type": "boolean",
         "label": "Text to speech",
         "hint": "Use discord text to speech feature",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 107,
+        "id": "discord_tts"
     },
     {
         "path": "notifiers.discord.overrideAvatar",
@@ -2437,7 +3260,10 @@
         "type": "boolean",
         "label": "Override webhook avatar",
         "hint": "Override Discords default avatar with a Medusa icon",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 108,
+        "id": "override_avatar"
     },
     {
         "path": "notifiers.discord.notifyOnSnatch",
@@ -2445,7 +3271,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "Send a message when a download starts??",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 103,
+        "id": "discord_notify_onsnatch"
     },
     {
         "path": "notifiers.discord.notifyOnDownload",
@@ -2453,7 +3282,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a message when a download finishes?",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 104,
+        "id": "discord_notify_ondownload"
     },
     {
         "path": "notifiers.discord.notifyOnSubtitleDownload",
@@ -2461,7 +3293,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a message when subtitles are downloaded?",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 105,
+        "id": "discord_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.discord.name",
@@ -2469,7 +3304,10 @@
         "type": "string",
         "label": "Bot username",
         "hint": "Create a username for the Discord Bot to use",
-        "group": "notifiers.discord"
+        "group": "",
+        "tab": "devices",
+        "order": 109,
+        "id": "discord_name"
     },
     {
         "path": "notifiers.twitter.enabled",
@@ -2477,7 +3315,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Should Medusa post tweets on Twitter?",
-        "group": "notifiers.twitter"
+        "group": "",
+        "tab": "social",
+        "order": 110,
+        "id": "use_twitter"
     },
     {
         "path": "notifiers.twitter.dmto",
@@ -2485,7 +3326,10 @@
         "type": "string",
         "label": "Send DM to",
         "hint": "Twitter account to send Direct Messages to (must follow you)",
-        "group": "notifiers.twitter"
+        "group": "",
+        "tab": "social",
+        "order": 115,
+        "id": "twitter_dmto"
     },
     {
         "path": "notifiers.twitter.prefix",
@@ -2493,7 +3337,9 @@
         "type": "string",
         "label": "Prefix",
         "hint": "",
-        "group": "notifiers.twitter"
+        "group": "notifiers.twitter",
+        "tab": "social",
+        "order": 10000
     },
     {
         "path": "notifiers.twitter.directMessage",
@@ -2501,7 +3347,10 @@
         "type": "boolean",
         "label": "Send direct message",
         "hint": "send a notification via Direct Message, not via status update",
-        "group": "notifiers.twitter"
+        "group": "",
+        "tab": "social",
+        "order": 114,
+        "id": "twitter_usedm"
     },
     {
         "path": "notifiers.twitter.notifyOnSnatch",
@@ -2509,7 +3358,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send an SMS when a download starts?",
-        "group": "notifiers.twitter"
+        "group": "",
+        "tab": "social",
+        "order": 111,
+        "id": "twitter_notify_onsnatch"
     },
     {
         "path": "notifiers.twitter.notifyOnDownload",
@@ -2517,7 +3369,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send an SMS when a download finishes?",
-        "group": "notifiers.twitter"
+        "group": "",
+        "tab": "social",
+        "order": 112,
+        "id": "twitter_notify_ondownload"
     },
     {
         "path": "notifiers.twitter.notifyOnSubtitleDownload",
@@ -2525,7 +3380,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send an SMS when subtitles are downloaded?",
-        "group": "notifiers.twitter"
+        "group": "",
+        "tab": "social",
+        "order": 113,
+        "id": "twitter_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.trakt.enabled",
@@ -2533,7 +3391,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Trakt.tv notifications?",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 117,
+        "id": "use_trakt"
     },
     {
         "path": "notifiers.trakt.pinUrl",
@@ -2541,7 +3402,9 @@
         "type": "string",
         "label": "Pin url",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "notifiers.trakt",
+        "tab": "social",
+        "order": 10000
     },
     {
         "path": "notifiers.trakt.username",
@@ -2549,7 +3412,9 @@
         "type": "string",
         "label": "Username",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "notifiers.trakt",
+        "tab": "social",
+        "order": 10000
     },
     {
         "path": "notifiers.trakt.accessToken",
@@ -2557,7 +3422,9 @@
         "type": "string",
         "label": "Access token",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "notifiers.trakt",
+        "tab": "social",
+        "order": 10000
     },
     {
         "path": "notifiers.trakt.timeout",
@@ -2565,7 +3432,10 @@
         "type": "integer",
         "label": "API Timeout",
         "hint": "Seconds to wait for Trakt API to respond. (Use 0 to wait forever)",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 118,
+        "id": "trakt_timeout"
     },
     {
         "path": "notifiers.trakt.defaultIndexer",
@@ -2573,7 +3443,10 @@
         "type": "integer",
         "label": "Default indexer",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 119,
+        "id": "trakt_default_indexer"
     },
     {
         "path": "notifiers.trakt.sync",
@@ -2581,7 +3454,10 @@
         "type": "boolean",
         "label": "Sync libraries",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 120,
+        "id": "trakt_sync"
     },
     {
         "path": "notifiers.trakt.syncRemove",
@@ -2589,7 +3465,9 @@
         "type": "boolean",
         "label": "Sync remove",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "notifiers.trakt",
+        "tab": "social",
+        "order": 10000
     },
     {
         "path": "notifiers.trakt.syncWatchlist",
@@ -2597,7 +3475,10 @@
         "type": "boolean",
         "label": "Sync watchlist",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 122,
+        "id": "trakt_sync_watchlist"
     },
     {
         "path": "notifiers.trakt.syncToWatchlist",
@@ -2605,7 +3486,10 @@
         "type": "boolean",
         "label": "Sync medusa shows to your trakt watchlist",
         "hint": "Additionallly to adding shows from your watchlist to medusa, add shows from medusa to your watchlist",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 124,
+        "id": "sync_to_watchlist"
     },
     {
         "path": "notifiers.trakt.methodAdd",
@@ -2613,7 +3497,10 @@
         "type": "integer",
         "label": "Method add",
         "hint": "",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 123,
+        "id": "trakt_method_add"
     },
     {
         "path": "notifiers.trakt.removeWatchlist",
@@ -2621,7 +3508,10 @@
         "type": "boolean",
         "label": "Remove episode",
         "hint": "remove an episode from your watchlist after it\\",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 125,
+        "id": "trakt_remove_watchlist"
     },
     {
         "path": "notifiers.trakt.removeSerieslist",
@@ -2629,7 +3519,10 @@
         "type": "boolean",
         "label": "Remove series",
         "hint": "remove the whole series from your watchlist after any download.",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 126,
+        "id": "trakt_remove_serieslist"
     },
     {
         "path": "notifiers.trakt.removeShowFromApplication",
@@ -2637,7 +3530,10 @@
         "type": "boolean",
         "label": "Remove watched show",
         "hint": "remove the show from Medusa if it\\",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 127,
+        "id": "trakt_remove_show_from_application"
     },
     {
         "path": "notifiers.trakt.startPaused",
@@ -2645,7 +3541,10 @@
         "type": "boolean",
         "label": "Start paused",
         "hint": "shows grabbed from your trakt watchlist start paused.",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 128,
+        "id": "trakt_start_paused"
     },
     {
         "path": "notifiers.trakt.blacklistName",
@@ -2653,7 +3552,10 @@
         "type": "string",
         "label": "Trakt blackList name",
         "hint": "Name(slug) of List on Trakt for blacklisting show on \\",
-        "group": "notifiers.trakt"
+        "group": "",
+        "tab": "social",
+        "order": 129,
+        "id": "trakt_blacklist_name"
     },
     {
         "path": "notifiers.email.enabled",
@@ -2661,7 +3563,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send email notifications?",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 130,
+        "id": "use_email"
     },
     {
         "path": "notifiers.email.host",
@@ -2669,7 +3574,10 @@
         "type": "string",
         "label": "SMTP host",
         "hint": "hostname of your SMTP email server.",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 134,
+        "id": "email_host"
     },
     {
         "path": "notifiers.email.port",
@@ -2677,7 +3585,10 @@
         "type": "integer",
         "label": "SMTP port",
         "hint": "port number used to connect to your SMTP host.",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 135,
+        "id": "email_port"
     },
     {
         "path": "notifiers.email.from",
@@ -2685,7 +3596,10 @@
         "type": "string",
         "label": "SMTP from",
         "hint": "sender email address, some hosts require a real address.",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 136,
+        "id": "email_from"
     },
     {
         "path": "notifiers.email.tls",
@@ -2693,7 +3607,10 @@
         "type": "boolean",
         "label": "Use TLS",
         "hint": "check to use TLS encryption.",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 137,
+        "id": "email_tls"
     },
     {
         "path": "notifiers.email.username",
@@ -2701,7 +3618,10 @@
         "type": "string",
         "label": "SMTP username",
         "hint": "(optional) your SMTP server username.",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 138,
+        "id": "email_username"
     },
     {
         "path": "notifiers.email.password",
@@ -2709,7 +3629,10 @@
         "type": "string",
         "label": "SMTP password",
         "hint": "(optional) your SMTP server password.",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 139,
+        "id": "email_password"
     },
     {
         "path": "notifiers.email.addressList",
@@ -2717,7 +3640,9 @@
         "type": "list",
         "label": "Address list",
         "hint": "",
-        "group": "notifiers.email"
+        "group": "notifiers.email",
+        "tab": "social",
+        "order": 10000
     },
     {
         "path": "notifiers.email.subject",
@@ -2725,7 +3650,10 @@
         "type": "string",
         "label": "Email Subject",
         "hint": "",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 140,
+        "id": "email_subject"
     },
     {
         "path": "notifiers.email.notifyOnSnatch",
@@ -2733,7 +3661,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "Send a message when a download starts??",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 131,
+        "id": "email_notify_onsnatch"
     },
     {
         "path": "notifiers.email.notifyOnDownload",
@@ -2741,7 +3672,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a message when a download finishes?",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 132,
+        "id": "email_notify_ondownload"
     },
     {
         "path": "notifiers.email.notifyOnSubtitleDownload",
@@ -2749,7 +3683,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a message when subtitles are downloaded?",
-        "group": "notifiers.email"
+        "group": "",
+        "tab": "social",
+        "order": 133,
+        "id": "email_notify_onsubtitledownload"
     },
     {
         "path": "notifiers.slack.enabled",
@@ -2757,7 +3694,10 @@
         "type": "boolean",
         "label": "Enable",
         "hint": "Send Slack notifications?",
-        "group": "notifiers.slack"
+        "group": "",
+        "tab": "social",
+        "order": 141,
+        "id": "use_slack_client"
     },
     {
         "path": "notifiers.slack.webhook",
@@ -2765,7 +3705,10 @@
         "type": "string",
         "label": "Slack Incoming Webhook",
         "hint": "Create an incoming webhook, to communicate with your slack channel.",
-        "group": "notifiers.slack"
+        "group": "",
+        "tab": "social",
+        "order": 145,
+        "id": "slack_webhook"
     },
     {
         "path": "notifiers.slack.notifyOnSnatch",
@@ -2773,7 +3716,10 @@
         "type": "boolean",
         "label": "Notify on snatch",
         "hint": "send a notification when a download starts?",
-        "group": "notifiers.slack"
+        "group": "",
+        "tab": "social",
+        "order": 142,
+        "id": "slack_notify_onsnatch"
     },
     {
         "path": "notifiers.slack.notifyOnDownload",
@@ -2781,7 +3727,10 @@
         "type": "boolean",
         "label": "Notify on download",
         "hint": "send a notification when a download finishes?",
-        "group": "notifiers.slack"
+        "group": "",
+        "tab": "social",
+        "order": 143,
+        "id": "slack_notify_ondownload"
     },
     {
         "path": "notifiers.slack.notifyOnSubtitleDownload",
@@ -2789,7 +3738,10 @@
         "type": "boolean",
         "label": "Notify on subtitle download",
         "hint": "send a notification when subtitles are downloaded?",
-        "group": "notifiers.slack"
+        "group": "",
+        "tab": "social",
+        "order": 144,
+        "id": "slack_notify_onsubtitledownload"
     },
     {
         "path": "layout.comingEps.missedRange",
@@ -2797,7 +3749,10 @@
         "type": "integer",
         "label": "Missed episodes range",
         "hint": "",
-        "group": "layout.comingEps"
+        "group": "",
+        "tab": "interface",
+        "order": 30,
+        "id": "coming_eps_missed_range duration"
     },
     {
         "path": "layout.comingEps.layout",
@@ -2805,7 +3760,9 @@
         "type": "string",
         "label": "Layout",
         "hint": "",
-        "group": "layout.comingEps"
+        "group": "layout.comingEps",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.comingEps.sort",
@@ -2813,7 +3770,9 @@
         "type": "string",
         "label": "Sort",
         "hint": "",
-        "group": "layout.comingEps"
+        "group": "layout.comingEps",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.comingEps.displayPaused",
@@ -2821,7 +3780,9 @@
         "type": "boolean",
         "label": "Display paused",
         "hint": "",
-        "group": "layout.comingEps"
+        "group": "layout.comingEps",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.schedule",
@@ -2830,7 +3791,9 @@
         "label": "Schedule",
         "hint": "",
         "group": "layout",
-        "options": ["poster", "banner", "list", "calendar"]
+        "options": ["poster", "banner", "list", "calendar"],
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.history",
@@ -2839,7 +3802,9 @@
         "label": "History",
         "hint": "",
         "group": "layout",
-        "options": ["compact", "detailed"]
+        "options": ["compact", "detailed"],
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.home",
@@ -2848,7 +3813,9 @@
         "label": "Home",
         "hint": "",
         "group": "layout",
-        "options": ["poster", "small", "banner", "simple", "coverflow"]
+        "options": ["poster", "small", "banner", "simple", "coverflow"],
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.show.specials",
@@ -2856,7 +3823,9 @@
         "type": "boolean",
         "label": "Specials",
         "hint": "",
-        "group": "layout.show"
+        "group": "layout.show",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.show.showListOrder",
@@ -2864,7 +3833,9 @@
         "type": "list",
         "label": "Show list order",
         "hint": "",
-        "group": "layout.show"
+        "group": "layout.show",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.show.pagination.enable",
@@ -2872,7 +3843,10 @@
         "type": "boolean",
         "label": "Use table pagination",
         "hint": "",
-        "group": "layout.show.pagination"
+        "group": "",
+        "tab": "interface",
+        "order": 37,
+        "id": "show_pagination"
     },
     {
         "path": "layout.wide",
@@ -2880,7 +3854,10 @@
         "type": "boolean",
         "label": "Use wider layout",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 25,
+        "id": "layout_wide"
     },
     {
         "path": "layout.posterSortdir",
@@ -2888,15 +3865,20 @@
         "type": "integer",
         "label": "Poster sortdir",
         "hint": "",
-        "group": "layout"
+        "group": "layout",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.themeName",
         "section": "general",
         "type": "string",
-        "label": "Theme name",
+        "label": "Theme",
         "hint": "",
-        "group": "layout"
+        "group": "User Interface",
+        "tab": "interface",
+        "order": 24,
+        "id": "theme_name"
     },
     {
         "path": "layout.timezoneDisplay",
@@ -2904,7 +3886,10 @@
         "type": "string",
         "label": "Timezone display",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 36,
+        "id": "timezone_display_network"
     },
     {
         "path": "layout.trimZero",
@@ -2912,7 +3897,10 @@
         "type": "boolean",
         "label": "Trim zero padding",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 32,
+        "id": "trim_zero"
     },
     {
         "path": "layout.sortArticle",
@@ -2920,7 +3908,10 @@
         "type": "boolean",
         "label": "Sort with 'The' 'A', 'An'",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 28,
+        "id": "sort_article"
     },
     {
         "path": "layout.fuzzyDating",
@@ -2928,7 +3919,10 @@
         "type": "boolean",
         "label": "Display fuzzy dates",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 31,
+        "id": "fuzzy_dating"
     },
     {
         "path": "layout.posterSortby",
@@ -2936,7 +3930,9 @@
         "type": "string",
         "label": "Poster sortby",
         "hint": "",
-        "group": "layout"
+        "group": "layout",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.historyLimit",
@@ -2944,7 +3940,9 @@
         "type": "string",
         "label": "History limit",
         "hint": "",
-        "group": "layout"
+        "group": "layout",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.fanartBackground",
@@ -2952,7 +3950,10 @@
         "type": "boolean",
         "label": "Show fanart in the background",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 26,
+        "id": "fanart_background"
     },
     {
         "path": "layout.fanartBackgroundOpacity",
@@ -2960,7 +3961,10 @@
         "type": "number",
         "label": "Fanart transparency",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 27,
+        "id": "fanart_background_opacity duration"
     },
     {
         "path": "layout.backlogOverview.period",
@@ -2968,7 +3972,9 @@
         "type": "string",
         "label": "Period",
         "hint": "",
-        "group": "layout.backlogOverview"
+        "group": "layout.backlogOverview",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.backlogOverview.status",
@@ -2976,7 +3982,9 @@
         "type": "string",
         "label": "Status",
         "hint": "",
-        "group": "layout.backlogOverview"
+        "group": "layout.backlogOverview",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.timeStyle",
@@ -2984,7 +3992,10 @@
         "type": "string",
         "label": "Time style",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 34,
+        "id": "time_preset"
     },
     {
         "path": "layout.dateStyle",
@@ -2992,7 +4003,10 @@
         "type": "string",
         "label": "Date style",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 33,
+        "id": "date_preset"
     },
     {
         "path": "layout.selectedRootIndex",
@@ -3000,7 +4014,9 @@
         "type": "integer",
         "label": "Selected root index",
         "hint": "",
-        "group": "layout"
+        "group": "layout",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.animeSplitHome",
@@ -3008,7 +4024,9 @@
         "type": "boolean",
         "label": "Anime split home",
         "hint": "",
-        "group": "layout"
+        "group": "layout",
+        "tab": "interface",
+        "order": 10000
     },
     {
         "path": "layout.splitHomeInTabs",
@@ -3016,7 +4034,10 @@
         "type": "boolean",
         "label": "Split home in tabs",
         "hint": "",
-        "group": "layout"
+        "group": "",
+        "tab": "interface",
+        "order": 29,
+        "id": "split_home_in_tabs"
     },
     {
         "path": "anime.anidb.enabled",
@@ -3024,7 +4045,10 @@
         "type": "boolean",
         "label": "Use AniDB",
         "hint": "",
-        "group": "anime.anidb"
+        "group": "",
+        "tab": "anidb_settings",
+        "order": 0,
+        "id": "use_anidb"
     },
     {
         "path": "anime.anidb.username",
@@ -3032,7 +4056,10 @@
         "type": "string",
         "label": "AniDB Username",
         "hint": "",
-        "group": "anime.anidb"
+        "group": "",
+        "tab": "anidb_settings",
+        "order": 1,
+        "id": "anidb_username"
     },
     {
         "path": "anime.anidb.password",
@@ -3040,7 +4067,10 @@
         "type": "string",
         "label": "AniDB Password",
         "hint": "",
-        "group": "anime.anidb"
+        "group": "",
+        "tab": "anidb_settings",
+        "order": 2,
+        "id": "anidb_password"
     },
     {
         "path": "anime.anidb.useMylist",
@@ -3048,7 +4078,9 @@
         "type": "boolean",
         "label": "Use mylist",
         "hint": "",
-        "group": "anime.anidb"
+        "group": "anime.anidb",
+        "tab": "anidb_settings",
+        "order": 10000
     },
     {
         "path": "anime.autoAnimeToList",
@@ -3056,7 +4088,10 @@
         "type": "boolean",
         "label": "Connect anime to Anime list",
         "hint": "",
-        "group": "anime"
+        "group": "",
+        "tab": "look_and_feel",
+        "order": 4,
+        "id": "auto_anime_to_list"
     },
     {
         "path": "anime.showlistDefaultAnime",
@@ -3064,15 +4099,9 @@
         "type": "list",
         "label": "Showlist default anime",
         "hint": "",
-        "group": "anime"
-    },
-    {
-        "path": "subtitles.multi",
-        "section": "subtitles",
-        "type": "boolean",
-        "label": "Multi",
-        "hint": "",
-        "group": "subtitles"
+        "group": "anime",
+        "tab": "look_and_feel",
+        "order": 10000
     },
     {
         "path": "subtitles.enabled",
@@ -3080,7 +4109,10 @@
         "type": "boolean",
         "label": "Search Subtitles",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 0,
+        "id": "search_subtitles"
     },
     {
         "path": "subtitles.services",
@@ -3088,7 +4120,10 @@
         "type": "list",
         "label": "Services",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_plugin",
+        "order": 12,
+        "id": "service_order_list"
     },
     {
         "path": "subtitles.languages",
@@ -3096,7 +4131,9 @@
         "type": "list",
         "label": "Languages",
         "hint": "",
-        "group": "subtitles"
+        "group": "subtitles",
+        "tab": "subtitles_search",
+        "order": 10000
     },
     {
         "path": "subtitles.stopAtFirst",
@@ -3104,7 +4141,10 @@
         "type": "boolean",
         "label": "Download only one language (any)",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 1,
+        "id": "subtitles_stop_at_first"
     },
     {
         "path": "subtitles.eraseCache",
@@ -3112,7 +4152,10 @@
         "type": "boolean",
         "label": "Erase subtitles cache on next boot",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 2,
+        "id": "subtitles_erase_cache"
     },
     {
         "path": "subtitles.location",
@@ -3120,7 +4163,10 @@
         "type": "string",
         "label": "Subtitle Directory",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 3,
+        "id": "subtitles_dir"
     },
     {
         "path": "subtitles.finderFrequency",
@@ -3128,15 +4174,21 @@
         "type": "integer",
         "label": "Subtitle Find Frequency",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 4,
+        "id": "subtitles_finder_frequency"
     },
     {
         "path": "subtitles.perfectMatch",
         "section": "subtitles",
         "type": "boolean",
         "label": "Perfect matches",
-        "hint": "",
-        "group": "subtitles"
+        "hint": " ",
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 5,
+        "id": "subtitles_perfect_match"
     },
     {
         "path": "subtitles.logHistory",
@@ -3144,7 +4196,10 @@
         "type": "boolean",
         "label": "Subtitles History",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 6,
+        "id": "subtitles_history"
     },
     {
         "path": "subtitles.multiLanguage",
@@ -3152,31 +4207,43 @@
         "type": "boolean",
         "label": "Subtitles Multi-Language",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 7,
+        "id": "subtitles_multi"
     },
     {
         "path": "subtitles.keepOnlyWanted",
         "section": "subtitles",
         "type": "boolean",
         "label": "Delete unwanted subtitles",
-        "hint": "",
-        "group": "subtitles"
+        "hint": " ",
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 8,
+        "id": "subtitles_keep_only_wanted"
     },
     {
         "path": "subtitles.ignoreEmbeddedSubs",
         "section": "subtitles",
         "type": "boolean",
         "label": "Embedded Subtitles",
-        "hint": "",
-        "group": "subtitles"
+        "hint": " ",
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 9,
+        "id": "embedded_subtitles_all"
     },
     {
         "path": "subtitles.acceptUnknownEmbeddedSubs",
         "section": "subtitles",
         "type": "boolean",
         "label": "Unknown language",
-        "hint": "",
-        "group": "subtitles"
+        "hint": " ",
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 10,
+        "id": "embedded_subtitles_unknown_lang"
     },
     {
         "path": "subtitles.hearingImpaired",
@@ -3184,7 +4251,10 @@
         "type": "boolean",
         "label": "Hearing Impaired Subtitles",
         "hint": "",
-        "group": "subtitles"
+        "group": "",
+        "tab": "subtitles_search",
+        "order": 11,
+        "id": "subtitles_hearing_impaired"
     },
     {
         "path": "subtitles.preScripts",
@@ -3192,7 +4262,9 @@
         "type": "list",
         "label": "Pre scripts",
         "hint": "",
-        "group": "subtitles"
+        "group": "subtitles",
+        "tab": "subtitles_search",
+        "order": 10000
     },
     {
         "path": "subtitles.extraScripts",
@@ -3200,7 +4272,9 @@
         "type": "list",
         "label": "Extra scripts",
         "hint": "",
-        "group": "subtitles"
+        "group": "subtitles",
+        "tab": "subtitles_search",
+        "order": 10000
     },
     {
         "path": "subtitles.wikiUrl",
@@ -3208,7 +4282,9 @@
         "type": "string",
         "label": "Wiki url",
         "hint": "",
-        "group": "subtitles"
+        "group": "subtitles",
+        "tab": "subtitles_search",
+        "order": 10000
     },
     {
         "path": "subtitles.providerLogins.addic7ed.user",
@@ -3216,7 +4292,10 @@
         "type": "string",
         "label": "Addic7ed User ID",
         "hint": "",
-        "group": "subtitles.providerLogins.addic7ed"
+        "group": "",
+        "tab": "plugin_settings",
+        "order": 14,
+        "id": "addic7ed_username"
     },
     {
         "path": "subtitles.providerLogins.addic7ed.pass",
@@ -3224,7 +4303,10 @@
         "type": "string",
         "label": "Addic7ed Password",
         "hint": "",
-        "group": "subtitles.providerLogins.addic7ed"
+        "group": "",
+        "tab": "plugin_settings",
+        "order": 15,
+        "id": "addic7ed_password"
     },
     {
         "path": "subtitles.providerLogins.legendastv.user",
@@ -3232,7 +4314,10 @@
         "type": "string",
         "label": "Legendastv User Name",
         "hint": "",
-        "group": "subtitles.providerLogins.legendastv"
+        "group": "",
+        "tab": "plugin_settings",
+        "order": 18,
+        "id": "legandas_username"
     },
     {
         "path": "subtitles.providerLogins.legendastv.pass",
@@ -3240,7 +4325,10 @@
         "type": "string",
         "label": "Legendastv Password",
         "hint": "",
-        "group": "subtitles.providerLogins.legendastv"
+        "group": "",
+        "tab": "plugin_settings",
+        "order": 19,
+        "id": "legandas_password"
     },
     {
         "path": "subtitles.providerLogins.opensubtitles.user",
@@ -3248,7 +4336,10 @@
         "type": "string",
         "label": "Opensubtitles User Name",
         "hint": "",
-        "group": "subtitles.providerLogins.opensubtitles"
+        "group": "",
+        "tab": "plugin_settings",
+        "order": 16,
+        "id": "opensubtitles_username"
     },
     {
         "path": "subtitles.providerLogins.opensubtitles.pass",
@@ -3256,6 +4347,9 @@
         "type": "string",
         "label": "Opensubtitles Password",
         "hint": "",
-        "group": "subtitles.providerLogins.opensubtitles"
+        "group": "",
+        "tab": "plugin_settings",
+        "order": 17,
+        "id": "opensubtitles_password"
     }
 ]

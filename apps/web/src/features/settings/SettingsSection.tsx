@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { BackupRestore } from "./BackupRestore";
 import { ConfigurationForm } from "./ConfigurationForm";
 import { ConnectionTests } from "./ConnectionTests";
-import { LibraryDefaults } from "./LibraryDefaults";
 import { MetadataSettings } from "./MetadataSettings";
 import { NamingPreview } from "./NamingPreview";
 import { ProvidersPage } from "./ProvidersPage";
@@ -10,51 +9,59 @@ import { ProwlarrImport } from "./ProwlarrImport";
 import { ServiceOrder } from "./ServiceOrder";
 import { TraktConnection } from "./TraktConnection";
 import { ShowNotifications } from "./ShowNotifications";
+import { GuessitTest } from "./GuessitTest";
 import { fields, getPath, mergeSections, type ConfigObject } from "./configuration";
 
 export function SettingsSection({
   section,
+  tab,
   title,
   configuration,
 }: {
   section: string;
+  tab: string;
   title: string;
   configuration: ConfigObject;
 }) {
   const data = mergeSections(configuration);
   const specs = fields.filter(
-    (spec) =>
-      spec.section === section &&
-      !["rootDirs", "showDefaults.quality", "subtitles.services"].includes(spec.path),
+    (spec) => spec.section === section && spec.tab === tab && spec.path !== "subtitles.services",
   );
+  const unique = `${section}/${tab}`;
   const before: Record<string, ReactNode> = {
-    general: <LibraryDefaults config={data} constants={configuration.consts} />,
-    backuprestore: <BackupRestore />,
-    providers: <ProvidersPage />,
-    subtitles: <ServiceOrder services={getPath(data, "subtitles.services")} />,
+    "backuprestore/backup": <BackupRestore mode="backup" />,
+    "backuprestore/restore": <BackupRestore mode="restore" />,
+    "subtitles/subtitles_plugin": <ServiceOrder services={getPath(data, "subtitles.services")} />,
+    "postProcessing/metadata": <MetadataSettings metadata={configuration.metadata} />,
+    "postProcessing/guessit": <GuessitTest />,
   };
   const after: Record<string, ReactNode> = {
-    providers: <ProwlarrImport config={data} />,
-    search: <ConnectionTests section={section} config={data} />,
-    notifications: (
+    "providers/custom_prowlarr_providers": <ProwlarrImport config={data} />,
+    "search/nzb-search": <ConnectionTests section="search" tab={tab} config={data} />,
+    "search/torrent-search": <ConnectionTests section="search" tab={tab} config={data} />,
+    "notifications/home-theater-nas": (
+      <ConnectionTests section="notifications" tab={tab} config={data} />
+    ),
+    "notifications/devices": <ConnectionTests section="notifications" tab={tab} config={data} />,
+    "notifications/social": (
       <>
-        <ConnectionTests section={section} config={data} />
+        <ConnectionTests section="notifications" tab={tab} config={data} />
         <TraktConnection />
         <ShowNotifications />
       </>
     ),
-    postProcessing: (
-      <>
-        <NamingPreview config={data} />
-        <MetadataSettings metadata={configuration.metadata} />
-      </>
-    ),
+    "postProcessing/Episode Naming": <NamingPreview config={data} />,
   };
   return (
-    <>
-      {before[section]}
-      <ConfigurationForm key={section} title={title} data={data} specs={specs} />
-      {after[section]}
-    </>
+    <section id={tab}>
+      {before[unique]}
+      {section === "providers" && tab !== "custom_prowlarr_providers" && (
+        <ProvidersPage key={tab} tab={tab} />
+      )}
+      {specs.length > 0 && (
+        <ConfigurationForm key={unique} title={title} data={data} specs={specs} />
+      )}
+      {after[unique]}
+    </section>
   );
 }

@@ -1,11 +1,9 @@
-import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../lib/api";
 
-export function BackupRestore() {
-  const [restoreConfirmed, setRestoreConfirmed] = useState(false);
+export function BackupRestore({ mode = "backup" }: { mode?: string }) {
   const queryClient = useQueryClient();
   const operation = useMutation({
     onSuccess: () => queryClient.invalidateQueries(),
@@ -18,7 +16,7 @@ export function BackupRestore() {
       onSubmit: z.object({ path: z.string().trim().min(1, "Choose a backup directory.") }),
     },
     onSubmit: async ({ value }) => {
-      await operation.mutateAsync({ type: "BACKUPTOZIP", backupDir: value.path });
+      operation.mutate({ type: "BACKUPTOZIP", backupDir: value.path });
     },
   });
   const restore = useForm({
@@ -27,79 +25,70 @@ export function BackupRestore() {
       onSubmit: z.object({ path: z.string().trim().min(1, "Choose a backup ZIP file.") }),
     },
     onSubmit: async ({ value }) => {
-      if (restoreConfirmed)
-        await operation.mutateAsync({ type: "RESTOREFROMZIP", backupFile: value.path });
+      operation.mutate({ type: "RESTOREFROMZIP", backupFile: value.path });
     },
   });
   return (
     <div className="settings-grid">
-      <form
-        className="panel"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void backup.handleSubmit();
-        }}
-      >
-        <h2>Create a backup</h2>
-        <p>Save your database and configuration as a ZIP archive on the server.</p>
-        <backup.Field name="path">
-          {(field) => (
-            <label className="field">
-              Server backup directory
-              <input
-                required
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="/backups/medusa"
-              />
-            </label>
-          )}
-        </backup.Field>
-        <button className="button" type="submit" disabled={operation.isPending}>
-          Create backup
-        </button>
-      </form>
-      <form
-        className="panel"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void restore.handleSubmit();
-        }}
-      >
-        <h2>Restore a backup</h2>
-        <p>
-          Restore an existing archive from the server. This replaces the current database and
-          configuration.
-        </p>
-        <restore.Field name="path">
-          {(field) => (
-            <label className="field">
-              Server backup ZIP file
-              <input
-                required
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="/backups/medusa/backup.zip"
-              />
-            </label>
-          )}
-        </restore.Field>
-        <label className="field">
-          <input
-            type="checkbox"
-            checked={restoreConfirmed}
-            onChange={(event) => setRestoreConfirmed(event.target.checked)}
-          />{" "}
-          I have a current backup and want to replace this installation’s data.
-        </label>
-        <button
-          className="button"
-          type="submit"
-          disabled={operation.isPending || !restoreConfirmed}
+      {mode === "backup" && (
+        <form
+          className="panel"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void backup.handleSubmit();
+          }}
         >
-          Restore backup
-        </button>
-      </form>
+          <h2>Create a backup</h2>
+          <p>Save your database and configuration as a ZIP archive on the server.</p>
+          <backup.Field name="path">
+            {(field) => (
+              <label className="field">
+                Server backup directory
+                <input
+                  required
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="/backups/medusa"
+                />
+              </label>
+            )}
+          </backup.Field>
+          <button className="button" type="submit" disabled={operation.isPending}>
+            Create backup
+          </button>
+        </form>
+      )}
+      {mode === "restore" && (
+        <form
+          className="panel"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void restore.handleSubmit();
+          }}
+        >
+          <h2>Restore a backup</h2>
+          <p>
+            Restore an existing archive from the server. This replaces the current database and
+            configuration.
+          </p>
+          <restore.Field name="path">
+            {(field) => (
+              <label className="field">
+                Server backup ZIP file
+                <input
+                  required
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="/backups/medusa/backup.zip"
+                />
+              </label>
+            )}
+          </restore.Field>
+          <button className="button" type="submit" disabled={operation.isPending}>
+            Restore backup
+          </button>
+        </form>
+      )}
       {operation.isPending && <output>Working… Large backups can take several minutes.</output>}
       {operation.isError && (
         <p className="error" role="alert">

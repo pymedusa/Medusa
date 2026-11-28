@@ -59,7 +59,7 @@ it("saves only changed typed fields and preserves untouched passwords", async ()
   await user.clear(screen.getByLabelText("Web port"));
   await user.type(screen.getByLabelText("Web port"), "8090");
   await user.click(screen.getByLabelText("Enable anime"));
-  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await user.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
   await waitFor(() => expect(api).toHaveBeenCalledOnce());
   const options = vi.mocked(api).mock.calls[0]?.[1];
   expect(JSON.parse(String(options?.body))).toEqual({
@@ -78,7 +78,7 @@ it("does not silently convert an empty number into zero", async () => {
     </QueryClientProvider>,
   );
   await user.clear(screen.getByLabelText("Web port"));
-  const form = screen.getByRole("button", { name: "Save changes" }).closest("form");
+  const form = screen.getAllByRole("button", { name: "Save Changes" })[0]!.closest("form");
   if (!form) throw new Error("Missing settings form");
   fireEvent.submit(form);
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -98,7 +98,7 @@ it("preserves metadata provider identity and unchanged artwork options", async (
     </QueryClientProvider>,
   );
   await user.click(screen.getByLabelText("poster"));
-  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await user.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
   await waitFor(() => expect(api).toHaveBeenCalledOnce());
   const options = vi.mocked(api).mock.calls[0]?.[1];
   expect(JSON.parse(String(options?.body))).toEqual({
