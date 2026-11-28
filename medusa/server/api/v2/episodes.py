@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from itertools import islice
 
 from medusa.helper.exceptions import EpisodeDeletedException
 from medusa.logger.adapters.style import BraceAdapter
@@ -14,6 +15,7 @@ from medusa.server.api.v2.base import (
     set_nested_value,
 )
 from medusa.server.api.v2.episode_ordering import episode_order_by
+from medusa.server.api.v2.episode_patching import resolve_patch_batch
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier
@@ -121,26 +123,25 @@ class EpisodeHandler(ApiController):
         return self._ok(data=accepted)
 
     def _patch_multi(self, series, request_data):
-        """Patch multiple episodes."""
+        """Hydrate and persist at most 100 episode edits per transaction."""
         statuses = {}
-
-        for slug, data in iteritems(request_data):
-            episode_number = EpisodeNumber.from_slug(slug)
-            if not episode_number:
-                statuses[slug] = {'status': 400}
-                continue
-
-            episode = Episode.find_by_series_and_episode(series, episode_number)
-            if not episode:
-                statuses[slug] = {'status': 404}
-                continue
-
-            self._patch_episode(episode, data)
-
-            # Save patched attributes in db.
-            episode.save_to_db()
-
-            statuses[slug] = {'status': 200}
+        remaining = iteritems(request_data)
+        while True:
+            entries = list(islice(remaining, 100))
+            if not entries:
+                break
+            episodes, errors = resolve_patch_batch(series, entries)
+            for slug, data in entries:
+                if slug in errors:
+                    statuses[slug] = {'status': errors[slug]}
+                    continue
+                episode = episodes[slug]
+                with episode.lock:
+                    self._patch_episode(episode, data)
+                statuses[slug] = {'status': 200}
+            # Successful chunks remain committed if a later chunk fails; the
+            # failing chunk retains dirty objects and publishes no events.
+            Episode.save_many(list(episodes.values()))
 
         return self._multi_status(data=statuses)
 

@@ -128,7 +128,7 @@ def test_update_context_reuses_clean_objects_then_releases_them(create_tvshow, f
 
 
 def test_cache_iteration_pins_values_until_iteration_completes(create_tvshow):
-    """MutableMapping views must not fail if the caller releases worker references."""
+    """Mapping views must not fail if the caller releases worker references."""
     show = create_tvshow(indexer=3, indexerid=83)
     episodes = [show.get_episode(1, number, initialize=False) for number in range(1, 4)]
     for episode in episodes:
