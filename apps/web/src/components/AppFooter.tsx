@@ -39,7 +39,16 @@ export function AppFooter() {
       <div>
         {system.data?.memoryUsage && (
           <>
-            Memory used: <span>{system.data.memoryUsage}</span> |{" "}
+            Backend RAM:{" "}
+            <span title="Current resident memory, refreshed every minute">
+              {system.data.memoryUsage}
+            </span>{" "}
+            |{" "}
+          </>
+        )}
+        {system.data?.memoryPeak && (
+          <>
+            Peak since startup: <span>{system.data.memoryPeak}</span> |{" "}
           </>
         )}
         Branch: <span>{system.data?.branch || "Unknown"}</span> | Now: <span>{now}</span>

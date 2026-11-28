@@ -44,6 +44,8 @@ const episode = {
 const system = {
   pid: 42,
   branch: "fixture-branch",
+  memoryUsage: "98 MB",
+  memoryPeak: "600 MB",
   schedulers: [
     {
       key: "dailySearch",
@@ -277,6 +279,10 @@ it("schedule persists layout and paused choices while retaining the episode sele
 it("status displays scheduler timing and storage details and refreshes on demand", async () => {
   mount(<StatusPage />);
   await screen.findByText("fixture-branch");
+  expect(screen.getByText("Backend RAM (current)").nextElementSibling).toHaveTextContent("98 MB");
+  expect(screen.getByText("Backend RAM (peak since startup)").nextElementSibling).toHaveTextContent(
+    "600 MB",
+  );
   expect(
     within(screen.getByRole("table", { name: "Schedulers" })).getByText("3 min"),
   ).toBeInTheDocument();

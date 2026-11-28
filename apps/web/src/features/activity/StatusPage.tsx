@@ -34,6 +34,15 @@ const processFields = [
     render: (row: Row) => <DisplayDate value={row.startTime} />,
   },
 ];
+const systemFields = [
+  { key: "branch", label: "branch" },
+  { key: "pythonVersion", label: "pythonVersion" },
+  { key: "os", label: "os" },
+  { key: "timezone", label: "timezone" },
+  { key: "memoryUsage", label: "Backend RAM (current)" },
+  { key: "memoryPeak", label: "Backend RAM (peak since startup)" },
+  { key: "pid", label: "pid" },
+];
 const diskFields = [
   { key: "location", label: "Location" },
   { key: "freeSpace", label: "Free space" },
@@ -63,10 +72,10 @@ export function StatusPage() {
         <>
           <div className="panel">
             <dl className="grid gap-4 sm:grid-cols-3">
-              {["branch", "pythonVersion", "os", "timezone", "memoryUsage", "pid"].map((key) => (
+              {systemFields.map(({ key, label }) => (
                 <div key={key}>
-                  <dt className="muted">{key}</dt>
-                  <dd>{text(query.data[key])}</dd>
+                  <dt className="muted">{label}</dt>
+                  <dd>{text(query.data[key]) || "Unavailable"}</dd>
                 </div>
               ))}
             </dl>

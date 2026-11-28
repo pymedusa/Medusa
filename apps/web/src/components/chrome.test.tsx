@@ -83,6 +83,7 @@ it("the footer handles missing statistics without NaN and shows scheduler states
   state.system = {
     branch: "master",
     memoryUsage: "98 MB",
+    memoryPeak: "600 MB",
     schedulers: [
       { key: "dailySearch", nextRun: 3_600_000 },
       { key: "backlog", nextRun: null },
@@ -93,12 +94,24 @@ it("the footer handles missing statistics without NaN and shows scheduler states
   expect(footer).toHaveTextContent("25.0%");
   expect(footer).toHaveTextContent("Daily Search: 1:00:00");
   expect(footer).toHaveTextContent("Backlog Search: Disabled");
-  expect(footer).toHaveTextContent("Memory used: 98 MB");
+  expect(footer).toHaveTextContent("Backend RAM: 98 MB");
+  expect(footer).toHaveTextContent("Peak since startup: 600 MB");
   expect(footer).toHaveTextContent("2026-11-28 12:34");
   expect(screen.getByRole("link", { name: "+2" })).toHaveAttribute(
     "href",
     "/manage/episodeStatuses?status=2",
   );
+});
+it("the footer never presents an unavailable current RAM reading as the peak", () => {
+  state.system = { branch: "master", schedulers: [], memoryUsage: "", memoryPeak: "600 MB" };
+  const { rerender } = render(<AppFooter />);
+  const footer = screen.getByRole("contentinfo");
+  expect(footer).not.toHaveTextContent("Backend RAM:");
+  expect(footer).toHaveTextContent("Peak since startup: 600 MB");
+  state.system = { branch: "master", schedulers: [], memoryUsage: "98 MB" };
+  rerender(<AppFooter />);
+  expect(footer).toHaveTextContent("Backend RAM: 98 MB");
+  expect(footer).not.toHaveTextContent("Peak since startup:");
 });
 it("shell applies saved wide layout and fanart while retaining a single accessible main", () => {
   state.configuration = {
