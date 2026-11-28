@@ -1,3 +1,5 @@
+import { flexRender } from "@tanstack/react-table";
+import { searchResultRowId, useSearchResultsTable } from "./use-search-results-table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { webRequest } from "../../lib/api";
@@ -6,8 +8,6 @@ import type { SearchResult } from "./search-data";
 
 export function SearchResultsTable({ results }: { results: SearchResult[] }) {
   const client = useQueryClient();
-  const [filter, setFilter] = useState("");
-  const [sort, setSort] = useState("seeders");
   const [snatched, setSnatched] = useState<string[]>([]);
   const download = useMutation({
     mutationFn: async (result: SearchResult) => {
@@ -19,33 +19,35 @@ export function SearchResultsTable({ results }: { results: SearchResult[] }) {
           response.message ??
             "The download client did not accept this release. Check the activity log.",
         );
-      return result.identifier;
+      return searchResultRowId(result);
     },
     onSuccess: (id) => {
       setSnatched((values) => [...values, id]);
       void client.invalidateQueries({ queryKey: ["show-history"] });
     },
   });
-  const visible = results
-    .filter((result) => result.release.toLowerCase().includes(filter.toLowerCase()))
-    .sort((a, b) =>
-      sort === "size"
-        ? b.size - a.size
-        : sort === "release"
-          ? a.release.localeCompare(b.release)
-          : b.seeders - a.seeders,
-    );
+  const table = useSearchResultsTable(results, download.isPending, snatched, download.mutate);
+  const releaseColumn = table.getColumn("release");
   return (
     <section className="panel">
       <h2>Available releases</h2>
       <div className="toolbar">
         <label className="field">
           Filter releases
-          <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          <input
+            type="search"
+            value={String(releaseColumn?.getFilterValue() ?? "")}
+            onChange={(event) => releaseColumn?.setFilterValue(event.target.value)}
+          />
         </label>
         <label className="field">
           Sort
-          <select value={sort} onChange={(event) => setSort(event.target.value)}>
+          <select
+            value={table.state.sorting[0]?.id ?? "seeders"}
+            onChange={(event) =>
+              table.setSorting([{ id: event.target.value, desc: event.target.value !== "release" }])
+            }
+          >
             <option value="seeders">Most seeders</option>
             <option value="size">Largest size</option>
             <option value="release">Release name</option>
@@ -63,43 +65,38 @@ export function SearchResultsTable({ results }: { results: SearchResult[] }) {
       <div className="table-scroll">
         <table>
           <thead>
-            <tr>
-              <th>Release</th>
-              <th>Provider</th>
-              <th>Size</th>
-              <th>Seeders</th>
-              <th>Published</th>
-              <th>Download</th>
-            </tr>
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id}>
+                {group.headers.map((header) => (
+                  <th
+                    key={header.id}
+                    scope="col"
+                    aria-sort={
+                      header.column.getIsSorted() === "asc"
+                        ? "ascending"
+                        : header.column.getIsSorted() === "desc"
+                          ? "descending"
+                          : "none"
+                    }
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </th>
+                ))}
+              </tr>
+            ))}
           </thead>
           <tbody>
-            {visible.map((result) => (
-              <tr key={`${result.provider.id}-${result.identifier}`}>
-                <td>{result.release}</td>
-                <td>{result.provider.name}</td>
-                <td>
-                  {result.size > 0 ? `${(result.size / 1024 ** 3).toFixed(2)} GB` : "Unknown"}
-                </td>
-                <td>{result.seeders < 0 ? "Unknown" : result.seeders}</td>
-                <td>
-                  {result.pubdate ? new Date(result.pubdate).toLocaleDateString() : "Unknown"}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={download.isPending || snatched.includes(result.identifier)}
-                    onClick={() => download.mutate(result)}
-                  >
-                    {snatched.includes(result.identifier) ? "Sent" : "Download"}
-                  </button>
-                </td>
+            {table.getRowModel().rows.map((row) => (
+              <tr key={row.id}>
+                {row.getAllCells().map((cell) => (
+                  <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!visible.length && (
+      {!table.getRowModel().rows.length && (
         <p>No cached releases match. Run a search to ask your configured providers for results.</p>
       )}
     </section>
