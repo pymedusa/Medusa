@@ -45,7 +45,7 @@
 }
 .app-header .header-menu li > a:hover,
 .app-header .header-menu li > a:focus {
-    background: #777;
+    background: #767676;
 }
 .app-header .header-menu li.menu-divider {
     height: 1px;
