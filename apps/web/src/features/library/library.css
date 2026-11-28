@@ -139,6 +139,10 @@
     line-height: 1.2;
     margin: 0 0 4px;
 }
+.legacy-show-poster .show-network-image {
+    width: 54px;
+    height: 27px;
+}
 .legacy-show-poster .poster-placeholder {
     aspect-ratio: 2/3;
 }
