@@ -7,8 +7,14 @@ export const queryKeys = {
   configuration: (params: { section: string }) => ["configuration", params] as const,
   episodes: (params: { slug: string }) => ["episodes", params] as const,
   failedDownloads: (params: { limit: string }) => ["failed-downloads", params] as const,
-  history: (params: { page: number; downloads: boolean; layout: string; limit?: number }) =>
-    ["history", params] as const,
+  history: (params: {
+    page: number;
+    downloads: boolean;
+    layout: string;
+    limit?: number;
+    sorting?: { id: string; desc: boolean }[];
+    filters?: Record<string, string>;
+  }) => ["history", params] as const,
   indexerSearch: (params: { query?: string; indexer?: string; language?: string }) =>
     ["indexer-search", params] as const,
   information: (params: { section: string }) => ["information", params] as const,

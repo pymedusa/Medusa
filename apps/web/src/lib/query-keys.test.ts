@@ -22,6 +22,20 @@ describe("named query cache dimensions", () => {
     expect(client.getQueryData(compact)).toEqual(["grouped history"]);
     expect(client.getQueryCache().getAll()).toHaveLength(4);
     expect(first).toEqual(["history", { page: 1, downloads: false, layout: "detailed" }]);
+    const filtered = queryKeys.history({
+      page: 1,
+      downloads: false,
+      layout: "detailed",
+      sorting: [{ id: "actionDate", desc: true }],
+      filters: { series: "Example" },
+    });
+    client.setQueryData(filtered, ["filtered history"]);
+    expect(filtered).toHaveLength(2);
+    expect(filtered[1]).toMatchObject({
+      sorting: [{ id: "actionDate", desc: true }],
+      filters: { series: "Example" },
+    });
+    expect(client.getQueryData(first)).toEqual(["first page"]);
     client.clear();
   });
 

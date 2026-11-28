@@ -5,7 +5,7 @@ import { message } from "./data";
 export function RawLogButton({ query }: { query: string }) {
   const [popupError, setPopupError] = useState("");
   const raw = useQuery({
-    queryKey: ["raw-logs", query],
+    queryKey: ["raw-logs", { filters: Object.fromEntries(new URLSearchParams(query)) }],
     queryFn: () => api<string>(`log?${query}&raw=true`),
     enabled: false,
   });

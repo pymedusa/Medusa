@@ -55,7 +55,7 @@ export function useHistory(downloads: boolean) {
   });
   if (layout === "compact") params.set("compact", "true");
   const query = useQuery({
-    queryKey: [...queryKeys.history({ page, downloads, layout, limit }), sorting, filters],
+    queryKey: queryKeys.history({ page, downloads, layout, limit, sorting, filters }),
     queryFn: () => apiPage<Row>(`history?${params}`),
     refetchInterval: downloads ? 15000 : false,
   });
