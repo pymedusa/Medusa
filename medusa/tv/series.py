@@ -630,10 +630,9 @@ class Series(TV):
     @ttl_cache(21600.0)
     def _prev_airdate(self):
         """Cache the network airdate independently of the display timezone."""
-        return (
-            network_timezones.parse_date_time(self.prev_aired, self.airs, self.network)
-            if self.prev_aired > MILLIS_YEAR_1900 else None
-        )
+        ordinal = self.prev_aired
+        return (network_timezones.parse_date_time(ordinal, self.airs, self.network)
+                if ordinal > MILLIS_YEAR_1900 else None)
 
     @property
     def next_airdate(self):
@@ -644,10 +643,9 @@ class Series(TV):
     @ttl_cache(21600.0)
     def _next_airdate(self):
         """Cache the network airdate independently of the display timezone."""
-        return (
-            network_timezones.parse_date_time(self.next_aired, self.airs, self.network)
-            if self.next_aired > MILLIS_YEAR_1900 else None
-        )
+        ordinal = self.next_aired
+        return (network_timezones.parse_date_time(ordinal, self.airs, self.network)
+                if ordinal > MILLIS_YEAR_1900 else None)
 
     @property
     def countries(self):
@@ -1879,10 +1877,7 @@ class Series(TV):
         today = datetime.date.today().toordinal()
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select(
-            'SELECT '
-            '  airdate,'
-            '  season,'
-            '  episode '
+            'SELECT DISTINCT airdate '
             'FROM '
             '  tv_episodes '
             'WHERE '
@@ -1938,10 +1933,10 @@ class Series(TV):
             log.debug('{id}: ({name}) Could not find a next episode', {'name': self.name, 'id': self.series_id})
         else:
             log.debug(
-                u'{id}: ({name}) Found episode {ep}', {
+                u'{id}: ({name}) Found upcoming air date {airdate}', {
                     'id': self.series_id,
                     'name': self.name,
-                    'ep': episode_num(sql_results[0]['season'], sql_results[0]['episode']),
+                    'airdate': sql_results[0]['airdate'],
                 }
             )
             next_aired_with_time = None
