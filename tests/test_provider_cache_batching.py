@@ -66,3 +66,19 @@ def test_empty_selection_retains_all_cache_scan_semantics(cached_provider):
     cache, _, queries = cached_provider
     assert len(cache.find_episodes([])) == 8
     assert len(queries) == 1
+
+
+def test_cache_schema_indexes_grouped_lookups_on_new_and_existing_tables(tmp_path, monkeypatch):
+    from medusa import app, db
+    from medusa.tv.cache import CacheDBConnection
+    monkeypatch.setattr(app, 'DATA_DIR', str(tmp_path))
+    monkeypatch.setattr(db, 'db_cons', {})
+    monkeypatch.setattr(db, 'db_locks', {})
+    try:
+        database = CacheDBConnection('fixture')
+        CacheDBConnection('fixture')  # Idempotent for an already initialized provider.
+        plan = database.select('EXPLAIN QUERY PLAN SELECT * FROM fixture WHERE indexer=? AND indexerid=? AND season=?', [3,42,1])
+        assert any('idx_show_season_fixture' in row['detail'] for row in plan)
+    finally:
+        for connection in db.db_cons.values():
+            connection.close()

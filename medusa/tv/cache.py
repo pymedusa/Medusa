@@ -101,6 +101,11 @@ class CacheDBConnection(db.DBConnection):
                 if not self.hasColumn(provider_id, column):
                     self.addColumn(provider_id, column, data_type, default)
 
+            self.action(
+                'CREATE INDEX IF NOT EXISTS [idx_show_season_{name}] '
+                'ON [{name}] (indexer, indexerid, season)'.format(name=provider_id)
+            )
+
         except Exception as error:
             msg = 'table [{name}] already exists'.format(name=provider_id)
             if str(error) != msg:
