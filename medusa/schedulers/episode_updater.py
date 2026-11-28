@@ -63,7 +63,7 @@ class EpisodeUpdater(object):
             'SELECT e.indexer, e.showid, e.airdate, e.season, e.episode '
             'FROM tv_episodes e JOIN tv_shows s '
             'ON s.indexer = e.indexer AND s.indexer_id = e.showid '
-            'WHERE e.status = ? AND e.airdate <= ? AND e.airdate > 1 AND s.paused = 0',
+            'WHERE e.status = ? AND e.airdate <= ? AND e.airdate > 1 AND COALESCE(s.paused, 0) = 0',
             [common.UNAIRED, cur_date]
         )
 
