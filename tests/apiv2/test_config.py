@@ -343,10 +343,12 @@ def config_system(monkeypatch):
     def memory_usage_mock(*args, **kwargs):
         return '124.86 MB'
     monkeypatch.setattr(helpers, 'memory_usage', memory_usage_mock)
+    monkeypatch.setattr(helpers, 'peak_memory_usage', lambda pretty=True: '600.00 MB')
 
     section_data = {}
     section_data['configLoaded'] = True
     section_data['memoryUsage'] = memory_usage_mock()
+    section_data['memoryPeak'] = '600.00 MB'
     section_data['schedulers'] = [{'key': scheduler[0], 'name': scheduler[1]} for scheduler in all_schedulers]
     section_data['showQueue'] = []
     section_data['postProcessQueue'] = []

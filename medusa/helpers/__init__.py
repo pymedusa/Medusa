@@ -63,14 +63,15 @@ except ImportError:
     reflink = None
 
 try:
-    from psutil import Process
-    memory_usage_tool = 'psutil'
+    from psutil import Error as PsutilError, Process
 except ImportError:
-    try:
-        import resource  # resource module is unix only
-        memory_usage_tool = 'resource'
-    except ImportError:
-        memory_usage_tool = None
+    Process = None
+    PsutilError = OSError
+
+try:
+    import resource  # resource module is unix only
+except ImportError:
+    resource = None
 
 
 def indent_xml(elem, level=0):
@@ -1380,28 +1381,48 @@ def get_disk_space_usage(disk_path=None, pretty=True):
 
 
 def memory_usage(pretty=True):
-    """
-    Get the current memory usage (if possible).
+    """Return current resident memory, or an empty string when unavailable.
 
     :param pretty: True for human readable size, False for bytes
-
-    :return: Current memory usage
     """
-    usage = ''
-    if memory_usage_tool == 'resource':
-        usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        if platform.system() == 'Linux':
-            # resource.RUSAGE_SELF is in KB on Linux
-            usage *= 1024
-    elif memory_usage_tool == 'psutil':
-        usage = Process(os.getpid()).memory_info().rss
-    else:
+    usage = None
+    if Process is not None:
+        try:
+            usage = Process(os.getpid()).memory_info().rss
+        except (OSError, PsutilError):
+            pass
+
+    if usage is None and platform.system() == 'Linux':
+        try:
+            with open('/proc/self/statm') as memory_file:
+                resident_pages = int(memory_file.read().split()[1])
+            page_size = os.sysconf('SC_PAGE_SIZE')
+            if resident_pages < 0 or page_size <= 0:
+                return ''
+            usage = resident_pages * page_size
+        except (OSError, ValueError, IndexError, AttributeError):
+            return ''
+
+    if usage is None:
         return ''
+    return pretty_file_size(usage) if pretty else usage
 
-    if pretty:
-        usage = pretty_file_size(usage)
 
-    return usage
+def peak_memory_usage(pretty=True):
+    """Return the process resident-memory high-water mark, if available.
+
+    :param pretty: True for human readable size, False for bytes
+    """
+    if resource is None:
+        return ''
+    try:
+        usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except (OSError, ValueError):
+        return ''
+    # Darwin reports bytes; the other supported Unix platforms report KiB.
+    if platform.system() != 'Darwin':
+        usage *= 1024
+    return pretty_file_size(usage) if pretty else usage
 
 
 def get_tvdb_from_id(indexer_id, indexer):

@@ -1147,6 +1147,7 @@ class DataGenerator(object):
 
         section_data['configLoaded'] = True  # More uniform way of checking of the config has loaded in frontend.
         section_data['memoryUsage'] = helpers.memory_usage(pretty=True)
+        section_data['memoryPeak'] = helpers.peak_memory_usage(pretty=True)
         section_data['schedulers'] = generate_schedulers()
         section_data['showQueue'] = generate_show_queue()
         section_data['postProcessQueue'] = generate_postprocessing_queue()
