@@ -1252,23 +1252,22 @@ class Episode(TV):
             }
         )
 
-        # remove myself from the series dictionary
-        if self.series.get_episode(self.season, self.episode, no_create=True) == self:
-            log.debug('{id}: Removing episode from series',
-                      {'id': self.series.series_id})
-            del self.series.episodes[self.season][self.episode]
-
         # delete myself from the DB
         log.debug('{id}: Deleting episode from the database',
                   {'id': self.series.series_id})
         main_db_con = db.DBConnection()
         main_db_con.action(
             'DELETE FROM tv_episodes '
-            'WHERE showid = ?'
+            'WHERE indexer = ? AND showid = ?'
             ' AND season = ?'
             ' AND episode = ?',
-            [self.series.series_id, self.season, self.episode]
+            [self.series.indexer, self.series.series_id, self.season, self.episode]
         )
+        # A failed delete must leave pending changes and active identity intact.
+        if self.series.get_episode(self.season, self.episode, no_create=True) is self:
+            log.debug('{id}: Removing episode from series',
+                      {'id': self.series.series_id})
+            del self.series.episodes[self.season][self.episode]
         raise EpisodeDeletedException()
 
     def get_sql(self):
