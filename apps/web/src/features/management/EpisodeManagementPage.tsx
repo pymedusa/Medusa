@@ -33,7 +33,7 @@ export function EpisodeManagementPage({ subtitles = false }: { subtitles?: boole
   return (
     <section>
       <div className="page-heading">
-        <h1>{subtitles ? "Missing subtitles" : "Episode statuses"}</h1>
+        <h1>{subtitles ? "Missing Subtitles" : "Episode Overview"}</h1>
         <p className="muted">Choose episodes individually or select all matching your filter.</p>
       </div>
       <div className="toolbar">

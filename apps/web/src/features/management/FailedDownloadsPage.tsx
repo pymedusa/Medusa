@@ -30,7 +30,7 @@ export function FailedDownloadsPage() {
   return (
     <section>
       <div className="page-heading">
-        <h1>Failed downloads</h1>
+        <h1>Failed Downloads</h1>
         <p className="muted">
           Remove failed-release records to allow those releases to be considered again.
         </p>

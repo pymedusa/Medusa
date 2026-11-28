@@ -1,63 +1,100 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { AppLink } from "../../components/AppLink";
+import { webRoot } from "../../lib/api";
 import { DataTable } from "./DataTable";
-import { date, message, rows, text } from "./data";
+import { ScheduleCalendar } from "./ScheduleCalendar";
+import { ScheduleEpisodeCard } from "./ScheduleEpisodeCard";
+import { scheduleCategories, useSchedule } from "./useSchedule";
+import { date, message, text } from "./data";
 import type { Row } from "./data";
-const categories = ["missed", "today", "soon", "later"];
+import "./activity.css";
 const columns = [
-  { key: "showName", label: "Show" },
+  {
+    key: "showName",
+    label: "Show",
+    render: (row: Row) => (
+      <AppLink href={`/home/displayShow?showslug=${encodeURIComponent(String(row.showSlug))}`}>
+        {text(row.showName)}
+      </AppLink>
+    ),
+  },
   { key: "episodeSlug", label: "Episode" },
   { key: "epName", label: "Title" },
-  { key: "localAirTime", label: "Airs", render: (row: Row) => date(row.localAirTime) },
+  { key: "localAirTime", label: "Airdate", render: (row: Row) => date(row.localAirTime) },
   { key: "network", label: "Network" },
+  { key: "runtime", label: "Runtime" },
 ];
 export function SchedulePage() {
-  const [category, setCategory] = useState("today");
-  const [paused, setPaused] = useState(false);
-  const query = useQuery({
-    queryKey: ["schedule", category, paused],
-    queryFn: () =>
-      api<Record<string, unknown>>(`schedule?category[]=${category}${paused ? "&paused=1" : ""}`),
-  });
-  const data = Object.values(query.data ?? {}).flatMap(rows);
+  const state = useSchedule();
   return (
     <section>
       <div className="page-heading">
-        <h1>Episode schedule</h1>
-        <p className="muted">Upcoming broadcasts and episodes you missed.</p>
+        <h1>Schedule</h1>
       </div>
       <div className="toolbar">
+        {scheduleCategories.map((category) => (
+          <label key={category}>
+            <input
+              type="checkbox"
+              checked={state.categories.includes(category)}
+              onChange={(event) =>
+                state.setCategories((current) =>
+                  event.target.checked
+                    ? [...current, category]
+                    : current.filter((value) => value !== category),
+                )
+              }
+            />
+            {category}
+          </label>
+        ))}
+        <a
+          className="button secondary"
+          href={`webcal://${window.location.host}${webRoot}/calendar`}
+        >
+          Subscribe
+        </a>
+        <label>
+          <input
+            type="checkbox"
+            checked={state.paused}
+            onChange={(event) => state.changePaused(event.target.checked)}
+          />
+          Show Paused
+        </label>
         <label className="field">
-          Show episodes
-          <select value={category} onChange={(event) => setCategory(event.target.value)}>
-            {categories.map((value) => (
-              <option key={value} value={value}>
-                {value.charAt(0).toUpperCase() + value.slice(1)}
+          Layout
+          <select value={state.layout} onChange={(event) => state.changeLayout(event.target.value)}>
+            {["poster", "calendar", "banner", "list"].map((layout) => (
+              <option key={layout} value={layout}>
+                {layout.charAt(0).toUpperCase() + layout.slice(1)}
               </option>
             ))}
           </select>
         </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={paused}
-            onChange={(event) => setPaused(event.target.checked)}
-          />{" "}
-          Include paused shows
-        </label>
-        <button className="button secondary" type="button" onClick={() => void query.refetch()}>
-          Refresh
-        </button>
       </div>
-      {query.isPending && <output>Loading schedule…</output>}
-      {query.error && (
+      {state.query.isPending && state.categories.length > 0 && <output>Loading schedule…</output>}
+      {(state.query.error || state.save.error) && (
         <p role="alert" className="error">
-          {message(query.error)}
+          {message(state.query.error ?? state.save.error)}
         </p>
       )}
-      {query.data && (
-        <DataTable data={data} fields={columns} caption={`${text(category)} episodes`} />
+      {state.layout === "list" ? (
+        <DataTable data={state.data} fields={columns} caption="Coming episodes" />
+      ) : state.layout === "calendar" ? (
+        <ScheduleCalendar episodes={state.data} />
+      ) : (
+        <div className={state.layout === "banner" ? "schedule-banners" : "schedule-posters"}>
+          {state.data.map((episode) => (
+            <ScheduleEpisodeCard
+              key={`${episode.showSlug}:${episode.episodeSlug}`}
+              episode={episode}
+              banner={state.layout === "banner"}
+            />
+          ))}
+        </div>
+      )}
+      {!state.query.isPending && state.data.length === 0 && (
+        <p className="muted">No episodes in the selected categories.</p>
       )}
     </section>
   );

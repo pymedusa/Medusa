@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import type { AnchorHTMLAttributes } from "react";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,6 +8,9 @@ import { api, fetchAll } from "../../lib/api";
 import { BulkPage } from "./BulkPage";
 afterEach(cleanup);
 vi.mock("../../lib/api", () => ({ api: vi.fn(), fetchAll: vi.fn() }));
+vi.mock("../../components/AppLink", () => ({
+  AppLink: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement("a", props),
+}));
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchAll).mockResolvedValue([
@@ -53,14 +58,14 @@ it("requires confirmation before deleting media files", async () => {
     </QueryClientProvider>,
   );
   await user.click(await screen.findByRole("checkbox", { name: "Select Example show" }));
-  await user.selectOptions(screen.getByLabelText("Operation"), "delete");
-  expect(screen.getByRole("button", { name: "Apply to 1 shows" })).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: "Delete files Example show" }));
+  expect(screen.getByRole("button", { name: "Trigger Actions" })).toBeDisabled();
   await user.click(
     screen.getByRole("checkbox", {
-      name: "I understand that selected media files will be deleted.",
+      name: "I confirm removal of the selected shows and deletion of their media files.",
     }),
   );
-  await user.click(screen.getByRole("button", { name: "Apply to 1 shows" }));
+  await user.click(screen.getByRole("button", { name: "Trigger Actions" }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       "massupdate",

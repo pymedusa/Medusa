@@ -1,31 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import { DataTable } from "../activity/DataTable";
-import { jsonBody, message, rows, text } from "../activity/data";
+import { jsonBody, message, record, rows, text } from "../activity/data";
 import type { Row } from "../activity/data";
-const fields = [
-  { key: "name", label: "Scheduler" },
-  { key: "isEnabled", label: "Enabled" },
-  { key: "isActive", label: "Searching" },
-  { key: "nextRun", label: "Next run in milliseconds" },
-];
-const actions = [
-  { label: "Daily search", path: "search/daily", method: "PUT" },
-  { label: "Backlog search", path: "search/backlog", method: "PUT" },
-  { label: "Proper search", path: "search/proper", method: "PUT" },
-  { label: "Subtitle search", path: "search/subtitles", method: "PUT" },
-  {
-    label: "Check download clients",
-    path: "system/operation",
-    method: "POST",
-    body: { type: "FORCEADH" },
-  },
-  {
-    label: "Refresh scene aliases",
-    path: "alias-source/all/operation",
-    method: "POST",
-    body: { type: "REFRESH" },
-  },
+import { SearchTaskSection } from "./SearchTaskSection";
+const tasks = [
+  { key: "backlog", title: "Backlog Search", path: "search/backlog" },
+  { key: "dailySearch", title: "Daily Search", path: "search/daily" },
+  { key: "properSearch", title: "Propers Search", path: "search/proper" },
+  { key: "subtitlesFinder", title: "Subtitle Search", path: "search/subtitles" },
 ];
 export function SearchesPage() {
   const client = useQueryClient();
@@ -49,38 +31,83 @@ export function SearchesPage() {
   return (
     <section>
       <div className="page-heading">
-        <h1>Searches and schedulers</h1>
-        <p className="muted">Start scheduled tasks immediately and control backlog searching.</p>
+        <h1>Manage Searches</h1>
       </div>
-      <div className="panel">
+      {tasks.map((task) => (
+        <SearchTaskSection
+          key={task.key}
+          title={task.title}
+          scheduler={schedulers.find((item) => item.key === task.key)}
+          disabled={mutation.isPending}
+          onForce={() => mutation.mutate({ path: task.path, method: "PUT" })}
+          onPause={
+            task.key === "backlog"
+              ? () =>
+                  mutation.mutate({
+                    path: "search/backlog",
+                    method: "PUT",
+                    body: { options: { paused: backlog?.isEnabled !== "Paused" } },
+                  })
+              : undefined
+          }
+          paused={task.key === "backlog" && backlog?.isEnabled === "Paused"}
+        />
+      ))}
+      <SearchTaskSection
+        title="Automatic Download Handler"
+        scheduler={schedulers.find((item) => item.key === "downloadHandler")}
+        disabled={mutation.isPending}
+        onForce={() =>
+          mutation.mutate({ path: "system/operation", method: "POST", body: { type: "FORCEADH" } })
+        }
+      />
+      <section className="search-task-section">
+        <h2>Scene Exceptions:</h2>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={mutation.isPending}
+          onClick={() =>
+            mutation.mutate({
+              path: "alias-source/all/operation",
+              method: "POST",
+              body: { type: "REFRESH" },
+            })
+          }
+        >
+          Refresh
+        </button>
+      </section>
+      <section className="search-task-section">
+        <h2>Recommended Shows:</h2>
         <div className="toolbar">
-          {actions.map((action) => (
+          {["trakt", "imdb", "anidb", "anilist"].map((source) => (
             <button
               type="button"
               className="button secondary"
-              key={action.path}
+              key={source}
               disabled={mutation.isPending}
-              onClick={() => mutation.mutate(action)}
+              onClick={() => mutation.mutate({ path: `recommended/${source}`, method: "POST" })}
             >
-              {action.label}
+              {source}
             </button>
           ))}
-          <button
-            type="button"
-            className="button secondary"
-            disabled={mutation.isPending}
-            onClick={() =>
-              mutation.mutate({
-                path: "search/backlog",
-                method: "PUT",
-                body: { options: { paused: backlog?.isEnabled !== "Paused" } },
-              })
-            }
-          >
-            {backlog?.isEnabled === "Paused" ? "Resume backlog" : "Pause backlog"}
-          </button>
         </div>
-      </div>
+      </section>
+      <section className="search-task-section">
+        <h2>Search Queue:</h2>
+        <dl>
+          {Object.entries({
+            ...record(schedulers.find((item) => item.key === "searchQueue")?.queueLength),
+            ...record(schedulers.find((item) => item.key === "forcedSearchQueue")?.queueLength),
+          }).map(([key, value]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{text(value)} pending items</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       {(query.error || mutation.error) && (
         <p role="alert" className="error">
           {message(query.error ?? mutation.error)}
@@ -91,7 +118,6 @@ export function SearchesPage() {
           {mutation.data ? text(mutation.data) : "Task submitted."}
         </output>
       )}
-      <DataTable data={schedulers} fields={fields} caption="Search schedulers" />
     </section>
   );
 }

@@ -68,7 +68,7 @@ export function BacklogPage() {
   return (
     <section>
       <div className="page-heading">
-        <h1>Backlog</h1>
+        <h1>Backlog Overview</h1>
         <p className="muted">Wanted episodes and releases that can be upgraded.</p>
       </div>
       <div className="toolbar">

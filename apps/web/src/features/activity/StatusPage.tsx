@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { DataTable } from "./DataTable";
-import { date, message, rows, text } from "./data";
+import { date, message, record, rows, text } from "./data";
 import type { Row } from "./data";
 const schedulerFields = [
   { key: "name", label: "Scheduler" },
@@ -42,7 +42,7 @@ export function StatusPage() {
   return (
     <section className="space-y-6">
       <div className="page-heading">
-        <h1>System status</h1>
+        <h1>Status</h1>
         <p className="muted">Live schedulers, processing queues, and storage.</p>
         <button type="button" className="button secondary" onClick={() => void query.refetch()}>
           Refresh
@@ -86,7 +86,10 @@ export function StatusPage() {
           />
           <h2>Disk space</h2>
           <DataTable
-            data={rows(query.data.diskSpace)}
+            data={[
+              record(record(query.data.diskSpace).tvDownloadDir),
+              ...rows(record(query.data.diskSpace).rootDir),
+            ]}
             fields={diskFields}
             caption="Storage locations"
           />

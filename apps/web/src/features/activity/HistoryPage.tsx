@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, webRequest } from "../../lib/api";
+import { useHistory } from "./useHistory";
+import { HistoryEvents } from "./HistoryEvents";
 import { DataTable } from "./DataTable";
 import { date, message, rows, text } from "./data";
 import type { Row } from "./data";
@@ -12,26 +11,29 @@ const columns = [
   { key: "resource", label: "Release" },
   { key: "provider.name", label: "Provider" },
 ];
+const compactColumns = [
+  columns[0],
+  columns[1],
+  {
+    key: "events",
+    label: "History",
+    render: (row: Row) => <HistoryEvents events={rows(row.rows)} />,
+  },
+];
 export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
-  const client = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [confirm, setConfirm] = useState("");
-  const title = downloads ? "Downloads" : "History";
-  const query = useQuery({
-    queryKey: ["history", page, downloads],
-    queryFn: () =>
-      api<unknown>(
-        `history?page=${page}&limit=100${downloads ? `&filter=${encodeURIComponent(JSON.stringify({ columnFilters: { statusName: 2 } }))}` : ""}`,
-      ),
-    refetchInterval: downloads ? 15000 : false,
-  });
-  const mutation = useMutation({
-    mutationFn: (action: string) => webRequest(`history/${action}History`, { method: "POST" }),
-    onSuccess: () => {
-      setConfirm("");
-      void client.invalidateQueries({ queryKey: ["history"] });
-    },
-  });
+  const {
+    page,
+    setPage,
+    confirm,
+    setConfirm,
+    layout,
+    setLayout,
+    saveLayout,
+    title,
+    query,
+    mutation,
+    data,
+  } = useHistory(downloads);
   return (
     <section>
       <div className="page-heading">
@@ -43,6 +45,21 @@ export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
         </p>
       </div>
       <div className="toolbar">
+        {!downloads && (
+          <label className="field">
+            Layout
+            <select
+              value={layout}
+              onChange={(event) => {
+                setLayout(event.target.value);
+                saveLayout.mutate(event.target.value);
+              }}
+            >
+              <option value="detailed">Detailed</option>
+              <option value="compact">Compact</option>
+            </select>
+          </label>
+        )}
         <button type="button" className="button secondary" onClick={() => void query.refetch()}>
           Refresh
         </button>
@@ -84,7 +101,11 @@ export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
         </p>
       )}
       {query.data !== undefined && (
-        <DataTable data={rows(query.data)} fields={columns} caption={title} />
+        <DataTable
+          data={data}
+          fields={layout === "compact" ? compactColumns : columns}
+          caption={title}
+        />
       )}
       <div className="toolbar">
         <button

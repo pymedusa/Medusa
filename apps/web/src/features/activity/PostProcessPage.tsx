@@ -11,6 +11,7 @@ const fields = [
   { key: "startTime", label: "Started", render: (row: Row) => date(row.startTime) },
 ];
 const toggles = [
+  { key: "ignore_subs", label: "Skip associated subtitles check" },
   { key: "force", label: "Process files that were already processed" },
   { key: "is_priority", label: "Replace existing files, even at higher quality" },
   { key: "delete_on", label: "Delete source files and folders after processing" },
@@ -37,6 +38,7 @@ export function PostProcessPage() {
       is_priority: false,
       delete_on: false,
       failed: false,
+      ignore_subs: false,
     },
     onSubmit: async ({ value }) => {
       await mutation.mutateAsync({ ...value, proc_type: "manual" });
@@ -51,7 +53,7 @@ export function PostProcessPage() {
   return (
     <section className="space-y-6">
       <div className="page-heading">
-        <h1>Manual post-processing</h1>
+        <h1>Manual Post-Processing</h1>
         <p className="muted">Import downloaded episodes from a folder on the Medusa server.</p>
       </div>
       <form

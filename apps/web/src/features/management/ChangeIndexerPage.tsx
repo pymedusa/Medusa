@@ -1,108 +1,132 @@
-import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fetchAll } from "../../lib/api";
-import { jsonBody, message, slug, text } from "../activity/data";
+import { jsonBody, message, slug } from "../activity/data";
 import type { Row } from "../activity/data";
+import { ChangeIndexerRow } from "./ChangeIndexerRow";
+import type { IndexerChoice } from "./ChangeIndexerRow";
+const indexers = ["tvdb", "tvmaze", "tmdb", "imdb"];
+const emptyChoice: IndexerChoice = { selected: false, indexer: "tvdb", identifier: "" };
 export function ChangeIndexerPage() {
   const client = useQueryClient();
-  const shows = useQuery({
+  const [filters, setFilters] = useState(indexers);
+  const [choices, setChoices] = useState<Record<string, IndexerChoice>>({});
+  const query = useQuery({
     queryKey: ["manage-shows"],
     queryFn: () => fetchAll<Row>("series?detailed=true"),
   });
+  const shows = (query.data ?? []).filter((show) =>
+    filters.some((indexer) => slug(show).startsWith(indexer)),
+  );
+  const selected = shows.filter((show) => choices[slug(show)]?.selected);
   const mutation = useMutation({
-    mutationFn: (data: { oldSlug: string; newSlug: string }) =>
-      api("series/changeindexer", jsonBody(data)),
+    mutationFn: async () =>
+      Promise.all(
+        selected.map(async (show) => {
+          const id = slug(show);
+          const choice = choices[id];
+          try {
+            await api(
+              "series/changeindexer",
+              jsonBody({ oldSlug: id, newSlug: choice.indexer + choice.identifier }),
+            );
+            return { id, status: "Queued" };
+          } catch (error) {
+            return { id, status: message(error) };
+          }
+        }),
+      ),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["manage-shows"] });
       void client.invalidateQueries({ queryKey: ["system-status"] });
     },
   });
-  const form = useForm({
-    defaultValues: { oldSlug: "", indexer: "tvdb", identifier: "" },
-    onSubmit: async ({ value }) => {
-      await mutation.mutateAsync({
-        oldSlug: value.oldSlug,
-        newSlug: value.indexer + value.identifier,
-      });
-    },
-  });
+  const invalid = selected.some((show) => !/^\d+$/.test(choices[slug(show)].identifier));
   return (
     <section>
       <div className="page-heading">
-        <h1>Change metadata indexer</h1>
-        <p className="muted">
-          Move an existing show to its matching identifier on another metadata service.
-        </p>
+        <h1>Change show indexer</h1>
       </div>
-      <form
-        className="panel space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.Field name="oldSlug">
-          {(field) => (
-            <label className="field">
-              Show
-              <select
-                required
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-              >
-                <option value="">Choose a show</option>
-                {shows.data?.map((show) => (
-                  <option key={slug(show)} value={slug(show)}>
-                    {text(show.title)} ({slug(show)})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </form.Field>
-        <form.Field name="indexer">
-          {(field) => (
-            <label className="field">
-              New indexer
-              <select
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-              >
-                <option value="tvdb">TheTVDB</option>
-                <option value="tvmaze">TVmaze</option>
-                <option value="tmdb">TMDB</option>
-              </select>
-            </label>
-          )}
-        </form.Field>
-        <form.Field name="identifier">
-          {(field) => (
-            <label className="field">
-              Show ID on the new indexer
-              <input
-                required
-                inputMode="numeric"
-                pattern="[0-9]+"
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-              />
-            </label>
-          )}
-        </form.Field>
-        <button className="button" type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Queuing change…" : "Queue indexer change"}
+      <div className="toolbar">
+        <span>{selected.length} Shows selected</span>
+        <button
+          type="button"
+          className="button"
+          disabled={!selected.length || invalid || mutation.isPending}
+          onClick={() => mutation.mutate()}
+        >
+          {mutation.isPending ? "Starting…" : "Start"}
         </button>
-        {(shows.error || mutation.error) && (
-          <p role="alert" className="error">
-            {message(shows.error ?? mutation.error)}
-          </p>
+        {indexers.map((indexer) => (
+          <label key={indexer}>
+            <input
+              type="checkbox"
+              checked={filters.includes(indexer)}
+              onChange={(event) =>
+                setFilters((current) =>
+                  event.target.checked
+                    ? [...current, indexer]
+                    : current.filter((item) => item !== indexer),
+                )
+              }
+            />
+            {indexer}
+          </label>
+        ))}
+      </div>
+      {invalid && <p className="muted">Enter a numeric show ID for every selected show.</p>}
+      {query.error && (
+        <p role="alert" className="error">
+          {message(query.error)}
+        </p>
+      )}
+      <div className="table-wrap">
+        <table>
+          <caption className="sr-only">Change show indexers</caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                <input
+                  type="checkbox"
+                  aria-label="Select all shows"
+                  checked={shows.length > 0 && selected.length === shows.length}
+                  onChange={(event) =>
+                    setChoices((current) => ({
+                      ...current,
+                      ...Object.fromEntries(
+                        shows.map((show) => [
+                          slug(show),
+                          {
+                            ...(current[slug(show)] ?? emptyChoice),
+                            selected: event.target.checked,
+                          },
+                        ]),
+                      ),
+                    }))
+                  }
+                />
+              </th>
+              <th scope="col">Show</th>
+              <th scope="col">Current indexer</th>
+              <th scope="col">New indexer</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shows.map((show) => (
+              <ChangeIndexerRow
+                key={slug(show)}
+                show={show}
+                choice={choices[slug(show)] ?? emptyChoice}
+                onChange={(value) => setChoices((current) => ({ ...current, [slug(show)]: value }))}
+                status={mutation.data?.find((result) => result.id === slug(show))?.status}
+              />
+            ))}
+          </tbody>
+        </table>
+        {!query.isPending && shows.length === 0 && (
+          <p className="muted">No shows match the selected indexers.</p>
         )}
-        {mutation.isSuccess && (
-          <output className="success">
-            Indexer change queued. Follow its progress on the system status page.
-          </output>
-        )}
-      </form>
+      </div>
     </section>
   );
 }
