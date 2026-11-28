@@ -165,7 +165,7 @@ def test_custom_template_survives_clean(show_with_db):
     assert any(t.title == 'Orphan Custom' and not t.default for t in st.templates)
 
 
-def test_default_template_without_scene_exception_is_removed(show_with_db):
+def test_stale_default_is_hidden_on_read_and_removed_on_generation(show_with_db):
     st = search_templates_module.SearchTemplates(show_with_db)
     st.main_db_con.action(
         'INSERT INTO search_templates (template, title, indexer, series_id, season, enabled, `default`, season_search) '
@@ -180,7 +180,10 @@ def test_default_template_without_scene_exception_is_removed(show_with_db):
         'SELECT * FROM search_templates WHERE indexer = ? AND series_id = ? AND title = ?',
         [show_with_db.indexer, show_with_db.series_id, 'Old Default']
     )
-    assert remaining == []
+    assert len(remaining) == 1  # Reads do not acquire a write transaction.
+    st.generate()
+    assert st.main_db_con.select(
+        'SELECT * FROM search_templates WHERE title = ?', ['Old Default']) == []
 
 
 def test_custom_template_without_scene_exception_is_preserved(show_with_db):
