@@ -32,8 +32,6 @@
         <link rel="stylesheet" type="text/css" href="css/vendors.css?${sbPID}"/>
 
         <link rel="stylesheet" type="text/css" href="css/vender.min.css?${sbPID}"/>
-        <link rel="stylesheet" type="text/css" href="css/browser.css?${sbPID}" />
-        <link rel="stylesheet" type="text/css" href="css/lib/jquery-ui-1.10.4.custom.min.css?${sbPID}" />
         <link rel="stylesheet" type="text/css" href="css/style.css?${sbPID}"/>
         <link rel="stylesheet" type="text/css" href="css/themed.css?${sbPID}" />
     </head>

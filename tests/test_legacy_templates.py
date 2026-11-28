@@ -26,6 +26,7 @@ def test_utility_templates_render_without_frontend_runtime(theme, template, expe
     )
     assert expected in rendered
     assert '<base href="/medusa/">' in rendered
+    assert 'jquery' not in rendered.lower()
     assert 'new Vue' not in rendered
     assert 'v-cloak' not in rendered
     assert 'js/vendors.js' not in rendered
@@ -34,3 +35,10 @@ def test_utility_templates_render_without_frontend_runtime(theme, template, expe
         assert 'js/apibuilder.js' in rendered
     if template == '500.mako':
         assert '<details' in rendered
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_packaged_utility_scripts_have_no_jquery_runtime(theme):
+    scripts = list((ROOT / 'themes' / theme / 'assets' / 'js').rglob('*.js'))
+    assert [path.name for path in scripts] == ['apibuilder.js']
+    assert 'jquery' not in scripts[0].read_text().lower()
