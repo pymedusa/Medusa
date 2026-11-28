@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ShowActions } from "./ShowActions";
+vi.mock("./ShowSelector", () => ({ ShowSelector: () => null }));
 vi.mock("../../components/AppLink", () => ({
   AppLink: ({ children, ...props }: { children: ReactNode; href: string }) =>
     createElement("a", props, children),

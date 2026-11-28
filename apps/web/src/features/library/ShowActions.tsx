@@ -1,3 +1,4 @@
+import { ShowSelector } from "./ShowSelector";
 import { useContext } from "react";
 import { createPortal } from "react-dom";
 import { PageSubmenuContext } from "../../components/page-submenu-context";
@@ -20,6 +21,7 @@ export function ShowActions({
     <div className="show-actions-wrapper">
       <div className="show-actions-container">
         <nav className="show-actions" aria-label="Show actions">
+          <ShowSelector slug={slug} />
           <AppLink href={showPath(slug, "editShow")} className="show-action-button">
             <span className="show-action-icon icon-pencil" aria-hidden="true" />
             Edit
