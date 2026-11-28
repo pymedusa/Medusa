@@ -99,6 +99,7 @@ from medusa.name_parser.parser import (
 from medusa.sbdatetime import sbdatetime
 from medusa.scene_exceptions import get_all_scene_exceptions, get_scene_exceptions, refresh_exceptions_cache, update_scene_exceptions
 from medusa.scene_numbering import (
+    SceneNumberingContext,
     get_scene_absolute_numbering_for_show, get_scene_numbering_for_show,
     get_xem_absolute_numbering_for_show, get_xem_numbering_for_show,
     numbering_tuple_to_dict, xem_refresh
@@ -849,10 +850,11 @@ class Series(TV):
         if has_location:
             query += " AND location != ''"
         rows = db.DBConnection().select(query + ' ORDER BY season, episode', args)
+        numbering = SceneNumberingContext(self)
         episodes = []
         related_files = {}
         for row in rows:
-            episode = self.get_episode(row['season'], row['episode'], db_row=row)
+            episode = self.get_episode(row['season'], row['episode'], db_row=row, numbering=numbering)
             if episode is None:
                 continue
             episodes.append(episode)
@@ -886,12 +888,13 @@ class Series(TV):
         rows = database.select(query, args)
         # This request-local map also shares objects for multi-episode files.
         loaded = {}
+        numbering = SceneNumberingContext(self)
 
         def hydrate(row):
             key = (row['season'], row['episode'])
             if key not in loaded:
                 cached = self.episodes.get(key[0], {}).get(key[1])
-                loaded[key] = copy.copy(cached) if cached is not None else Episode(self, *key, db_row=row)
+                loaded[key] = copy.copy(cached) if cached is not None else Episode(self, *key, db_row=row, numbering=numbering)
             return loaded[key]
 
         episodes = [hydrate(row) for row in rows]
@@ -917,7 +920,7 @@ class Series(TV):
         return episodes, total
 
     def get_episode(self, season=None, episode=None, filepath=None, no_create=False, absolute_number=None,
-                    air_date=None, should_cache=True, *, db_row=None):
+                    air_date=None, should_cache=True, *, db_row=None, numbering=None):
         """Return TVEpisode given the specified filter.
 
         :param season:
@@ -998,7 +1001,7 @@ class Series(TV):
             return None
 
         if db_row is not None:
-            ep = Episode(self, season, episode, filepath or '', db_row=db_row)
+            ep = Episode(self, season, episode, filepath or '', db_row=db_row, numbering=numbering)
         elif filepath:
             ep = Episode(self, season, episode, filepath)
         else:

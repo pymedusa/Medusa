@@ -182,3 +182,60 @@ def test_season_counts_are_scoped_to_indexer(episode_library):
     library.connection.execute(f'INSERT INTO tv_episodes VALUES ({",".join("?" for _ in row)})', list(row.values()))
     assert library.show.get_all_seasons() == {0: 1, 1: 4}
     assert len(library.show.get_all_episodes()) == 5
+
+
+def test_episode_page_shares_scene_context_and_preserves_overrides(episode_library, monkeypatch):
+    """Manual overrides win, XEM refreshes once, and other indexers stay isolated."""
+    from medusa import scene_numbering
+    from unittest.mock import Mock
+
+    library = episode_library
+    library.connection.execute('CREATE TABLE scene_numbering (indexer, indexer_id, season, episode, absolute_number, '
+                               'scene_season, scene_episode, scene_absolute_number)')
+    library.connection.executemany('INSERT INTO scene_numbering VALUES (?,?,?,?,?,?,?,?)', [
+        (3, 83, 1, 2, 2, 5, 6, 12), (1, 83, 1, 1, 1, 99, 99, 99),
+        (3, 83, None, None, 0, None, None, 42),
+    ])
+    library.connection.execute('UPDATE tv_episodes SET absolute_number=episode, scene_season=0, scene_episode=0, scene_absolute_number=0')
+    library.connection.execute('UPDATE tv_episodes SET absolute_number=0 WHERE season=1 AND episode=1')
+    library.show.scene = 1
+
+    def refresh(show):
+        library.connection.execute('UPDATE tv_episodes SET scene_season=9, scene_episode=13, scene_absolute_number=33 '
+                                   'WHERE indexer=3 AND season=1 AND episode=3')
+
+    refresh_mock = Mock(side_effect=refresh)
+    monkeypatch.setattr(scene_numbering, 'xem_refresh', refresh_mock)
+    library.queries.clear()
+    episodes, _ = library.show.get_episode_page(limit=1000)
+    by_number = {(episode.season, episode.episode): episode for episode in episodes}
+    assert by_number[1, 2].scene_absolute_number == 2  # Existing positive-number fallback is preserved.
+    assert (by_number[1, 2].scene_season, by_number[1, 2].scene_episode) == (5, 6)
+    assert by_number[1, 3].scene_absolute_number == 3
+    assert (by_number[1, 3].scene_season, by_number[1, 3].scene_episode) == (9, 13)
+    assert by_number[1, 1].scene_absolute_number == 42
+    refresh_mock.assert_called_once_with(library.show)
+    assert len(library.queries) == 4  # Count, page, manual mappings, XEM mappings.
+    assert library.show.episodes == {}
+
+
+def test_manual_scene_context_does_not_refresh_when_every_mapping_is_local(episode_library, monkeypatch):
+    """A complete set of manual overrides needs no refresh or XEM read."""
+    from medusa import scene_numbering
+    from unittest.mock import Mock
+
+    library = episode_library
+    library.connection.execute('CREATE TABLE scene_numbering (indexer, indexer_id, season, episode, absolute_number, '
+                               'scene_season, scene_episode, scene_absolute_number)')
+    library.connection.execute('INSERT INTO scene_numbering VALUES (3,83,0,1,0,0,2,7)')
+    refresh = Mock()
+    monkeypatch.setattr(scene_numbering, 'xem_refresh', refresh)
+    context = scene_numbering.SceneNumberingContext(library.show)
+    library.queries.clear()
+    assert context.absolute(None) is None
+    assert context.relative(None, 2) == (None, 2)
+    assert not library.queries
+    assert context.absolute(0) == 7
+    assert context.relative(0, 1) == (0, 2)
+    assert len(library.queries) == 1
+    refresh.assert_not_called()

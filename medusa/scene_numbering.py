@@ -45,6 +45,63 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
+class SceneNumberingContext:
+    """Share mapping reads and one refresh across a batch, without a global cache."""
+
+    def __init__(self, series):
+        self.series = series
+        self._manual_maps = None
+        self._xem_maps = None
+
+    @staticmethod
+    def _maps(rows):
+        relative, absolute = {}, {}
+        for row in rows:
+            if row['scene_season'] or row['scene_episode']:
+                relative.setdefault((row['season'], row['episode']), (row['scene_season'], row['scene_episode']))
+            if row['scene_absolute_number']:
+                absolute.setdefault(row['absolute_number'], row['scene_absolute_number'])
+        return relative, absolute
+
+    def _manual(self):
+        if self._manual_maps is None:
+            rows = db.DBConnection().select(
+                'SELECT season, episode, absolute_number, scene_season, scene_episode, scene_absolute_number '
+                'FROM scene_numbering WHERE indexer = ? AND indexer_id = ?',
+                [self.series.indexer, self.series.series_id])
+            self._manual_maps = self._maps(rows)
+        return self._manual_maps
+
+    def _xem(self):
+        if self._xem_maps is None:
+            xem_refresh(self.series)
+            rows = db.DBConnection().select(
+                'SELECT season, episode, absolute_number, scene_season, scene_episode, scene_absolute_number '
+                'FROM tv_episodes WHERE indexer = ? AND showid = ? '
+                'AND ((scene_season OR scene_episode) != 0 OR scene_absolute_number != 0)',
+                [self.series.indexer, self.series.series_id])
+            self._xem_maps = self._maps(rows)
+        return self._xem_maps
+
+    def relative(self, season, episode):
+        """Resolve manual mappings before refreshed XEM mappings."""
+        if season is None or episode is None:
+            return season, episode
+        result = self._manual()[0].get((season, episode))
+        if result is None:
+            result = self._xem()[0].get((season, episode))
+        return tuple(int(value) for value in result) if result is not None else (None, None)
+
+    def absolute(self, number):
+        """Resolve absolute mappings, including zero, with the existing precedence."""
+        if number is None:
+            return number
+        result = self._manual()[1].get(number)
+        if result is None:
+            result = self._xem()[1].get(number)
+        return int(result) if result is not None else number
+
+
 def get_scene_numbering(series_obj, season, episode):
     """
     Try loading a scene number mapping from the scene_numbering table and then the tv_episodes table.

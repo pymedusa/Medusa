@@ -228,7 +228,7 @@ class Episode(TV):
         'show': 'series',
     }
 
-    def __init__(self, series, season, episode, filepath='', *, db_row=None):
+    def __init__(self, series, season, episode, filepath='', *, db_row=None, numbering=None):
         """Instantiate a Episode with database information."""
         super(Episode, self).__init__(
             int(series.indexer) if series else 0,
@@ -267,7 +267,7 @@ class Episode(TV):
             if db_row is None:
                 self._specify_episode(self.season, self.episode)
             else:
-                self._load_db_row(db_row)
+                self._load_db_row(db_row, numbering=numbering)
             self.check_for_meta_files()
 
     def __getattr__(self, item):
@@ -684,7 +684,7 @@ class Episode(TV):
             return False
         return self._load_db_row(sql_results[0])
 
-    def _load_db_row(self, row):
+    def _load_db_row(self, row, numbering=None):
         """Hydrate a complete database row without another per-episode SELECT."""
         self.name = row['name'] or ''
         self.season = row['season']
@@ -728,21 +728,18 @@ class Episode(TV):
         self.scene_absolute_number = row['scene_absolute_number']
 
         if self.scene_absolute_number == 0:
-            self.scene_absolute_number = get_scene_absolute_numbering(
-                self.series,
-                self.absolute_number
-            )
+            self.scene_absolute_number = (numbering.absolute(self.absolute_number) if numbering is not None
+                                          else get_scene_absolute_numbering(self.series, self.absolute_number))
 
         if self.series.is_scene:
-            self._load_scene_numbering()
+            self._load_scene_numbering(numbering=numbering)
 
         self.reset_dirty()
         return True
 
-    def _load_scene_numbering(self):
-        scene_mapping = get_scene_numbering(
-            self.series, self.season, self.episode
-        )
+    def _load_scene_numbering(self, numbering=None):
+        scene_mapping = (numbering.relative(self.season, self.episode) if numbering is not None
+                         else get_scene_numbering(self.series, self.season, self.episode))
         if all([scene_mapping[0] is not None, scene_mapping[1]]):
             self.scene_season = scene_mapping[0]
             self.scene_episode = scene_mapping[1]
