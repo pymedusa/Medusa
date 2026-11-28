@@ -5,6 +5,7 @@
 from __future__ import unicode_literals
 
 import logging
+from contextlib import ExitStack
 import os.path
 import re
 import time
@@ -228,7 +229,7 @@ class Episode(TV):
         'show': 'series',
     }
 
-    def __init__(self, series, season, episode, filepath='', *, db_row=None, numbering=None):
+    def __init__(self, series, season, episode, filepath='', *, db_row=None, numbering=None, initialize=True, persist=True):
         """Instantiate a Episode with database information."""
         super(Episode, self).__init__(
             int(series.indexer) if series else 0,
@@ -263,12 +264,16 @@ class Episode(TV):
         self.related_episodes = []
         self.wanted_quality = []
         self.watched = False
-        if series:
-            if db_row is None:
-                self._specify_episode(self.season, self.episode)
-            else:
-                self._load_db_row(db_row, numbering=numbering)
-            self.check_for_meta_files()
+        self._defer_save = not persist
+        try:
+            if series and initialize:
+                if db_row is None:
+                    self._specify_episode(self.season, self.episode)
+                else:
+                    self._load_db_row(db_row, numbering=numbering)
+                self.check_for_meta_files()
+        finally:
+            self._defer_save = False
 
     def __getattr__(self, item):
         """Get attribute values for deprecated attributes."""
@@ -773,7 +778,7 @@ class Episode(TV):
 
         return True
 
-    def load_from_indexer(self, season=None, episode=None, tvapi=None, cached_season=None):
+    def load_from_indexer(self, season=None, episode=None, tvapi=None, cached_season=None, *, persist=True, numbering=None):
         """Load episode information from indexer.
 
         :param season:
@@ -870,14 +875,12 @@ class Episode(TV):
         self.season = season
         self.episode = episode
 
-        self.scene_absolute_number = get_scene_absolute_numbering(
-            self.series,
-            self.absolute_number
-        )
+        self.scene_absolute_number = (numbering.absolute(self.absolute_number) if numbering is not None
+                                      else get_scene_absolute_numbering(self.series, self.absolute_number))
 
         # TODO: Just me not understanding. If we're getting the show info from the indexer.
         # Why are we trying to get the scene_season and scene_episode from the db?
-        self._load_scene_numbering()
+        self._load_scene_numbering(numbering=numbering)
 
         self.description = getattr(my_ep, 'overview', '')
 
@@ -992,7 +995,8 @@ class Episode(TV):
             )
             self.status = INVALID
 
-        self.save_to_db()
+        if persist:
+            self.save_to_db()
 
     def __load_from_nfo(self, location):
 
@@ -1366,17 +1370,9 @@ class Episode(TV):
         self.reset_dirty()
         return sql_query
 
-    def save_to_db(self):
-        """Save this episode to the database if any of its data has been changed since the last save."""
-        if not self.dirty:
-            return
-
-        log.debug('{id}: Saving episode to database: {show} {ep}',
-                  {'id': self.series.series_id,
-                   'show': self.series.name,
-                   'ep': episode_num(self.season, self.episode)})
-
-        new_value_dict = {
+    def _db_values(self):
+        """Return the fields persisted by standalone and batched episode saves."""
+        return {
             'indexerid': self.indexerid,
             'name': self.name,
             'description': self.description,
@@ -1398,6 +1394,55 @@ class Episode(TV):
             'manually_searched': self.manually_searched,
             'watched': self.watched,
         }
+
+
+    @staticmethod
+    def save_many(episodes):
+        """Commit bounded episode batches before clearing dirty state or publishing events."""
+        database = db.DBConnection()
+        for start in range(0, len(episodes), 100):
+            batch = list({id(episode): episode for episode in episodes[start:start + 100]}.values())
+            events = []
+            with ExitStack() as locks:
+                for episode in sorted(batch, key=lambda item: (item.series.indexer, item.series.series_id, item.season, item.episode)):
+                    locks.enter_context(episode.lock)
+                dirty = [episode for episode in batch if episode.dirty]
+                if not dirty:
+                    continue
+                keys = [(episode.series.indexer, episode.series.series_id, episode.season, episode.episode)
+                        for episode in dirty]
+                statements = []
+                where = 'indexer = ? AND showid = ? AND season = ? AND episode = ?'
+                for episode, key in zip(dirty, keys):
+                    values = episode._db_values()
+                    statements.append([
+                        'UPDATE tv_episodes SET {} WHERE {}'.format(
+                            ', '.join(column + ' = ?' for column in values), where), list(values.values()) + list(key)])
+                    values.update(zip(('indexer', 'showid', 'season', 'episode'), key))
+                    statements.append([
+                        'INSERT INTO tv_episodes ({}) SELECT {} WHERE NOT EXISTS '
+                        '(SELECT 1 FROM tv_episodes WHERE {})'.format(
+                            ', '.join(values), ', '.join('?' for _ in values), where),
+                        list(values.values()) + list(key)])
+                database.mass_action(statements)
+                # Every record in the transaction is durable before any is marked clean.
+                for episode in dirty:
+                    episode.reset_dirty()
+                events = [episode.to_json() for episode in dirty]
+            for event in events:
+                ws.Message('episodeUpdated', event).push()
+
+    def save_to_db(self):
+        """Save this episode to the database if any of its data has been changed since the last save."""
+        if not self.dirty or getattr(self, '_defer_save', False):
+            return
+
+        log.debug('{id}: Saving episode to database: {show} {ep}',
+                  {'id': self.series.series_id,
+                   'show': self.series.name,
+                   'ep': episode_num(self.season, self.episode)})
+
+        new_value_dict = self._db_values()
 
         control_value_dict = {
             'indexer': self.series.indexer,

@@ -918,7 +918,7 @@ class Series(TV):
         return episodes, total
 
     def get_episode(self, season=None, episode=None, filepath=None, no_create=False, absolute_number=None,
-                    air_date=None, should_cache=True, *, db_row=None, numbering=None):
+                    air_date=None, should_cache=True, *, db_row=None, numbering=None, initialize=True, persist=True):
         """Return TVEpisode given the specified filter.
 
         :param season:
@@ -998,12 +998,14 @@ class Series(TV):
         elif no_create:
             return None
 
+        options = {}
+        if not initialize:
+            options['initialize'] = False
+        if not persist:
+            options['persist'] = False
         if db_row is not None:
-            ep = Episode(self, season, episode, filepath or '', db_row=db_row, numbering=numbering)
-        elif filepath:
-            ep = Episode(self, season, episode, filepath)
-        else:
-            ep = Episode(self, season, episode)
+            options.update(db_row=db_row, numbering=numbering)
+        ep = Episode(self, season, episode, filepath or '', **options)
 
         if ep is not None and should_cache:
             self.episodes[season][episode] = ep
@@ -1324,7 +1326,15 @@ class Series(TV):
 
         scanned_eps = {}
 
-        sql_l = []
+        database = db.DBConnection()
+        query = 'SELECT * FROM tv_episodes WHERE indexer = ? AND showid = ?'
+        args = [self.indexer, self.series_id]
+        if seasons:
+            query += ' AND season IN ({})'.format(','.join('?' for _ in seasons))
+            args.extend(seasons)
+        existing = {(row['season'], row['episode']): row for row in database.select(query, args)}
+        numbering = SceneNumberingContext(self)
+        pending = []
         for season in indexed_show:
             # Only index episodes for seasons that are currently being updated.
             if seasons and season not in seasons:
@@ -1336,7 +1346,9 @@ class Series(TV):
                 if episode == 0:
                     continue
                 try:
-                    ep = self.get_episode(season, episode)
+                    row = existing.get((season, episode))
+                    ep = self.get_episode(season, episode, db_row=row, numbering=numbering,
+                                          initialize=row is not None, persist=False)
                     if not ep:
                         raise EpisodeNotFoundException
                 except EpisodeNotFoundException:
@@ -1350,20 +1362,20 @@ class Series(TV):
                     continue
                 else:
                     try:
-                        ep.load_from_indexer(tvapi=self.indexer_api)
+                        ep.load_from_indexer(tvapi=self.indexer_api, persist=False, numbering=numbering)
                     except EpisodeDeletedException:
                         log.debug('{id}: The episode {ep} was deleted, skipping the rest of the load',
                                   {'id': self.series_id, 'ep': episode_num(season, episode)})
                         continue
 
-                with ep.lock:
-                    sql_l.append(ep.get_sql())
-
+                pending.append(ep)
+                if len(pending) == 100:
+                    Episode.save_many(pending)
+                    pending = []
                 scanned_eps[season][episode] = True
 
-        if sql_l:
-            main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+        if pending:
+            Episode.save_many(pending)
 
         # Done updating save last update date
         self.last_update_indexer = datetime.date.today().toordinal()
