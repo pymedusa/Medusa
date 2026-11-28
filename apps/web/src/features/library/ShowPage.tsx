@@ -4,15 +4,10 @@ import { SeasonNavigation } from "./SeasonNavigation";
 import { useSeasonJump } from "./useSeasonJump";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import { AppLink } from "../../components/AppLink";
 import { api } from "../../lib/api";
 import { useShowDocument } from "../../lib/use-show-document";
-import { AliasesEditor } from "./AliasesEditor";
-import { ChangeIndexerPanel } from "./ChangeIndexerPanel";
 import { EpisodesPanel } from "./EpisodesPanel";
-import { SearchTemplatesEditor } from "./SearchTemplatesEditor";
-import { ShowAdvancedForm } from "./ShowAdvancedForm";
 import { ShowEditForm } from "./ShowEditForm";
 import { ShowSummary } from "./ShowSummary";
 import { errorText, json, showPath } from "./library-data";
@@ -22,8 +17,6 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
   const seasonJump = useSeasonJump(slug);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState("Main");
-  const [visitedTabs, setVisitedTabs] = useState(["Main"]);
   const show = useShowDocument(slug);
   const action = useMutation({
     mutationFn: (operation: "pause" | "update" | "rescan" | "remove") => {
@@ -52,16 +45,18 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
   return (
     <section className="legacy-show-page">
       <ShowActions show={current} pending={action.isPending} onAction={action.mutate} />
-      <h1>
-        {mode === "edit" ? (
-          <>
-            Edit Show - <AppLink href={showPath(slug)}>{current.title}</AppLink>
-          </>
-        ) : (
-          current.title
-        )}
-      </h1>
-      {mode !== "edit" && <SeasonNavigation slug={slug} onJump={seasonJump.jump} />}
+      <div className={mode === "edit" ? undefined : "show-title-row"}>
+        <h1>
+          {mode === "edit" ? (
+            <>
+              Edit Show - <AppLink href={showPath(slug)}>{current.title}</AppLink>
+            </>
+          ) : (
+            current.title
+          )}
+        </h1>
+        {mode !== "edit" && <SeasonNavigation slug={slug} onJump={seasonJump.jump} />}
+      </div>
       {action.error && (
         <p className="error" role="alert">
           {errorText(action.error)}
@@ -69,45 +64,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
       )}
       {action.isSuccess && <output>Operation queued.</output>}
       {mode === "edit" ? (
-        <>
-          <div className="legacy-show-edit-tabs" role="tablist" aria-label="Show settings">
-            {["Main", "Format", "Advanced", "Search Templates"].map((name) => (
-              <button
-                role="tab"
-                type="button"
-                aria-selected={tab === name}
-                aria-controls={`show-settings-${name.replaceAll(" ", "-")}`}
-                id={`show-tab-${name.replaceAll(" ", "-")}`}
-                key={name}
-                onClick={() => {
-                  setTab(name);
-                  setVisitedTabs((tabs) => (tabs.includes(name) ? tabs : [...tabs, name]));
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          {visitedTabs.map((panel) => (
-            <div
-              key={`${slug}:${panel}`}
-              role="tabpanel"
-              hidden={tab !== panel}
-              id={`show-settings-${panel.replaceAll(" ", "-")}`}
-              aria-labelledby={`show-tab-${panel.replaceAll(" ", "-")}`}
-            >
-              {panel === "Main" && <ShowEditForm key={slug} show={current} />}
-              {panel === "Format" && <ShowAdvancedForm key={slug} show={current} />}
-              {panel === "Advanced" && (
-                <>
-                  <AliasesEditor slug={slug} />
-                  <ChangeIndexerPanel show={current} />
-                </>
-              )}
-              {panel === "Search Templates" && <SearchTemplatesEditor key={slug} show={current} />}
-            </div>
-          ))}
-        </>
+        <ShowEditForm key={slug} show={current} />
       ) : (
         <>
           <ShowSummary show={current} />

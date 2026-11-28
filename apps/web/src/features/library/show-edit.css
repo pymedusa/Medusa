@@ -1,0 +1,192 @@
+.show-edit-form {
+    --edit-panel: #3d3d3d;
+    --edit-line: #111;
+}
+:root[data-theme="light"] .show-edit-form {
+    --edit-panel: #f7f7f7;
+    --edit-line: #ccc;
+}
+.show-edit-form .legacy-show-edit-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0;
+    padding-top: 3px;
+    border-bottom: 1px solid var(--edit-line);
+    gap: 3px;
+}
+.show-edit-form .legacy-show-edit-tabs button {
+    padding: 7px 14px;
+    font-size: 14px;
+    min-height: 0;
+    margin: 0 0 -1px;
+    border: 1px solid var(--edit-line);
+    border-radius: 5px 5px 0 0;
+    background: var(--surface);
+    color: inherit;
+}
+.show-edit-form .legacy-show-edit-tabs button[aria-selected="true"] {
+    background: var(--edit-panel);
+    border-bottom-color: var(--edit-panel);
+}
+.show-edit-panel {
+    background: var(--edit-panel);
+    border: 1px solid var(--edit-line);
+    border-top: 0;
+    padding: 14px;
+}
+.show-edit-panel[hidden],
+.show-edit-extras[hidden] {
+    display: none;
+}
+.show-edit-group {
+    padding: 15px;
+}
+.show-edit-group h3 {
+    font-size: 24px;
+    line-height: 1.1;
+    font-weight: 500;
+    margin: 5px 0 20px;
+}
+.show-edit-group fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+.show-edit-row {
+    display: grid;
+    grid-template-columns: minmax(0, calc(100% / 6 - 10px)) minmax(0, 1fr);
+    margin: 0 -15px 15px;
+}
+.show-edit-row > label {
+    font-size: 13px;
+    font-weight: 700;
+    padding: 7px 15px 0;
+    text-align: right;
+    line-height: 19px;
+}
+.show-edit-row > div {
+    padding: 0 15px;
+    min-width: 0;
+}
+.show-edit-row p {
+    margin: 5px 0 10px;
+    line-height: 20px;
+}
+.show-edit-row input:not([type="checkbox"]),
+.show-edit-row select {
+    display: inline-block;
+    width: auto;
+    max-width: 100%;
+    min-height: 30px;
+    height: 30px;
+    padding: 5px 10px;
+    border-radius: 3px;
+    font-size: 12.6px;
+}
+.show-edit-row input:not([type="checkbox"]):not([type="number"]) {
+    width: 350px;
+}
+.show-edit-row input[type="number"] {
+    width: 75px;
+}
+.show-edit-row select[multiple] {
+    height: auto;
+    min-width: 140px;
+}
+.show-edit-row .file-browser-input {
+    max-width: 450px;
+}
+.show-edit-row .file-browser-input button {
+    min-height: 30px;
+    height: 30px;
+    padding: 5px 10px;
+}
+.show-edit-form input.show-edit-toggle {
+    appearance: none;
+    position: relative;
+    width: 45px;
+    height: 22px;
+    border: 0;
+    border-radius: 11px;
+    margin: 0 8px 0 0;
+    background: #bfcbd9;
+    vertical-align: middle;
+    cursor: pointer;
+}
+.show-edit-form input.show-edit-toggle::after {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: 2px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+}
+.show-edit-form input.show-edit-toggle:checked {
+    background: #75c791;
+}
+.show-edit-form input.show-edit-toggle:checked::after {
+    transform: translateX(23px);
+}
+.show-edit-form input.show-edit-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.show-quality-lists {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+.show-quality-lists label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-weight: 700;
+}
+.show-quality-explanation {
+    margin-top: 15px;
+    font-size: 14px;
+}
+.show-quality-explanation p {
+    line-height: 1.1;
+    margin: 10px 0;
+}
+.show-edit-form .show-edit-save {
+    margin-top: 20px;
+    min-height: 30px;
+    height: 30px;
+    padding: 5px 10px;
+}
+.show-edit-extras {
+    background: var(--edit-panel);
+    border: 1px solid var(--edit-line);
+    padding: 15px;
+}
+.show-edit-extras .panel {
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+@media (max-width: 767px) {
+    .show-edit-row {
+        grid-template-columns: 1fr;
+    }
+    .show-edit-row > label {
+        margin-bottom: 5px;
+    }
+    .show-edit-group {
+        padding: 15px 0;
+    }
+    .show-edit-row input:not([type="checkbox"]),
+    .show-edit-row select {
+        min-height: 30px;
+    }
+}
+
+@media (max-width: 767px) {
+    .show-edit-row > label {
+        text-align: left;
+    }
+}

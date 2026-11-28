@@ -7,7 +7,6 @@ import { AliasesEditor } from "./AliasesEditor";
 import { ChangeIndexerPanel } from "./ChangeIndexerPanel";
 import { SearchTemplatesEditor } from "./SearchTemplatesEditor";
 import { ShowEditForm } from "./ShowEditForm";
-import { ShowAdvancedForm } from "./ShowAdvancedForm";
 import { exampleShow, renderLibrary } from "./library-test-utils";
 vi.mock("../../lib/api", () => ({ api: vi.fn(), webRequest: vi.fn(), webRoot: "" }));
 vi.mock("../../components/AppLink", () => ({
@@ -20,7 +19,14 @@ afterEach(() => {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api).mockImplementation(async (path) =>
-    path === "config/consts" ? { qualities: { values: [{ value: 4, name: "HD TV" }] } } : {},
+    path === "config/consts"
+      ? { qualities: { values: [{ value: 4, name: "HD TV" }] } }
+      : path === "config"
+        ? {
+            layout: { show: { showListOrder: ["anime", "favorites"] } },
+            indexers: { main: { validLanguages: ["en", "fr"] } },
+          }
+        : [],
   );
 });
 it("adds a season-specific alias, resets its form, and only removes local aliases", async () => {
@@ -77,14 +83,12 @@ it("requires confirmation before changing to the selected metadata indexer", asy
 it("edits show monitoring and normalized release words while preserving quality selection", async () => {
   const user = userEvent.setup();
   renderLibrary(<ShowEditForm show={exampleShow} />);
-  await screen.findAllByLabelText("HD TV");
-  await user.click(screen.getByLabelText("Pause monitoring"));
-  await user.type(
-    screen.getByLabelText("Required release words (comma separated)"),
-    "WEB,  HEVC, ",
-  );
-  await user.click(screen.getByRole("button", { name: "Save settings" }));
-  await screen.findByText("Show settings saved.");
+  await screen.findAllByRole("option", { name: "HD TV" });
+  await user.click(screen.getByLabelText("Paused"));
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  await user.type(screen.getByLabelText("Required words"), "WEB,  HEVC, ");
+  await user.click(screen.getByRole("button", { name: "Save Changes" }));
+  await screen.findByText(/Show settings saved\./);
   const body = JSON.parse(
     String(vi.mocked(api).mock.calls.find(([, options]) => options?.method === "PATCH")![1]?.body),
   );
@@ -100,20 +104,26 @@ it("edits show monitoring and normalized release words while preserving quality 
 });
 it("saves future episode status, offset, show lists and anime release exceptions", async () => {
   const user = userEvent.setup();
-  renderLibrary(<ShowAdvancedForm show={exampleShow} />);
-  await user.selectOptions(screen.getByLabelText("Future episode status"), "Wanted");
-  await user.clear(screen.getByLabelText("Air-date offset (days)"));
-  await user.type(screen.getByLabelText("Air-date offset (days)"), "2");
-  await user.type(screen.getByLabelText(/Show lists/), "Anime, Favorites");
+  renderLibrary(<ShowEditForm show={exampleShow} />);
+  await user.selectOptions(screen.getByLabelText("Default Episode Status"), "Wanted");
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  await user.clear(screen.getByLabelText("Airdate offset"));
+  await user.type(screen.getByLabelText("Airdate offset"), "2");
+  await user.click(screen.getByRole("tab", { name: "Format" }));
+  await user.selectOptions(screen.getByLabelText("Display in show lists"), ["anime", "favorites"]);
+  await user.click(screen.getByLabelText("Anime"));
   await user.type(screen.getByLabelText(/Blocked anime release groups/), "Bad, Worse");
-  await user.click(screen.getByLabelText("Exclude global required words"));
-  await user.click(screen.getByRole("button", { name: "Save advanced settings" }));
-  await screen.findByText("Advanced settings saved.");
-  const body = JSON.parse(String(vi.mocked(api).mock.calls[0]![1]?.body));
-  expect(body.config).toEqual({
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  await user.click(screen.getByLabelText("Exclude required words"));
+  await user.click(screen.getByRole("button", { name: "Save Changes" }));
+  await screen.findByText(/Show settings saved\./);
+  const body = JSON.parse(
+    String(vi.mocked(api).mock.calls.find(([, options]) => options?.method === "PATCH")![1]?.body),
+  );
+  expect(body.config).toMatchObject({
     defaultEpisodeStatus: "Wanted",
     airdateOffset: 2,
-    showLists: ["Anime", "Favorites"],
+    showLists: ["anime", "favorites"],
     release: {
       blacklist: ["Bad", "Worse"],
       whitelist: [],
@@ -155,7 +165,9 @@ it("keeps generated templates and saves edited custom templates after removal", 
   await user.click(custom.getByLabelText("Season-pack search"));
   await user.click(screen.getByRole("button", { name: "Save search templates" }));
   await screen.findByText("Search templates saved.");
-  const body = JSON.parse(String(vi.mocked(api).mock.calls[0]![1]?.body));
+  const body = JSON.parse(
+    String(vi.mocked(api).mock.calls.find(([, options]) => options?.method === "PATCH")![1]?.body),
+  );
   expect(body.config.templates).toBe(true);
   expect(body.config.searchTemplates).toHaveLength(2);
   expect(body.config.searchTemplates[1]).toMatchObject({
@@ -178,10 +190,11 @@ it("keeps anime, sports and air-date formats mutually exclusive and applies conf
   );
   const user = userEvent.setup();
   renderLibrary(<ShowEditForm show={exampleShow} />);
+  await user.click(screen.getByRole("tab", { name: "Format" }));
   await waitFor(() => expect(screen.getByLabelText("Anime")).toBeEnabled());
   await user.click(screen.getByLabelText("Anime"));
-  await user.click(screen.getByRole("button", { name: "Save settings" }));
-  await screen.findByText("Show settings saved.");
+  await user.click(screen.getByRole("button", { name: "Save Changes" }));
+  await screen.findByText(/Show settings saved\./);
   expect(
     JSON.parse(
       String(
@@ -201,7 +214,7 @@ it("keeps anime, sports and air-date formats mutually exclusive and applies conf
   await user.click(screen.getByLabelText("Anime"));
   expect(screen.getByLabelText("Air by date")).not.toBeChecked();
   await user.click(screen.getByLabelText("Anime"));
-  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  await user.click(screen.getByRole("button", { name: "Save Changes" }));
   await waitFor(() =>
     expect(
       vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PATCH"),

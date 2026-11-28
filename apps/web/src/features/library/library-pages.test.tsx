@@ -34,6 +34,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   window.history.replaceState({}, "", "/");
   vi.mocked(api).mockImplementation(async (path) => {
+    if (path === "config") return { layout: { show: { showListOrder: ["favorites"] } } };
     if (path === "config/main") return { rootDirs: [0, "/tv"] };
     if (path === "config/consts") return { qualities: { values: [] } };
     if (path === "config/layout") return { show: { specials: false } };
@@ -158,10 +159,11 @@ it("switches actual show-edit panels while retaining the original return link", 
     "/home/displayShow?showslug=tvmaze83",
   );
   expect(
-    within(screen.getByRole("tabpanel")).getByRole("heading", { name: "Show settings" }),
+    within(screen.getByRole("tabpanel")).getByRole("heading", { name: "Main Settings" }),
   ).toBeInTheDocument();
   await user.click(screen.getByRole("tab", { name: "Format" }));
-  expect(screen.getByRole("heading", { name: "Advanced show settings" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Format Settings" })).toBeInTheDocument();
+  await user.click(screen.getByLabelText("Search templates"));
   await user.click(screen.getByRole("tab", { name: "Advanced" }));
   expect(screen.getByRole("heading", { name: "Alternate show names" })).toBeInTheDocument();
   await user.click(screen.getByRole("tab", { name: "Search Templates" }));
@@ -181,20 +183,21 @@ it("reports show loading errors without rendering editable controls", async () =
 it("retains unsaved drafts independently across all visited show-edit tabs", async () => {
   const user = userEvent.setup();
   renderLibrary(<ShowPage slug="tvmaze83" mode="edit" />);
-  const required = await screen.findByLabelText("Required release words (comma separated)");
-  await user.type(required, "WEB-DL");
+  await screen.findByRole("heading", { name: "Main Settings" });
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  await user.type(screen.getByLabelText("Required words"), "WEB-DL");
   await user.click(screen.getByRole("tab", { name: "Format" }));
-  const lists = screen.getByLabelText(/Show lists/);
-  await user.type(lists, "Favorites");
+  await user.selectOptions(screen.getByLabelText("Display in show lists"), "favorites");
+  await user.click(screen.getByLabelText("Search templates"));
   await user.click(screen.getByRole("tab", { name: "Search Templates" }));
   await user.click(screen.getByRole("button", { name: "Add custom template" }));
   await user.clear(screen.getByLabelText("Title"));
   await user.type(screen.getByLabelText("Title"), "Unsaved template");
-  await user.click(screen.getByRole("tab", { name: "Main" }));
-  expect(screen.getByLabelText("Required release words (comma separated)")).toHaveValue("WEB-DL");
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  expect(screen.getByLabelText("Required words")).toHaveValue("WEB-DL");
   expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   await user.click(screen.getByRole("tab", { name: "Format" }));
-  expect(screen.getByLabelText(/Show lists/)).toHaveValue("Favorites");
+  expect(screen.getByLabelText("Display in show lists")).toHaveValue(["favorites"]);
   await user.click(screen.getByRole("tab", { name: "Search Templates" }));
   expect(screen.getByLabelText("Title")).toHaveValue("Unsaved template");
   expect(vi.mocked(api).mock.calls.every(([, options]) => !options?.method)).toBe(true);
