@@ -13,8 +13,13 @@ export function EpisodeTableControls({
   return (
     <div className="episode-table-tools">
       <label>
-        Search {specials ? "specials" : "episodes"}
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <span className="sr-only">Search {specials ? "specials" : "episodes"}</span>
+        <input
+          type="search"
+          placeholder={`Search ${specials ? "specials" : "episodes"}`}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
       </label>
       <details className="episode-columns">
         <summary>Columns</summary>
@@ -34,6 +39,14 @@ export function EpisodeTableControls({
             ))}
         </div>
       </details>
+      {table.getSelectedRowModel().rows.length > 0 && (
+        <div className="episode-selection-info">
+          {table.getSelectedRowModel().rows.length} episodes selected{" "}
+          <button type="button" className="plain-button" onClick={() => table.resetRowSelection()}>
+            clear
+          </button>
+        </div>
+      )}
     </div>
   );
 }

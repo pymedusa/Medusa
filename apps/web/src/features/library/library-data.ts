@@ -35,6 +35,8 @@ export interface LibraryShow {
   language?: string;
   genres?: string[];
   airs?: string;
+  airsFormatValid?: boolean;
+  size?: number;
   runtime?: number;
   year?: { start?: number };
   rating?: { imdb?: { rating: number | string; votes: number | string } };
@@ -52,6 +54,8 @@ export interface LibraryShow {
     seasonFolders?: boolean;
     subtitlesEnabled?: boolean;
     defaultEpisodeStatus?: string;
+    aliases?: { season: number; title: string }[];
+    airdateOffset?: number;
     templates?: boolean;
     searchTemplates?: SearchTemplate[];
     qualities?: { allowed: number[]; preferred: number[] };

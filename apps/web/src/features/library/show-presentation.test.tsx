@@ -72,6 +72,51 @@ it("toggles only the selected flag and exposes failed updates", async () => {
     body: JSON.stringify({ config: { paused: true } }),
   });
 });
+it("restores preset quality, inherited search rules, scene names and disk usage in the summary", async () => {
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === "config/consts")
+      return { qualities: { values: [], presets: [{ value: 3, name: "SD", key: "sd" }] } };
+    if (path === "config")
+      return {
+        search: { filters: { ignored: ["GLOBAL"], undesired: ["CAM"] } },
+        subtitles: { enabled: false },
+        main: { namingForceFolders: true },
+      };
+    return {};
+  });
+  renderLibrary(
+    <ShowSummary
+      show={{
+        ...exampleShow,
+        size: 0,
+        language: "en",
+        config: {
+          ...exampleShow.config,
+          seasonFolders: false,
+          locationValid: true,
+          aliases: [{ season: -1, title: "Scene Alias" }],
+          airdateOffset: 12,
+          qualities: { allowed: [1, 2], preferred: [] },
+          release: { ignoredWords: ["LOCAL"], ignoredWordsExclude: true },
+        },
+      }}
+    />,
+  );
+  expect(await screen.findByText("SD")).toHaveClass("summary-quality", "sd");
+  expect(screen.queryByText("Allowed Qualities:")).not.toBeInTheDocument();
+  const rule = await screen.findByRole("link", { name: "excluded from: GLOBAL" });
+  expect(rule).toHaveAttribute("href", "/config/search/#searchfilters");
+  expect(screen.getByRole("link", { name: "CAM" })).toBeInTheDocument();
+  expect(screen.getByText("Scene Alias")).toBeInTheDocument();
+  expect(screen.getByText("12 hours")).toBeInTheDocument();
+  expect(screen.getByText("0.00 B")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Subtitles:/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "en" })).toHaveAttribute(
+    "src",
+    "/images/subtitles/flags/eng.png",
+  );
+  expect(screen.getByRole("img", { name: "yes" })).toBeInTheDocument();
+});
 it("shows quality names and retains unknown numeric qualities", async () => {
   renderLibrary(<ShowQuality values={[4, 999]} />);
   expect(await screen.findByText("HD TV, 999")).toBeInTheDocument();

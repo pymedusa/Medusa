@@ -1,5 +1,5 @@
 .show-episode-tables {
-    margin-top: 15px;
+    margin-top: 0;
 }
 .episode-table [id^="season-"] {
     /* Leave the season heading below the fixed 54px app header. */
@@ -7,8 +7,16 @@
 }
 .episode-controls {
     padding: 10px;
-    background: var(--surface, #333);
+    background: rgb(61 61 61 / 80%);
     box-shadow: 0 2px 5px rgb(0 0 0 / 25%);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+:root[data-theme="light"] .episode-controls {
+    background: rgb(240 240 240 / 80%);
 }
 .episode-status-filters,
 .episode-bulk-actions,
@@ -20,37 +28,44 @@
     gap: 8px;
 }
 .episode-status-filters {
-    margin-bottom: 8px;
+    gap: 4px;
 }
-.episode-status-filters label {
-    padding: 3px 6px;
-    border-radius: 3px;
-    font-size: 12px;
+.show-episode-tables .episode-status-filters label {
+    padding: 3px 10px 5px;
+    border-radius: 0;
+    font-size: 11px;
+    line-height: 15px;
+    min-height: 23px;
+    height: 23px;
+    gap: 4px;
 }
 .episode-status-filters input {
     margin-right: 4px;
 }
 .episode-bulk-actions {
-    font-size: 12px;
+    font-size: 11px;
+    gap: 4px;
 }
 .episode-bulk-actions label {
     display: flex;
     align-items: center;
     gap: 4px;
 }
-.episode-bulk-actions select,
+.show-episode-tables .episode-bulk-actions select,
 .episode-pagination select {
-    min-height: 28px;
-    padding: 3px 6px;
+    min-height: 25px;
+    height: 25px;
+    padding: 2px 3px;
 }
-.episode-bulk-actions .button {
-    min-height: 28px;
-    padding: 3px 7px;
-    font-size: 12px;
+.show-episode-tables .episode-bulk-actions .button {
+    min-height: 25px;
+    height: 25px;
+    padding: 2px 10px;
+    font-size: 11px;
 }
 .episode-table-tools {
     justify-content: space-between;
-    padding: 10px 0 6px;
+    padding: 15px 4px 10px;
 }
 .episode-table-tools > label {
     display: flex;
@@ -61,6 +76,12 @@
 .episode-table-tools input {
     min-height: 28px;
     padding: 4px 7px;
+}
+.episode-selection-info {
+    width: 100%;
+    padding: 5px 10px;
+    background: var(--raised);
+    font-size: 12px;
 }
 .episode-columns {
     position: relative;

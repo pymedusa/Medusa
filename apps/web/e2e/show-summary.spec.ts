@@ -40,6 +40,14 @@ for (const theme of ["dark", "light"]) {
         `${process.env.MEDUSA_DEV_TEST_URL ?? ""}/home/displayShow?showslug=tvdb9999`,
       );
       await expect(page.locator(".summaryTable")).toBeVisible();
+      await expect(page.locator(".legacy-show-page h1")).toHaveCSS("font-size", "36px");
+      await expect(page.getByRole("button", { name: "Search selected", exact: true })).toHaveCount(
+        0,
+      );
+      await expect(
+        page.getByRole("button", { name: "Remove episode records", exact: true }),
+      ).toHaveCount(0);
+      await expect(page.locator(".episode-column-filters")).toHaveCount(0);
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
@@ -66,6 +74,7 @@ for (const theme of ["dark", "light"]) {
           .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
           .toBeGreaterThan(0);
         const box = (await image.boundingBox())!;
+        expect(box.height).toBe(50);
         expect(box.width / box.height).toBeCloseTo(5.4, 1);
       } else {
         await expect(page.locator(".show-summary-banner")).toBeHidden();

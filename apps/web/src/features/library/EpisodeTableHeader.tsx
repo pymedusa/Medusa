@@ -37,20 +37,6 @@ export function EpisodeTableHeader({ table }: { table: EpisodeTableInstance }) {
           ))}
         </tr>
       ))}
-      <tr className="episode-column-filters">
-        {table.getVisibleLeafColumns().map((column) => (
-          <th key={column.id}>
-            {column.getCanFilter() && column.id !== "selection" && (
-              <input
-                type="search"
-                aria-label={`Filter ${String(column.columnDef.header)}`}
-                value={String(column.getFilterValue() ?? "")}
-                onChange={(event) => column.setFilterValue(event.target.value)}
-              />
-            )}
-          </th>
-        ))}
-      </tr>
     </thead>
   );
 }

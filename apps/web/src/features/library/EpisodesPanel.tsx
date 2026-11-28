@@ -86,7 +86,7 @@ export function EpisodesPanel({
     <section className="show-episode-tables">
       <div className="episode-controls">
         <EpisodeStatusFilters
-          episodes={allEpisodes}
+          episodes={allEpisodes.filter((episode) => episode.season !== 0)}
           hidden={hidden}
           setHidden={setHidden}
           qualities={qualities}

@@ -68,37 +68,6 @@ export function EpisodeBulkActions({
       >
         Go
       </button>
-      <button
-        type="button"
-        className="button secondary"
-        disabled={disabled}
-        onClick={() =>
-          update.mutate({ action: "search", episodes: selected }, { onSuccess: clear })
-        }
-      >
-        Search selected
-      </button>
-      <button
-        type="button"
-        className="button secondary"
-        disabled={disabled}
-        onClick={() => {
-          if (
-            window.confirm(
-              `Remove ${selected.length} selected episodes from the database? Files will stay on disk.`,
-            )
-          )
-            update.mutate({ action: "delete", episodes: selected }, { onSuccess: clear });
-        }}
-      >
-        Remove episode records
-      </button>
-      <span>{selected.length} episodes selected</span>
-      {selected.length > 0 && (
-        <button type="button" className="plain-button" onClick={clear}>
-          clear
-        </button>
-      )}
       {update.error && (
         <p className="error" role="alert">
           {errorText(update.error)}

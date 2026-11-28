@@ -115,13 +115,14 @@ it("uses native table sorting, filtering, visibility and group selection for qua
   expect(seasonRows()).toEqual(["s01e02", "s01e01"]);
   await user.click(within(table).getByRole("button", { name: /^Episode / }));
   expect(seasonRows()).toEqual(["s01e01", "s01e02"]);
-  await user.type(within(table).getByLabelText("Filter Title"), "Pilot");
+  expect(within(table).queryByLabelText("Filter Title")).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText("Search episodes"), "Pilot");
   expect(within(table).queryByLabelText("Select s01e02 Second")).not.toBeInTheDocument();
-  await user.clear(within(table).getByLabelText("Filter Title"));
+  await user.clear(screen.getByLabelText("Search episodes"));
   const section = screen.getByRole("region", { name: "Episodes" });
   await user.click(within(section).getByText("Columns", { selector: "summary" }));
   await user.click(within(section).getByRole("checkbox", { name: "File" }));
-  expect(within(table).queryByLabelText("Filter File")).not.toBeInTheDocument();
+  expect(within(table).queryByRole("columnheader", { name: /^File/ })).not.toBeInTheDocument();
   expect(document.cookie).toContain("displayShow-File=true");
   await user.click(within(table).getByLabelText("Select Season 1"));
   await user.selectOptions(screen.getByLabelText("Change quality to:"), "16");
