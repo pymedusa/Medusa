@@ -95,7 +95,7 @@ beforeEach(() => {
       return [
         {
           name: "Import fixture",
-          path: "/downloads/fixture",
+          config: { path: "/downloads/fixture" },
           inProgress: false,
           output: ["Line one", "Line two"],
         },
@@ -288,3 +288,31 @@ it.each([HistoryPage, LogsPage, StatusPage, ErrorLogsPage])(
     expect(await screen.findByRole("alert")).toHaveTextContent("Fixture service unavailable");
   },
 );
+
+it("shows processing paths from queue config objects on both status and manual processing screens", async () => {
+  vi.mocked(api).mockResolvedValue({
+    ...system,
+    postProcessQueue: [
+      {
+        identifier: "fixture-job",
+        name: "Post Process",
+        config: { path: "/downloads/nested" },
+        inProgress: true,
+      },
+    ],
+  });
+  mount(<StatusPage />);
+  expect(await screen.findByText("/downloads/nested")).toBeInTheDocument();
+  cleanup();
+  vi.mocked(api).mockResolvedValue([
+    {
+      identifier: "fixture-job",
+      name: "Post Process",
+      config: { path: "/downloads/nested" },
+      output: ["Complete"],
+    },
+  ]);
+  mount(<PostProcessPage />);
+  expect(await screen.findByText("/downloads/nested")).toBeInTheDocument();
+  expect(screen.getByText("Output: /downloads/nested")).toBeInTheDocument();
+});

@@ -26,7 +26,7 @@ const queueFields = [
 ];
 const processFields = [
   { key: "name", label: "Task" },
-  { key: "path", label: "Path" },
+  { key: "config.path", label: "Path" },
   { key: "inProgress", label: "In progress" },
   {
     key: "startTime",

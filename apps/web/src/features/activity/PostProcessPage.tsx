@@ -7,7 +7,7 @@ import { jsonBody, message, rows, record, text } from "./data";
 import type { Row } from "./data";
 const fields = [
   { key: "name", label: "Task" },
-  { key: "path", label: "Path" },
+  { key: "config.path", label: "Path" },
   { key: "inProgress", label: "In progress" },
   {
     key: "startTime",
@@ -128,8 +128,11 @@ export function PostProcessPage() {
       <h2>Processing activity</h2>
       <DataTable data={queueItems} fields={fields} caption="Processing tasks" />
       {queueItems.map((item) => (
-        <details className="panel" key={String(item.identifier ?? item.path ?? item.name)}>
-          <summary>Output: {text(item.path ?? item.name)}</summary>
+        <details
+          className="panel"
+          key={String(item.identifier ?? record(item.config).path ?? item.name)}
+        >
+          <summary>Output: {text(record(item.config).path ?? item.name)}</summary>
           <pre className="whitespace-pre-wrap break-words text-sm">
             {Array.isArray(item.output)
               ? item.output.map(text).join("\n")
