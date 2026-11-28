@@ -314,20 +314,21 @@ class DBConnection(object):
         :param keyDict:  columns in table to update/insert
         """
 
-        changesBefore = self.connection.total_changes
+        def execute_upsert():
+            conditions = ' AND '.join(column + ' = ?' for column in keyDict)
+            update = ('UPDATE [' + tableName + '] SET '
+                      + ', '.join(column + ' = ?' for column in valueDict)
+                      + ' WHERE ' + conditions)
+            result = self._execute(update, list(itervalues(valueDict)) + list(itervalues(keyDict)))
+            if result.rowcount == 0:
+                columns = list(valueDict) + list(keyDict)
+                insert = ('INSERT INTO [' + tableName + '] (' + ', '.join(columns)
+                          + ') VALUES (' + ', '.join('?' for _ in columns) + ')')
+                self._execute(insert, list(itervalues(valueDict)) + list(itervalues(keyDict)))
 
-        def gen_params(my_dict):
-            return [x + ' = ?' for x in my_dict]
-
-        query = 'UPDATE [' + tableName + '] SET ' + ', '.join(gen_params(valueDict)) + ' WHERE ' + ' AND '.join(
-            gen_params(keyDict))
-
-        self.action(query, list(itervalues(valueDict)) + list(itervalues(keyDict)))
-
-        if self.connection.total_changes == changesBefore:
-            query = 'INSERT INTO [' + tableName + '] (' + ', '.join(list(valueDict) + list(keyDict)) + ')' + \
-                    ' VALUES (' + ', '.join(['?'] * len(list(valueDict) + list(keyDict))) + ')'
-            self.action(query, list(itervalues(valueDict)) + list(itervalues(keyDict)))
+        # Some legacy tables have no UNIQUE key. Keep their update/insert
+        # semantics, but protect both statements with one lock and transaction.
+        self._run_transaction(execute_upsert, begin=True)
 
     def tableInfo(self, tableName):
         """

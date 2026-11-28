@@ -1,5 +1,6 @@
 """Real temporary SQLite regressions for transaction failures and retries."""
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 from medusa import app, db
 import pytest
@@ -88,3 +89,41 @@ def test_commit_retry_rolls_back_before_reexecuting_write(database, monkeypatch)
     monkeypatch.setattr(database, 'connection', FailCommitOnce())
     database.action('INSERT INTO records VALUES (?, ?)', [1, 'one'])
     assert database.select('SELECT * FROM records') == [{'id': 1, 'value': 'one'}]
+
+
+def test_concurrent_upserts_do_not_duplicate_unconstrained_keys(database):
+    database.action('CREATE TABLE legacy (series INTEGER, value INTEGER)')
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        list(workers.map(lambda value: database.upsert('legacy', {'value': value}, {'series': 83}), range(100)))
+    rows = database.select('SELECT * FROM legacy')
+    assert len(rows) == 1
+    assert rows[0]['series'] == 83
+    assert rows[0]['value'] in range(100)
+
+
+def test_upsert_uses_one_commit_and_preserves_existing_row(database):
+    statements = []
+    database.connection.set_trace_callback(statements.append)
+    database.upsert('records', {'value': 'inserted'}, {'id': 1})
+    assert statements.count('COMMIT') == 1
+    statements.clear()
+    database.upsert('records', {'value': 'updated'}, {'id': 1})
+    assert statements.count('COMMIT') == 1
+    assert not any(statement.startswith('INSERT') for statement in statements)
+    assert database.select('SELECT * FROM records') == [{'id': 1, 'value': 'updated'}]
+
+
+def test_upsert_retries_whole_operation_after_insert_failure(database, monkeypatch):
+    original = database._execute
+    failed = False
+
+    def fail_insert_once(query, args=None, **kwargs):
+        nonlocal failed
+        if query.startswith('INSERT') and not failed:
+            failed = True
+            raise sqlite3.OperationalError('database is locked')
+        return original(query, args, **kwargs)
+
+    monkeypatch.setattr(database, '_execute', fail_insert_once)
+    database.upsert('records', {'value': 'inserted'}, {'id': 1})
+    assert database.select('SELECT * FROM records') == [{'id': 1, 'value': 'inserted'}]
