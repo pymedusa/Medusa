@@ -21,7 +21,9 @@ def database(tmp_path, monkeypatch):
         ['INSERT INTO db_version VALUES (44, 19)'],
         ['CREATE TABLE tv_shows (show_id INTEGER PRIMARY KEY, indexer INTEGER, indexer_id INTEGER)'],
         ['CREATE TABLE tv_episodes (episode_id INTEGER PRIMARY KEY, indexer INTEGER, showid INTEGER, '
-         'season INTEGER, episode INTEGER, airdate INTEGER, location TEXT)'],
+         'season INTEGER, episode INTEGER, airdate INTEGER, location TEXT, scene_season INTEGER, scene_episode INTEGER)'],
+        ['CREATE TABLE history (date INTEGER, indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER, '
+         'info_hash TEXT, resource TEXT)'],
         ['CREATE TABLE xem_refresh (xem_refresh_id INTEGER PRIMARY KEY, indexer INTEGER, indexer_id INTEGER, last_refreshed INTEGER)'],
         ['CREATE TABLE scene_numbering (indexer TEXT, indexer_id INTEGER, season INTEGER, episode INTEGER, '
          'scene_season INTEGER, scene_episode INTEGER, absolute_number NUMERIC, scene_absolute_number NUMERIC, '
@@ -55,9 +57,9 @@ def test_lookup_indexes_preserve_duplicates_and_cover_identity_queries(database)
         ['INSERT INTO tv_shows VALUES (1,1,83)'],
         ['INSERT INTO tv_shows VALUES (2,3,83)'],
         ['INSERT INTO tv_shows VALUES (3,3,83)'],
-        ['INSERT INTO tv_episodes VALUES (1,1,83,1,1,700000,?)', ['episode.mkv']],
-        ['INSERT INTO tv_episodes VALUES (2,3,83,1,1,700000,?)', ['episode.mkv']],
-        ['INSERT INTO tv_episodes VALUES (3,3,83,1,1,700000,?)', ['episode.mkv']],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,airdate,location) VALUES (1,1,83,1,1,700000,?)', ['episode.mkv']],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,airdate,location) VALUES (2,3,83,1,1,700000,?)', ['episode.mkv']],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,airdate,location) VALUES (3,3,83,1,1,700000,?)', ['episode.mkv']],
         ['INSERT INTO xem_refresh VALUES (1,3,83,1)'],
         ['INSERT INTO xem_refresh VALUES (2,3,83,2)'],
     ])
@@ -115,7 +117,7 @@ def test_scene_migration_preserves_absolute_rows_and_separates_indexer_collision
     insert_scene_fixture(database)
     before = database.select('SELECT * FROM scene_numbering ORDER BY rowid')
     db.upgradeDatabase(database, main_db.AddSeriesLookupIndexes)
-    assert database.version == (44, 21)
+    assert database.version == (44, 22)
     assert database.select('SELECT * FROM scene_numbering ORDER BY rowid') == before
     database.action('INSERT INTO scene_numbering VALUES (3,83,1,1,8,9,1,11)')
     assert database.select('SELECT scene_episode FROM scene_numbering WHERE indexer=1 AND indexer_id=83 AND season=1 AND episode=1') == [{'scene_episode': 3}]
@@ -149,3 +151,62 @@ def test_scene_migration_failure_restores_table_rows_and_version(database, monke
     assert not database.hasTable('scene_numbering_before_indexer_key')
     with pytest.raises(sqlite3.IntegrityError):
         database.action('INSERT INTO scene_numbering VALUES (3,83,1,1,8,9,1,11)')
+
+
+def test_history_indexes_preserve_events_and_cover_pages_and_identity(database):
+    """Keep duplicate/null events intact and avoid sorts/scans on common reads."""
+    database.mass_action([
+        ['UPDATE db_version SET db_minor_version = 21'],
+        ['INSERT INTO history VALUES (700000,3,83,1,1,?,?)', ['hash', 'release']],
+        ['INSERT INTO history VALUES (700000,3,83,1,1,?,?)', ['hash', 'release']],
+        ['INSERT INTO history VALUES (700001,1,83,1,1,NULL,?)', ['other']],
+        ['INSERT INTO history VALUES (NULL,NULL,NULL,NULL,NULL,NULL,NULL)'],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,scene_season,scene_episode) VALUES (1,3,83,1,1,0,0)'],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,scene_season,scene_episode) VALUES (2,3,83,1,2,2,3)'],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,scene_season,scene_episode) VALUES (3,3,83,1,3,NULL,4)'],
+    ])
+    before = database.select('SELECT rowid,* FROM history ORDER BY rowid')
+    migration = main_db.AddHistoryAndSceneProjectionIndexes(database)
+    assert not migration.test()
+    migration.execute()
+    assert migration.test()
+    assert database.version == (44, 22)
+    assert database.select('SELECT rowid,* FROM history ORDER BY rowid') == before
+    date_page = query_plan(database, 'SELECT rowid,* FROM history ORDER BY date DESC,rowid ASC LIMIT 50', [])
+    assert 'idx_history_date' in date_page
+    assert 'TEMP B-TREE' not in date_page
+    episode = query_plan(database, 'SELECT rowid,* FROM history WHERE indexer_id=? AND showid=? '
+                         'AND season=? AND episode=? ORDER BY date DESC', [3, 83, 1, 1])
+    assert 'idx_history_episode (indexer_id=? AND showid=? AND season=? AND episode=?)' in episode
+    assert 'TEMP B-TREE' not in episode
+    assert 'COVERING INDEX idx_history_info_hash (info_hash=?)' in query_plan(
+        database, 'SELECT info_hash FROM history WHERE info_hash=?', ['hash'],
+    )
+    assert 'COVERING INDEX idx_history_episode (indexer_id=? AND showid=?)' in query_plan(
+        database, 'SELECT COUNT(*) FROM history WHERE indexer_id=? AND showid=?', [3, 83],
+    )
+    scene_query = ('SELECT indexer,showid,season,episode,scene_season,scene_episode FROM tv_episodes '
+                   'WHERE indexer=? AND showid IN (?,?) AND (scene_season or scene_episode) != 0 ORDER BY season,episode')
+    assert 'COVERING INDEX idx_episode_scene_mapping' in query_plan(database, scene_query, [3, 83, 84])
+    assert [row['episode'] for row in database.select(scene_query, [3, 83, 84])] == [2, 3]
+    assert len(database.select('SELECT * FROM tv_episodes')) == 3
+    # Running the idempotent migration again does not rebuild or alter events.
+    migration.execute()
+    assert database.select('SELECT rowid,* FROM history ORDER BY rowid') == before
+
+
+def test_history_index_failure_rolls_back_indexes_and_version(database, monkeypatch):
+    """A failed final index leaves the previous version and no partial indexes."""
+    database.action('UPDATE db_version SET db_minor_version = 21')
+    original = database._execute
+
+    def fail_final_index(query, args=None, **kwargs):
+        if query.startswith('CREATE INDEX IF NOT EXISTS idx_episode_scene_mapping'):
+            raise sqlite3.OperationalError('injected migration failure')
+        return original(query, args, **kwargs)
+
+    monkeypatch.setattr(database, '_execute', fail_final_index)
+    with pytest.raises(sqlite3.OperationalError, match='injected migration failure'):
+        main_db.AddHistoryAndSceneProjectionIndexes(database).execute()
+    assert database.version == (44, 21)
+    assert database.select("SELECT name FROM sqlite_master WHERE name LIKE 'idx_history_%'") == []

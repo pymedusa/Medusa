@@ -1086,3 +1086,24 @@ class IncludeIndexerInSceneNumbering(AddSeriesLookupIndexes):
             ['CREATE INDEX idx_scene_absolute ON scene_numbering (indexer, indexer_id, absolute_number)'],
             ['UPDATE db_version SET db_minor_version = 21'],
         ])
+
+
+class AddHistoryAndSceneProjectionIndexes(IncludeIndexerInSceneNumbering):
+    """Index history pages/lookups and only episodes containing scene mappings."""
+
+    def test(self):
+        """Test if the version is at least 44.22."""
+        return self.connection.version >= (44, 22)
+
+    def execute(self):
+        """Back up and add nonunique indexes in one transaction."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_history_date ON history (date DESC)'],
+            ['CREATE INDEX IF NOT EXISTS idx_history_episode ON history (indexer_id, showid, season, episode, date DESC)'],
+            ['CREATE INDEX IF NOT EXISTS idx_history_info_hash ON history (info_hash)'],
+            ['CREATE INDEX IF NOT EXISTS idx_episode_scene_mapping '
+             'ON tv_episodes (indexer, showid, season, episode, scene_season, scene_episode) '
+             'WHERE (scene_season or scene_episode) != 0'],
+            ['UPDATE db_version SET db_minor_version = 22'],
+        ])
