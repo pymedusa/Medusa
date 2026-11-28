@@ -65,7 +65,6 @@ export function SettingInput({ id, spec, value, onChange, onBlur, optionContext 
         includeFiles={[
           "webInterface.httpsCert",
           "webInterface.httpsKey",
-          "postProcessing.ffmpeg.path",
           "sslCaBundle",
           "git.path",
         ].includes(spec.path)}

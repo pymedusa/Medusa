@@ -110,39 +110,36 @@ it("updates seed actions from the selected torrent client before saving", async 
   expect(actions).toHaveValue("");
   expect(api).not.toHaveBeenCalled();
 });
-it.each([
-  "postProcessing.ffmpeg.path",
-  "webInterface.httpsCert",
-  "webInterface.httpsKey",
-  "sslCaBundle",
-  "git.path",
-])("allows selecting files for %s", (path) => {
-  mount(
-    <SettingInput
-      id="path"
-      spec={field(path)}
-      value="/example/file"
-      onChange={vi.fn()}
-      onBlur={vi.fn()}
-    />,
-  );
-  expect(screen.getByLabelText(path)).toHaveAttribute("data-include-files", "true");
-});
-it("retains directory-only browsing for a download folder", () => {
-  mount(
-    <SettingInput
-      id="path"
-      spec={field("postProcessing.showDownloadDir")}
-      value="/downloads"
-      onChange={vi.fn()}
-      onBlur={vi.fn()}
-    />,
-  );
-  expect(screen.getByLabelText("postProcessing.showDownloadDir")).toHaveAttribute(
-    "data-include-files",
-    "false",
-  );
-});
+it.each(["webInterface.httpsCert", "webInterface.httpsKey", "sslCaBundle", "git.path"])(
+  "allows selecting files for %s",
+  (path) => {
+    mount(
+      <SettingInput
+        id="path"
+        spec={field(path)}
+        value="/example/file"
+        onChange={vi.fn()}
+        onBlur={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(path)).toHaveAttribute("data-include-files", "true");
+  },
+);
+it.each(["postProcessing.showDownloadDir", "postProcessing.ffmpeg.path"])(
+  "retains directory-only browsing for %s",
+  (path) => {
+    mount(
+      <SettingInput
+        id="path"
+        spec={field(path)}
+        value="/downloads"
+        onChange={vi.fn()}
+        onBlur={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(path)).toHaveAttribute("data-include-files", "false");
+  },
+);
 it("uses the custom log controls instead of exposing a JSON textbox", () => {
   mount(
     <SettingInput
