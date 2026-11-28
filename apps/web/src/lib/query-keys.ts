@@ -7,7 +7,7 @@ export const queryKeys = {
   configuration: (params: { section: string }) => ["configuration", params] as const,
   episodes: (params: { slug: string }) => ["episodes", params] as const,
   failedDownloads: (params: { limit: string }) => ["failed-downloads", params] as const,
-  history: (params: { page: number; downloads: boolean; layout: string }) =>
+  history: (params: { page: number; downloads: boolean; layout: string; limit?: number }) =>
     ["history", params] as const,
   indexerSearch: (params: { query?: string; indexer?: string; language?: string }) =>
     ["indexer-search", params] as const,
@@ -23,7 +23,8 @@ export const queryKeys = {
     ["release-results", params] as const,
   renamePreview: (params: { slug: string }) => ["rename-preview", params] as const,
   reportedLogs: (params: { level: string }) => ["reported-logs", params] as const,
-  schedule: (params: { categories: string[]; paused: boolean }) => ["schedule", params] as const,
+  schedule: (params: { categories: string[]; paused: boolean; sort?: string }) =>
+    ["schedule", params] as const,
   serverPaths: (params: { path: string; includeFiles: boolean }) =>
     ["server-paths", params] as const,
   show: (params: { slug: string }) => ["show", params] as const,

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { refreshConfiguration } from "../../lib/refresh-configuration";
 
 export function ThemeSelect({
   id,
@@ -17,7 +18,7 @@ export function ThemeSelect({
     onSuccess: async (_result, themeName) => {
       document.documentElement.dataset.theme = themeName;
       onChange(themeName);
-      await client.invalidateQueries({ queryKey: ["configuration"] });
+      await refreshConfiguration(client, { layout: { themeName } });
     },
   });
   return (

@@ -4035,17 +4035,6 @@
         "groupOrder": 4
     },
     {
-        "path": "layout.comingEps.layout",
-        "section": "general",
-        "type": "string",
-        "label": "Layout",
-        "hint": "",
-        "group": "User Interface",
-        "tab": "interface",
-        "order": 10000,
-        "groupOrder": 4
-    },
-    {
         "path": "layout.comingEps.sort",
         "section": "general",
         "type": "string",
@@ -4317,17 +4306,6 @@
         "section": "general",
         "type": "integer",
         "label": "Selected root index",
-        "hint": "",
-        "group": "User Interface",
-        "tab": "interface",
-        "order": 10000,
-        "groupOrder": 4
-    },
-    {
-        "path": "layout.animeSplitHome",
-        "section": "general",
-        "type": "boolean",
-        "label": "Anime split home",
         "hint": "",
         "group": "User Interface",
         "tab": "interface",

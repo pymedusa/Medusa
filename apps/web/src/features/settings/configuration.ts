@@ -68,11 +68,13 @@ export function initialValues(specs: FieldSpec[], data: ConfigObject): FormValue
         const value = getPath(data, spec.path);
         return [
           fieldKey(spec.path),
-          spec.type === "boolean"
-            ? Boolean(value)
-            : Array.isArray(value)
-              ? value.map(String).join("\n")
-              : String(value ?? ""),
+          spec.path === "logs.custom"
+            ? JSON.stringify(object(value))
+            : spec.type === "boolean"
+              ? Boolean(value)
+              : Array.isArray(value)
+                ? value.map(String).join("\n")
+                : String(value ?? ""),
         ];
       }),
     ),
@@ -98,7 +100,22 @@ export function changedPatch(
         );
       value = checked.data;
     }
-    if (spec.type === "list") {
+    if (spec.path === "logs.custom") {
+      const levels = z
+        .record(
+          z.string(),
+          z.union([
+            z.literal(0),
+            z.literal(10),
+            z.literal(20),
+            z.literal(30),
+            z.literal(40),
+            z.literal(50),
+          ]),
+        )
+        .parse(JSON.parse(String(raw)));
+      value = Object.entries(levels).map(([identifier, level]) => ({ identifier, level }));
+    } else if (spec.type === "list") {
       const previous = getPath(data, spec.path);
       const items = String(raw)
         .split("\n")

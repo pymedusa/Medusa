@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { refreshConfiguration } from "../../lib/refresh-configuration";
 import { object, type ConfigObject } from "./configuration";
 
 export function ServiceOrder({ services }: { services: unknown }) {
@@ -14,7 +15,7 @@ export function ServiceOrder({ services }: { services: unknown }) {
         method: "PATCH",
         body: JSON.stringify({ subtitles: { services: items } }),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["configuration"] }),
+    onSuccess: () => refreshConfiguration(queryClient, { subtitles: { services: items } }),
   });
   const move = (index: number, delta: number) => {
     const next = [...items];

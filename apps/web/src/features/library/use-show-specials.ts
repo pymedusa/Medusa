@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { refreshConfiguration } from "../../lib/refresh-configuration";
 import { json } from "./library-data";
 interface Layout {
   show?: { specials?: boolean; [key: string]: unknown };
@@ -18,6 +19,7 @@ export function useShowSpecials() {
         ...previous,
         show: { ...previous?.show, specials },
       }));
+      return refreshConfiguration(client, { layout: { show: { specials } } });
     },
   });
   return {
