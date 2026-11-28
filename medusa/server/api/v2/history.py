@@ -13,7 +13,7 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.providers import get_provider_class
 from medusa.providers.generic_provider import GenericProvider
 from medusa.schedulers.download_handler import ClientStatus
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.tv.series import Series, SeriesIdentifier
 
 
@@ -21,7 +21,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class HistoryHandler(BaseRequestHandler):
+class HistoryHandler(ApiController):
     """History request handler."""
 
     #: resource name
@@ -50,11 +50,11 @@ class HistoryHandler(BaseRequestHandler):
 
         arg_page = self._get_page()
         arg_limit = self._get_limit(default=50)
-        compact_layout = bool(self.get_argument('compact', default=False))
-        return_last = bool(self.get_argument('last', default=False))
-        total_rows = self.get_argument('total', default=None)
-        sort = json.loads(self.get_argument('sort', default='null'))
-        filter = json.loads(self.get_argument('filter', default='null'))
+        compact_layout = bool(self.request.query_params.get('compact', default=False))
+        return_last = bool(self.request.query_params.get('last', default=False))
+        total_rows = self.request.query_params.get('total', default=None)
+        sort = json.loads(self.request.query_params.get('sort', default='null'))
+        filter = json.loads(self.request.query_params.get('filter', default='null'))
 
         headers = {}
 
@@ -333,9 +333,9 @@ class HistoryHandler(BaseRequestHandler):
 
         return self._paginate(data_generator=data_generator, headers=headers)
 
-    def delete(self, identifier, **kwargs):
+    def delete(self, series_slug=None, **kwargs):
         """Delete a history record."""
-        identifier = self._parse(identifier)
+        identifier = self._parse(series_slug)
         if not identifier:
             return self._bad_request('Invalid history id')
 

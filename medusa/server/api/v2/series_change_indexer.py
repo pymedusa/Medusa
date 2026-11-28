@@ -3,13 +3,12 @@
 from __future__ import unicode_literals
 
 from medusa import app
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.tv.series import Series, SeriesIdentifier
 
-from tornado.escape import json_decode
 
 
-class SeriesChangeIndexer(BaseRequestHandler):
+class SeriesChangeIndexer(ApiController):
     """Change shows indexer."""
 
     #: resource name
@@ -21,7 +20,7 @@ class SeriesChangeIndexer(BaseRequestHandler):
 
     def post(self):
         """Change an existing show's indexer to another."""
-        data = json_decode(self.request.body)
+        data = self.body
         old_slug = data.get('oldSlug')
         new_slug = data.get('newSlug')
 

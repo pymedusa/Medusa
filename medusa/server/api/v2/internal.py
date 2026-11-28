@@ -23,20 +23,19 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import app_timezone
 from medusa.providers.generic_provider import GenericProvider
 from medusa.sbdatetime import sbdatetime
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.subtitles import subtitle_code_filter, wanted_languages
 from medusa.tv.episode import Episode, EpisodeNumber, RelativeNumber
 from medusa.tv.series import Series, SeriesIdentifier
 
 from six import ensure_text, iteritems, itervalues
 
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class InternalHandler(BaseRequestHandler):
+class InternalHandler(ApiController):
     """Internal data request handler."""
 
     #: resource name
@@ -107,7 +106,7 @@ class InternalHandler(BaseRequestHandler):
             return self._not_found('No configured root dirs')
 
         root_dirs = app.ROOT_DIRS[1:]
-        root_dirs_indices = self.get_argument('rootDirs', '')
+        root_dirs_indices = self.request.query_params.get('rootDirs', '')
 
         if root_dirs_indices:
             root_dirs_indices = set(root_dirs_indices.split(','))
@@ -196,9 +195,9 @@ class InternalHandler(BaseRequestHandler):
         :param indexerId: Indexer to search, defined by ID. '0' for all indexers.
         :param language: 2-letter language code to search the indexer(s) in
         """
-        query = self.get_argument('query', '').strip()
-        indexer_id = self.get_argument('indexerId', '0').strip()
-        language = self.get_argument('language', '').strip()
+        query = self.request.query_params.get('query', '').strip()
+        indexer_id = self.request.query_params.get('indexerId', '0').strip()
+        language = self.request.query_params.get('language', '').strip()
 
         if not query:
             return self._bad_request('No search term provided.')
@@ -294,9 +293,9 @@ class InternalHandler(BaseRequestHandler):
 
     def resource_check_for_existing_folder(self):
         """Check if the show selected, already has a folder located in one of the root dirs."""
-        show_dir = self.get_argument('showdir' '').strip()
-        root_dir = self.get_argument('rootdir', '').strip()
-        title = self.get_argument('title', '').strip()
+        show_dir = self.request.query_params.get('showdir', '').strip()
+        root_dir = self.request.query_params.get('rootdir', '').strip()
+        title = self.request.query_params.get('title', '').strip()
 
         if not show_dir and not(root_dir and title):
             return self._bad_request({
@@ -328,8 +327,8 @@ class InternalHandler(BaseRequestHandler):
 
     def resource_get_episode_backlog(self):
         """Collect backlog search information for each show."""
-        status = self.get_argument('status' '').strip()
-        period = self.get_argument('period', '').strip()
+        status = self.request.query_params.get('status', '').strip()
+        period = self.request.query_params.get('period', '').strip()
 
         available_backlog_status = {
             'all': [Overview.QUAL, Overview.WANTED],
@@ -429,7 +428,7 @@ class InternalHandler(BaseRequestHandler):
 
     def resource_get_episode_status(self):
         """Return a list of episodes with a specific status."""
-        status = self.get_argument('status' '').strip()
+        status = self.request.query_params.get('status', '').strip()
 
         status_list = [int(status)]
 
@@ -489,7 +488,7 @@ class InternalHandler(BaseRequestHandler):
                 },
             ]
         """
-        data = json_decode(self.request.body)
+        data = self.body
         status = data.get('status')
         shows = data.get('shows', [])
 
@@ -538,7 +537,7 @@ class InternalHandler(BaseRequestHandler):
 
     def resource_get_failed(self):
         """Get data from the failed.db/failed table."""
-        limit = self.get_argument('limit' '').strip()
+        limit = self.request.query_params.get('limit', '').strip()
 
         failed_db_con = db.DBConnection('failed.db')
         if int(limit):
@@ -589,7 +588,7 @@ class InternalHandler(BaseRequestHandler):
         Pass an array of ROWID's.
         :example: {remove: [1, 2, 3, 4, 10]}
         """
-        data = json_decode(self.request.body)
+        data = self.body
         remove = data.get('remove', [])
         if not remove:
             return self._bad_request('Nothing to remove')
@@ -604,7 +603,7 @@ class InternalHandler(BaseRequestHandler):
 
     def resource_get_subtitle_missed(self):
         """Return a list of episodes which are missing a specific subtitle language."""
-        language = self.get_argument('language' '').strip()
+        language = self.request.query_params.get('language', '').strip()
 
         main_db_con = db.DBConnection()
         results = main_db_con.select(
@@ -669,7 +668,7 @@ class InternalHandler(BaseRequestHandler):
                 },
             ]
         """
-        data = json_decode(self.request.body)
+        data = self.body
         language = data.get('language', 'all')
         shows = data.get('shows', [])
 

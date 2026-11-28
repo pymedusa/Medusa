@@ -1,264 +1,114 @@
 # coding=utf-8
-"""Base module for request handlers."""
-from __future__ import division
-from __future__ import unicode_literals
-
-import base64
+"""API services, native FastAPI authentication, and response helpers."""
+import hmac
 import json
-import logging
-import sys
-import traceback
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from collections import abc as collections_abc
 from datetime import date, datetime
 from functools import partial
-from types import MethodType
+
+from fastapi import Depends, HTTPException, Request, Response
+from fastapi.security import APIKeyHeader, APIKeyQuery, HTTPBasic, HTTPBearer
+from starlette.responses import JSONResponse
 
 from babelfish.language import Language
-
 import jwt
-
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
-
-from six import ensure_text, iteritems, string_types, text_type, viewitems
-from six.moves import collections_abc
-
-from tornado.gen import coroutine
-from tornado.httputil import url_concat
-from tornado.ioloop import IOLoop
-from tornado.web import HTTPError, RequestHandler
+from medusa.server.http import url_concat
+from six import iteritems, string_types, text_type, viewitems
+import logging
 
 log = BraceAdapter(logging.getLogger(__name__))
-log.logger.addHandler(logging.NullHandler())
 
-# Python 3.5 doesn't support thread_name_prefix
-if sys.version_info[:2] == (3, 5):
-    executor = ThreadPoolExecutor()
-else:
-    executor = ThreadPoolExecutor(thread_name_prefix='APIv2-Thread')
+api_key_header = APIKeyHeader(name='X-Api-Key', auto_error=False)
+api_key_query = APIKeyQuery(name='api_key', auto_error=False)
+http_basic = HTTPBasic(auto_error=False)
+http_bearer = HTTPBearer(auto_error=False)
 
 
-def make_async(instance, method):
-    """
-    Wrap a method with an async wrapper.
-
-    :param instance: A RequestHandler class instance.
-    :param type: instance of RequestHandler
-    :param method: The method to wrap.
-    :type method: callable
-    :return: An instance-bound async-wrapped method.
-    :rtype: callable
-    """
-    @coroutine
-    def async_call(self, *args, **kwargs):
-        """Call the actual HTTP method asynchronously."""
-        content = self._check_authentication()
-        if content is not None:
-            self.finish(content)
+def require_api_auth(
+    request: Request,
+    header_key=Depends(api_key_header),
+    query_key=Depends(api_key_query),
+    basic=Depends(http_basic),
+    bearer=Depends(http_bearer),
+):
+    """Authenticate API requests through documented FastAPI security dependencies."""
+    key = query_key or header_key
+    if key and hmac.compare_digest(str(key).encode('utf-8'), str(app.API_KEY).encode('utf-8')):
+        return
+    token = request.headers.get('x-auth', '')
+    if token.startswith('Bearer '):
+        token = token[7:]
+    elif bearer:
+        token = bearer.credentials
+    else:
+        token = None
+    if token:
+        try:
+            jwt.decode(token, app.ENCRYPTION_SECRET, algorithms=['HS256'])
             return
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(401, 'Token has expired.')
+        except jwt.InvalidTokenError:
+            raise HTTPException(401, 'Invalid token.')
+    if basic:
+        if (hmac.compare_digest(basic.username.encode(), app.WEB_USERNAME.encode())
+                and hmac.compare_digest(basic.password.encode(), app.WEB_PASSWORD.encode())):
+            return
+        raise HTTPException(401, 'Invalid user/pass.')
+    if request.headers.get('authorization') or request.headers.get('x-auth'):
+        raise HTTPException(401, 'Invalid token.')
+    raise HTTPException(401, 'No authorization token.')
 
-        # Authentication check passed, run the method in a thread
-        # On Python 3+, exceptions contain their original stack trace.
-        prepared = partial(method, *args, **kwargs)
-        content = yield IOLoop.current().run_in_executor(executor, prepared)
 
-        self.finish(content)
+class ApiController:
+    """Request-scoped domain operations returning native Starlette responses.
 
-    # This creates a bound method `instance.async_call`,
-    # so that it could substitute the original method in the class instance.
-    return MethodType(async_call, instance)
+    FastAPI owns routing, authentication, validation, and execution in its thread
+    pool. This class only shares domain parsing, pagination, and response formats.
+    """
 
-
-class BaseRequestHandler(RequestHandler):
-    """A base class used for shared RequestHandler methods."""
-
-    DEFAULT_ALLOWED_METHODS = ('OPTIONS', )
-
-    #: resource name
     name = None
-    #: identifier
     identifier = None
-    #: path param
     path_param = None
-    #: allowed HTTP methods
     allowed_methods = None
-    #: parent resource handler
     parent_handler = None
 
-    def _check_authentication(self):
-        """Check if JWT or API key is provided and valid."""
-        if self.request.method == 'OPTIONS':
-            return
+    def __init__(self, request: Request, response: Response, body=None):
+        self.request = request
+        self.response = response
+        self.body = body
 
-        api_key = self.get_argument('api_key', default=None) or self.request.headers.get('X-Api-Key')
-        if api_key and api_key == app.API_KEY:
-            return
-
-        authorization = self.request.headers.get('Authorization')
-        x_auth = self.request.headers.get('x-auth')
-        if not authorization and not x_auth:
-            return self._unauthorized('No authorization token.')
-
-        if x_auth and x_auth.startswith('Bearer'):
-            try:
-                token = x_auth.replace('Bearer ', '')
-                jwt.decode(token, app.ENCRYPTION_SECRET, algorithms=['HS256'])
-            except jwt.ExpiredSignatureError:
-                return self._unauthorized('Token has expired.')
-            except jwt.DecodeError:
-                return self._unauthorized('Invalid token.')
-        elif authorization.startswith('Basic'):
-            auth_decoded = base64.b64decode(authorization[6:])
-            username, password = ensure_text(auth_decoded).split(':', 2)
-            if username != app.WEB_USERNAME or password != app.WEB_PASSWORD:
-                return self._unauthorized('Invalid user/pass.')
-        else:
-            return self._unauthorized('Invalid token.')
-
-    def initialize(self):
-        """
-        Override the request method to use the async dispatcher.
-
-        This function is called for each request.
-        """
-        name = self.request.method.lower()
-        # Wrap the original method with the code needed to run it asynchronously
-        method = make_async(self, getattr(self, name))
-        # Bind the wrapped method to self.<name>
-        setattr(self, name, method)
-
-    def options(self, *args, **kwargs):
-        """OPTIONS HTTP method."""
-        self._no_content()
-
-    def write_error(self, status_code, *args, **kwargs):
-        """Only send traceback if app.DEVELOPER is true."""
-        response = None
-        exc_info = kwargs.get('exc_info', None)
-
-        if exc_info and isinstance(exc_info[1], HTTPError):
-            error = exc_info[1].log_message or exc_info[1].reason
-            response = self.api_response(status=status_code, error=error)
-        elif app.DEVELOPER and exc_info:
-            self.set_header('content-type', 'text/plain; charset=UTF-8')
-            self.set_status(500)
-            for line in traceback.format_exception(*exc_info):
-                self.write(line)
-        else:
-            response = self._internal_server_error()
-
-        self.finish(response)
-
-    def log_exception(self, typ, value, tb):
-        """
-        Customize logging of uncaught exceptions.
-
-        Only logs unhandled exceptions, as `HTTPErrors` are common for a RESTful API handler.
-        Note: If this method raises an exception, it will only be logged if `app.WEB_LOG` is enabled
-        """
-        if isinstance(value, HTTPError):
-            return
-
-        debug_info = 'Request: {0}'.format(self._request_summary())
-        if self.request.body:
-            body = ensure_text(self.request.body, errors='replace')
-            debug_info += '\nWith body:\n{0}'.format(body)
-
-        log.error('Uncaught exception in APIv2: {error!r}\n{debug}', {
-            'error': value,
-            'debug': debug_info,
-            'exc_info': (typ, value, tb),
-        })
-
-    def set_default_headers(self):
-        """Set default CORS headers."""
-        if app.APP_VERSION:
-            self.set_header('X-Medusa-Server', app.APP_VERSION)
-
-        self.set_header('Access-Control-Allow-Origin', '*')
-
-        allowed_headers = ('Origin', 'Accept', 'Authorization', 'Content-Type',
-                           'X-Requested-With', 'X-CSRF-Token', 'X-Api-Key', 'X-Medusa-Server')
-        self.set_header('Access-Control-Allow-Headers', ', '.join(allowed_headers))
-
-        allowed_methods = self.DEFAULT_ALLOWED_METHODS
-        if self.allowed_methods:
-            allowed_methods += self.allowed_methods
-        self.set_header('Access-Control-Allow-Methods', ', '.join(allowed_methods))
-
-    def api_response(self, status=None, error=None, data=None, headers=None, stream=None, content_type=None, **kwargs):
-        """End the api request writing error or data to http response."""
-        content_type = content_type or 'application/json; charset=UTF-8'
-        if headers is not None:
-            for header in headers:
-                self.set_header(header, headers[header])
-        if error is not None and status is not None:
-            self.set_status(status)
-            self.set_header('content-type', content_type)
-            return {
-                'error': error
-            }
-        else:
-            self.set_status(status or 200)
-            if data is not None:
-                self.set_header('content-type', content_type)
-                return json.JSONEncoder(default=json_default_encoder).encode(data)
-            elif stream:
-                # This is mainly for assets
-                self.set_header('content-type', content_type)
-                return stream
-            elif kwargs and 'chunk' in kwargs:
-                self.set_header('content-type', content_type)
-                return kwargs
-
-        return None
-
-    @classmethod
-    def _create_base_url(cls, prefix_url, resource_name, *args):
-        elements = [prefix_url, resource_name] + \
-                   [r'(?P<{key}>{value})'.format(key=key, value=value) for (key, value) in args]
-        return '/'.join(elements)
-
-    @classmethod
-    def create_url(cls, prefix_url, resource_name, *args):
-        """Create url base on resource name and path params."""
-        resource_url = prefix_url + '/' + resource_name
-        path_params = ''
-
-        for arg in args:
-            if not arg:
-                continue
-
-            key, value = arg
-            q = r'(?:/(?P<{key}>{value}))'.format(key=key, value=value)
-            if path_params:
-                path_params = r'(?:{previous}(?:{current}|/?))'.format(previous=path_params, current=q)
-            else:
-                path_params = q
-
-            path_params = r'(?:{path}|/?)'.format(path=path_params)
-
-        return resource_url + path_params + '/?$'
-
-    @classmethod
-    def create_app_handler(cls, base):
-        """Create app handler tuple: regex, class."""
-        if cls.parent_handler:
-            base = cls._create_base_url(base, cls.parent_handler.name, cls.parent_handler.identifier)
-
-        return cls.create_url(base, cls.name, *(cls.identifier, cls.path_param)), cls
+    def api_response(self, status=None, error=None, data=None, headers=None,
+                     stream=None, content_type=None, **kwargs):
+        headers = {**dict(self.response.headers), **{k: str(v) for k, v in (headers or {}).items()}}
+        headers.pop('content-length', None)
+        status = status or 200
+        if status in (204, 304):
+            return Response(status_code=status, headers=headers)
+        if error is not None:
+            return JSONResponse({'error': error}, status_code=status, headers=headers)
+        if data is not None:
+            return Response(json.dumps(data, default=json_default_encoder), status_code=status,
+                            headers=headers, media_type=content_type or 'application/json')
+        if stream is not None:
+            return Response(stream, status_code=status, headers=headers, media_type=content_type)
+        if 'chunk' in kwargs:
+            return JSONResponse(kwargs, status_code=status, headers=headers)
+        return Response(status_code=status, headers=headers)
 
     def _ok(self, data=None, headers=None, stream=None, content_type=None):
         return self.api_response(200, data=data, headers=headers, stream=stream, content_type=content_type)
 
     def _created(self, data=None, identifier=None):
         if identifier is not None:
-            location = self.request.path
+            location = self.request.url.path
             if not location.endswith('/'):
                 location += '/'
 
-            self.set_header('Location', '{0}{1}'.format(location, identifier))
+            self.response.headers['Location'] = '{0}{1}'.format(location, identifier)
         return self.api_response(201, data=data)
 
     def _accepted(self, data=None):
@@ -293,10 +143,10 @@ class BaseRequestHandler(RequestHandler):
 
     @classmethod
     def _raise_bad_request_error(cls, error):
-        raise HTTPError(400, error)
+        raise HTTPException(400, error)
 
     def _get_sort(self, default):
-        values = self.get_argument('sort', default=default)
+        values = self.request.query_params.get('sort', default=default)
         if values:
             results = []
             for value in values.split(','):
@@ -310,7 +160,7 @@ class BaseRequestHandler(RequestHandler):
 
     def _get_page(self):
         try:
-            page = int(self.get_argument('page', default=1))
+            page = int(self.request.query_params.get('page', default=1))
             if page < 1:
                 self._raise_bad_request_error('Invalid page parameter')
 
@@ -320,7 +170,7 @@ class BaseRequestHandler(RequestHandler):
 
     def _get_limit(self, default=20, maximum=1000):
         try:
-            limit = self._parse(self.get_argument('limit', default=default))
+            limit = self._parse(self.request.query_params.get('limit', default=default))
             if limit < 1 or limit > maximum:
                 self._raise_bad_request_error('Invalid limit parameter')
 
@@ -328,7 +178,8 @@ class BaseRequestHandler(RequestHandler):
         except ValueError:
             self._raise_bad_request_error('Invalid limit parameter')
 
-    def _paginate(self, data=None, data_generator=None, sort=None, headers={}):
+    def _paginate(self, data=None, data_generator=None, sort=None, headers=None):
+        headers = dict(headers or {})
         arg_page = self._get_page()
         arg_limit = self._get_limit()
 
@@ -372,14 +223,11 @@ class BaseRequestHandler(RequestHandler):
 
         # Reconstruct the query parameters
         query_params = []
-        for arg, values in viewitems(self.request.query_arguments):
-            if arg in ('page', 'limit'):
-                continue
-            if not isinstance(values, list):
-                values = [values]
-            query_params += [(arg, value) for value in values]
+        for arg, value in self.request.query_params.multi_items():
+            if arg not in ('page', 'limit'):
+                query_params.append((arg, value))
 
-        bare_uri = url_concat(self.request.path, query_params)
+        bare_uri = url_concat(self.request.url.path, query_params)
 
         links = []
         for rel, page in (('next', next_page), ('last', last_page),
@@ -391,7 +239,7 @@ class BaseRequestHandler(RequestHandler):
             link = '<{uri}>; rel="{rel}"'.format(uri=uri, rel=rel)
             links.append(link)
 
-        self.set_header('Link', ', '.join(links))
+        self.response.headers['Link'] = ', '.join(links)
 
         return self._ok(data=results, headers=headers)
 
@@ -432,18 +280,6 @@ class BaseRequestHandler(RequestHandler):
         """
         return cls._parse(value, lambda d: datetime.strptime(d, fmt))
 
-
-class NotFoundHandler(BaseRequestHandler):
-    """A class used for the API v2 404 page."""
-
-    def get(self, *args, **kwargs):
-        """Get."""
-        return self.api_response(status=404)
-
-    @classmethod
-    def create_app_handler(cls, base):
-        """Capture everything."""
-        return r'{base}(/?.*)'.format(base=base), cls
 
 
 def json_default_encoder(o):

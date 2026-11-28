@@ -12,16 +12,15 @@ from medusa.search.queue import (
     FailedQueueItem,
     ManualSearchQueueItem
 )
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier
 
 from six import itervalues
 
-from tornado.escape import json_decode
 
 
-class SearchHandler(BaseRequestHandler):
+class SearchHandler(ApiController):
     """Search queue request handler."""
 
     #: resource name
@@ -56,7 +55,7 @@ class SearchHandler(BaseRequestHandler):
 
         :param identifier:
         """
-        if not self.request.body:
+        if not self.body:
             if identifier == 'daily':
                 return self._search_daily()
             if identifier == 'backlog':
@@ -69,7 +68,7 @@ class SearchHandler(BaseRequestHandler):
             else:
                 return self._bad_request("Body required for search type '{0}'".format(identifier))
 
-        data = json_decode(self.request.body)
+        data = self.body
         if identifier == 'backlog':
             return self._search_backlog(data)
         if identifier == 'failed':

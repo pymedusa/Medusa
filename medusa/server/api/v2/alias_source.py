@@ -5,9 +5,8 @@ from __future__ import unicode_literals
 from datetime import datetime
 
 from medusa.scene_exceptions import get_last_refresh, retrieve_exceptions
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 
-from tornado.escape import json_decode
 
 
 def find_alias_sources(predicate=None):
@@ -22,7 +21,7 @@ def find_alias_sources(predicate=None):
     return data
 
 
-class AliasSourceHandler(BaseRequestHandler):
+class AliasSourceHandler(ApiController):
     """Alias source request handler."""
 
     #: resource name
@@ -57,7 +56,7 @@ class AliasSourceHandler(BaseRequestHandler):
         return self._ok(data=data)
 
 
-class AliasSourceOperationHandler(BaseRequestHandler):
+class AliasSourceOperationHandler(ApiController):
     """Alias source operation request handler."""
 
     #: parent resource handler
@@ -83,7 +82,7 @@ class AliasSourceOperationHandler(BaseRequestHandler):
         if identifier not in types:
             return self._not_found('Alias source not found')
 
-        data = json_decode(self.request.body)
+        data = self.body
         if not data or not all([data.get('type')]) and len(data) != 1:
             return self._bad_request('Invalid request body')
 

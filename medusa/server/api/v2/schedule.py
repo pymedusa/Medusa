@@ -7,7 +7,7 @@ from datetime import datetime
 
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import parse_date_time
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.show.coming_episodes import ComingEpisodes
 
 
@@ -15,7 +15,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class ScheduleHandler(BaseRequestHandler):
+class ScheduleHandler(ApiController):
     """Coming episodes request handler."""
 
     #: resource name
@@ -27,9 +27,9 @@ class ScheduleHandler(BaseRequestHandler):
 
     def get(self):
         """Query episode's history information."""
-        sort = self.get_argument('sort', default='desc')
-        categories = self.get_arguments('category[]') or ['missed']
-        paused = self.get_argument('paused', default=False)
+        sort = self.request.query_params.get('sort', default='desc')
+        categories = self.request.query_params.getlist('category[]') or ['missed']
+        paused = self.request.query_params.get('paused', default=False)
 
         grouped_coming_episodes = ComingEpisodes.get_coming_episodes(categories, sort, True, paused)
         data = {section: [] for section in grouped_coming_episodes}

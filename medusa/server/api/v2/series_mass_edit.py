@@ -13,16 +13,15 @@ from medusa.helper.exceptions import (
 )
 from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.scene_numbering import xem_refresh
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.tv.series import Series, SeriesIdentifier
 
-from tornado.escape import json_decode
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SeriesMassEdit(BaseRequestHandler):
+class SeriesMassEdit(ApiController):
     """Series mass edit operation request handler."""
 
     #: resource name
@@ -38,7 +37,7 @@ class SeriesMassEdit(BaseRequestHandler):
             'paused', 'defaultEpisodeStatus', 'anime', 'sports', 'scene',
             'airByDate', 'seasonFolders', 'subtitles', 'qualities', 'language', 'languageKeep'
         )
-        data = json_decode(self.request.body)
+        data = self.body
         shows = data.get('shows', [])
         options = data.get('options')
         errors = 0

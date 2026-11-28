@@ -7,7 +7,7 @@ import logging
 from medusa.helper.exceptions import EpisodeDeletedException
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    ApiController,
     BooleanField,
     IntegerField,
     iter_nested_items,
@@ -19,13 +19,12 @@ from medusa.tv.series import Series, SeriesIdentifier
 
 from six import iteritems
 
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class EpisodeHandler(BaseRequestHandler):
+class EpisodeHandler(ApiController):
     """Episodes request handler."""
 
     #: parent resource handler
@@ -55,8 +54,8 @@ class EpisodeHandler(BaseRequestHandler):
             return self._not_found('Series not found')
 
         if not episode_slug:
-            detailed = self._parse_boolean(self.get_argument('detailed', default=False))
-            season = self._parse(self.get_argument('season', None), int)
+            detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
+            season = self._parse(self.request.query_params.get('season', None), int)
             data = [e.to_json(detailed=detailed) for e in series.get_all_episodes(season=season)]
             return self._paginate(data, sort='airDate')
 
@@ -68,7 +67,7 @@ class EpisodeHandler(BaseRequestHandler):
         if not episode:
             return self._not_found('Episode not found')
 
-        detailed = self._parse_boolean(self.get_argument('detailed', default=True))
+        detailed = self._parse_boolean(self.request.query_params.get('detailed', default=True))
         data = episode.to_json(detailed=detailed)
         if path_param:
             if path_param == 'metadata':
@@ -90,7 +89,7 @@ class EpisodeHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        data = json_decode(self.request.body)
+        data = self.body
 
         # Multi-patch request
         if not episode_slug:

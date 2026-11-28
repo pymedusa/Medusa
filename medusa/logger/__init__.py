@@ -52,7 +52,6 @@ from six.moves.urllib.parse import quote
 
 import subliminal
 
-from tornado.log import access_log, app_log, gen_log
 
 import traktor
 
@@ -669,7 +668,7 @@ class Logger(object):
         from medusa.helper.common import dateTimeFormat
         self.loggers.extend(get_loggers(medusa))
         self.loggers.extend(get_loggers(subliminal))
-        self.loggers.extend([access_log, app_log, gen_log])
+        self.loggers.extend(logging.getLogger(name) for name in ('uvicorn', 'uvicorn.error', 'uvicorn.access'))
         self.loggers.extend(get_loggers(traktor))
         self.loggers.extend(get_loggers(knowit))
         self.loggers.extend(get_loggers(adba))
@@ -726,7 +725,7 @@ class Logger(object):
 
         modules_config = {
             'subliminal': app.SUBLIMINAL_LOG,
-            'tornado': app.WEB_LOG
+            'uvicorn': app.WEB_LOG
         }
 
         for modname, active in viewitems(modules_config):

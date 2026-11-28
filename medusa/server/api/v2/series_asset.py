@@ -2,12 +2,12 @@
 """Request handler for series assets."""
 from __future__ import unicode_literals
 
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv.series import Series, SeriesIdentifier
 
 
-class SeriesAssetHandler(BaseRequestHandler):
+class SeriesAssetHandler(ApiController):
     """Series Asset request handler."""
 
     #: parent resource handler
@@ -38,6 +38,6 @@ class SeriesAssetHandler(BaseRequestHandler):
         if not media:
             return self._not_found('{kind} not found'.format(kind=asset_type.capitalize()))
 
-        self.set_header('Cache-Control', 'max-age=86400')
+        self.response.headers['Cache-Control'] = 'max-age=86400'
 
         return self._ok(stream=media, content_type=asset.media_type)

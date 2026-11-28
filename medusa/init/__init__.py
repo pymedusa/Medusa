@@ -17,6 +17,9 @@ from medusa import app
 def initialize():
     """Initialize all fixes and workarounds."""
     _check_python_version()
+    # ASGI dependencies require the installed typing_extensions, not the older
+    # vendored copy retained for legacy third-party packages.
+    import typing_extensions  # noqa: F401
     _configure_syspath()
     # Not working in python3, maybe it's not necessary anymore
     if sys.version_info[0] == 2:
@@ -26,7 +29,6 @@ def initialize():
     _register_utf8_codec()
     _ssl_configuration()
     _configure_mimetypes()
-    _handle_old_tornado()
     _unload_system_dogpile()
     # Not working in python3, maybe it's not necessary anymore
     if sys.version_info[0] == 2:
@@ -121,14 +123,6 @@ def _configure_mimetypes():
     mimetypes.add_type('application/font-woff', '.woff')
     # Not sure about this one, but we also have halflings in .woff so I think it wont matter
     # mimetypes.add_type('application/font-woff2', '.woff2')
-
-
-def _handle_old_tornado():
-    # Do this before application imports, to prevent locked files and incorrect import
-    old_tornado = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'tornado'))
-    if os.path.isdir(old_tornado):
-        shutil.move(old_tornado, old_tornado + '_kill')
-        shutil.rmtree(old_tornado + '_kill')
 
 
 def _unload_system_dogpile():

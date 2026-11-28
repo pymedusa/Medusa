@@ -7,16 +7,15 @@ import logging
 from medusa import app
 from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.process_tv import PostProcessQueueItem
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 
-from tornado.escape import json_decode
 
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class PostProcessHandler(BaseRequestHandler):
+class PostProcessHandler(ApiController):
     """Postprocess request handler."""
 
     #: resource name
@@ -42,7 +41,7 @@ class PostProcessHandler(BaseRequestHandler):
 
     def post(self, identifier=None):
         """Queue a postprocess job."""
-        data = json_decode(self.request.body)
+        data = self.body
 
         proc_dir = data.get('proc_dir', '')
         resource = data.get('resource', '')

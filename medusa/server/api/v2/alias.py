@@ -3,13 +3,12 @@
 from __future__ import unicode_literals
 
 from medusa import db
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.tv.series import SeriesIdentifier
 
-from tornado.escape import json_decode
 
 
-class AliasHandler(BaseRequestHandler):
+class AliasHandler(ApiController):
     """Alias request handler."""
 
     #: resource name
@@ -39,16 +38,16 @@ class AliasHandler(BaseRequestHandler):
             sql_where.append('exception_id')
             params += [identifier]
         else:
-            series_slug = self.get_query_argument('series', None)
+            series_slug = self.request.query_params.get('series', None)
             series_identifier = SeriesIdentifier.from_slug(series_slug)
 
             if series_slug and not series_identifier:
                 return self._bad_request('Invalid series')
 
-            season = self._parse(self.get_query_argument('season', None))
-            exception_type = self.get_query_argument('type', None)
-            episode_search_template = self.get_query_argument('episodetemplate', None)
-            season_search_template = self.get_query_argument('episodetemplate', None)
+            season = self._parse(self.request.query_params.get('season', None))
+            exception_type = self.request.query_params.get('type', None)
+            episode_search_template = self.request.query_params.get('episodetemplate', None)
+            season_search_template = self.request.query_params.get('episodetemplate', None)
 
             if exception_type and exception_type not in ('local', ):
                 return self._bad_request('Invalid type')
@@ -109,7 +108,7 @@ class AliasHandler(BaseRequestHandler):
         if not identifier:
             return self._not_found('Invalid alias id')
 
-        data = json_decode(self.request.body)
+        data = self.body
 
         if not data or not all([data.get('id'), data.get('series'), data.get('name'),
                                 data.get('type')]) or data['id'] != identifier:
@@ -144,7 +143,7 @@ class AliasHandler(BaseRequestHandler):
         if identifier is not None:
             return self._bad_request('Alias id should not be specified')
 
-        data = json_decode(self.request.body)
+        data = self.body
 
         if not data or not all([data.get('series'), data.get('name'),
                                 data.get('type')]) or 'id' in data or data['type'] != 'local':

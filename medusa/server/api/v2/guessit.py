@@ -8,14 +8,14 @@ from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.name_parser.guessit_parser import guessit
 from medusa.name_parser.parser import InvalidNameException, InvalidShowException, NameParser
 from medusa.name_parser.rules import default_api
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class GuessitHandler(BaseRequestHandler):
+class GuessitHandler(ApiController):
     """Guessit parser request handler."""
 
     #: resource name
@@ -30,7 +30,9 @@ class GuessitHandler(BaseRequestHandler):
 
         Return the result as a dictionary.
         """
-        release = self.get_argument('release')
+        release = self.request.query_params.get('release')
+        if release is None:
+            return self._bad_request('Missing release parameter')
         if not release:
             return self._bad_request('Missing release name to guess')
 

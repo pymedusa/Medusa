@@ -7,7 +7,7 @@ import logging
 from medusa import app, ws
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    ApiController,
     BooleanField,
     IntegerField,
     ListField,
@@ -19,13 +19,12 @@ from medusa.tv.series import SaveSeriesException, Series, SeriesIdentifier
 
 from six import itervalues, viewitems
 
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SeriesHandler(BaseRequestHandler):
+class SeriesHandler(ApiController):
     """Series request handler."""
 
     #: resource name
@@ -43,14 +42,14 @@ class SeriesHandler(BaseRequestHandler):
         :param series_slug: series slug. E.g.: tvdb1234
         :param path_param:
         """
-        arg_paused = self._parse_boolean(self.get_argument('paused', default=None))
+        arg_paused = self._parse_boolean(self.request.query_params.get('paused', default=None))
 
         def filter_series(current):
             return arg_paused is None or current.paused == arg_paused
 
         if not series_slug:
-            detailed = self._parse_boolean(self.get_argument('detailed', default=False))
-            episodes = self._parse_boolean(self.get_argument('episodes', default=False))
+            detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
+            episodes = self._parse_boolean(self.request.query_params.get('episodes', default=False))
             data = [
                 s.to_json(detailed=detailed, episodes=episodes)
                 for s in Series.find_series(predicate=filter_series)
@@ -66,8 +65,8 @@ class SeriesHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        detailed = self._parse_boolean(self.get_argument('detailed', default=False))
-        episodes = self._parse_boolean(self.get_argument('episodes', default=False))
+        detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
+        episodes = self._parse_boolean(self.request.query_params.get('episodes', default=False))
         data = series.to_json(detailed=detailed, episodes=episodes)
         if path_param:
             if path_param not in data:
@@ -81,7 +80,7 @@ class SeriesHandler(BaseRequestHandler):
         if series_slug is not None:
             return self._bad_request('Series slug should not be specified')
 
-        data = json_decode(self.request.body)
+        data = self.body
         if not data or 'id' not in data:
             return self._bad_request('Invalid series data')
 
@@ -136,7 +135,7 @@ class SeriesHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        data = json_decode(self.request.body)
+        data = self.body
         indexer_id = data.get('id', {}).get(identifier.indexer.slug)
         if indexer_id is not None and indexer_id != identifier.id:
             return self._bad_request('Conflicting series identifier')
@@ -203,7 +202,7 @@ class SeriesHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        remove_files = self._parse_boolean(self.get_argument('remove-files', default=None))
+        remove_files = self._parse_boolean(self.request.query_params.get('remove-files', default=None))
         if not series.delete(remove_files):
             return self._conflict('Unable to delete series')
 

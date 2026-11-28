@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from medusa.classes import ErrorViewer, WarningViewer
 from medusa.logger import LOGGING_LEVELS, filter_logline, read_loglines
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 
 from six import text_type
 
@@ -80,7 +80,7 @@ def rename_thread(new_name=None):
         threading.current_thread().name = original_name
 
 
-class LogHandler(BaseRequestHandler):
+class LogHandler(ApiController):
     """Log request handler."""
 
     #: resource name
@@ -92,7 +92,7 @@ class LogHandler(BaseRequestHandler):
 
     def get(self, identifier=None):
         """Query logs."""
-        log_level = self.get_argument('level', 'INFO').upper()
+        log_level = self.request.query_params.get('level', 'INFO').upper()
         if log_level not in LOGGING_LEVELS:
             return self._bad_request('Invalid log level')
 
@@ -104,19 +104,19 @@ class LogHandler(BaseRequestHandler):
                 return self._ok(data=ErrorViewer.errors)
             return self._bad_request('Missing a valid log level. Valid levels are WARNING and ERROR')
 
-        thread_name = self.get_argument('thread', '').upper()
+        thread_name = self.request.query_params.get('thread', '').upper()
         if thread_name not in valid_thread_names:
             return self._bad_request('Invalid thread name {0}'.format(thread_name))
         thread_name = thread_name_overrides.get(thread_name, thread_name) or None
 
         try:
-            period = log_periods.get(self.get_argument('period', 'all'))
+            period = log_periods.get(self.request.query_params.get('period', 'all'))
         except KeyError:
             return self._bad_request('Invalid period {0}'.format(period))
         modification_time = datetime.now() - timedelta(days=period) if period else None
 
-        search_query = self.get_argument('query', '') or None
-        raw_text = self._parse_boolean(self.get_argument('raw', False))
+        search_query = self.request.query_params.get('query', '') or None
+        raw_text = self._parse_boolean(self.request.query_params.get('raw', False))
 
         arg_page = self._get_page()
         arg_limit = self._get_limit(default=50)
@@ -151,7 +151,7 @@ class LogHandler(BaseRequestHandler):
 
         By definition this method is NOT idempotent.
         """
-        data = json.loads(self.request.body)
+        data = self.body
         if not data or not all([data.get('message')]):
             return self._bad_request('Invalid request')
 

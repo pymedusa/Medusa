@@ -8,14 +8,14 @@ import re
 
 from medusa import app, notifiers, ui
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.tv.series import Series, SeriesIdentifier
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class NotificationsHandler(BaseRequestHandler):
+class NotificationsHandler(ApiController):
     """Notifications data request handler."""
 
     #: resource name
@@ -71,7 +71,7 @@ class NotificationsHandler(BaseRequestHandler):
 
     def emby_update(self):
         """Update emby's show library."""
-        show_slug = self.get_argument('showslug', '')
+        show_slug = self.request.query_params.get('showslug', '')
         show = None
 
         if show_slug:

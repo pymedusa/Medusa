@@ -9,18 +9,17 @@ import time
 from medusa import app, ui
 from medusa import helpers
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
 from medusa.updater.version_checker import CheckVersion
 
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SystemHandler(BaseRequestHandler):
+class SystemHandler(ApiController):
     """System operation calls request handler."""
 
     #: resource name
@@ -37,7 +36,7 @@ class SystemHandler(BaseRequestHandler):
         if identifier != 'operation':
             return self._bad_request('Invalid operation')
 
-        data = json_decode(self.request.body)
+        data = self.body
 
         if data['type'] == 'RESTART' and data['pid']:
             if not Restart.restart(data['pid']):

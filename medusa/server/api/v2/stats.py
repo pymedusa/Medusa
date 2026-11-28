@@ -18,13 +18,13 @@ from medusa.common import (
     WANTED
 )
 from medusa.network_timezones import parse_date_time
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import ApiController
 from medusa.show.show import Show
 
 from six.moves import map
 
 
-class StatsHandler(BaseRequestHandler):
+class StatsHandler(ApiController):
     """Statistics request handler."""
 
     #: resource name

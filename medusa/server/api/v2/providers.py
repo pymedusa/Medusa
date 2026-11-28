@@ -20,18 +20,17 @@ from medusa.providers.torrent.rss.rsstorrent import TorrentRssProvider
 from medusa.providers.torrent.torrent_provider import TorrentProvider
 from medusa.providers.torrent.torznab.torznab import TorznabProvider
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    ApiController,
 )
 
 from requests.compat import urljoin
 
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class ProvidersHandler(BaseRequestHandler):
+class ProvidersHandler(ApiController):
     """Providers request handler."""
 
     #: resource name
@@ -52,9 +51,9 @@ class ProvidersHandler(BaseRequestHandler):
         :param identifier: provider id. E.g.: myawesomeprovider
         :param path_param:
         """
-        show_slug = self._parse(self.get_argument('showslug', default=None), str)
-        season = self._parse(self.get_argument('season', default=None), str)
-        episode = self._parse(self.get_argument('episode', default=None), str)
+        show_slug = self._parse(self.request.query_params.get('showslug', default=None), str)
+        season = self._parse(self.request.query_params.get('season', default=None), str)
+        episode = self._parse(self.request.query_params.get('episode', default=None), str)
 
         if not identifier:
             # return a list of provider id's
@@ -114,7 +113,7 @@ class ProvidersHandler(BaseRequestHandler):
 
     def patch(self, identifier, **kwargs):
         """Patch provider config."""
-        data = json_decode(self.request.body)
+        data = self.body
         if not identifier:
             return self._bad_request('You should provide the provider you want to patch')
 
@@ -139,7 +138,7 @@ class ProvidersHandler(BaseRequestHandler):
         :param identifier: Provider subType. For example: torznab, newznab, torrentrss.
         """
         if not identifier:
-            data = json_decode(self.request.body)
+            data = self.body
             sorted_providers = data.get('providers')
             if sorted_providers is None:
                 return self._bad_request('You should provide an array of providers')
@@ -148,7 +147,7 @@ class ProvidersHandler(BaseRequestHandler):
             return self._created(data={'providers': providers})
 
         if identifier:
-            data = json_decode(self.request.body)
+            data = self.body
             if identifier in ('newznab', 'torznab', 'torrentrss', 'prowlarr'):
                 if not path_param:
                     # No path_param passed. Asume we're trying to add a provider.
