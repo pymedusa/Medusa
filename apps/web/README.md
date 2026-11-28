@@ -20,6 +20,8 @@ The application uses TanStack Router for original URLs such as `/home/displaySho
 
 Checks include Oxfmt, Oxlint with React Doctor, TypeScript, Vitest, a component-file check, and the production build. The lint configuration omits identity-allocation hints for inline JSX props and SSR-only rules for this client application; correctness, hooks, query, and accessibility rules remain enabled.
 
+`pnpm --filter @medusa/web test:coverage` runs the unit suite with V8 coverage and verifies that tests execute every exported React component. This gate is also part of `pnpm check`; importing a component without rendering it does not satisfy the check. The HTML report is in `apps/web/coverage`. Component execution coverage does not imply complete branch coverage; tests should assert meaningful behavior and interactions.
+
 Run browser tests against an empty local Medusa instance:
 
 ```sh

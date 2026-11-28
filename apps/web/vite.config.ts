@@ -62,6 +62,12 @@ export default defineConfig({
     },
   },
   test: {
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.tsx"],
+      exclude: ["src/**/*.test.tsx", "src/main.tsx"],
+      reporter: ["text-summary", "json", "html"],
+    },
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     exclude: ["e2e/**", "node_modules/**"],

@@ -12,9 +12,10 @@
         "lint": "oxlint --deny-warnings",
         "test": "vitest run",
         "test:e2e": "playwright test",
-        "check": "pnpm format:check && pnpm lint && pnpm check:components && pnpm typecheck && pnpm test && pnpm build",
+        "check": "pnpm format:check && pnpm lint && pnpm check:components && pnpm typecheck && pnpm test:coverage && pnpm build",
         "generate:api": "orval --config orval.config.ts",
-        "check:components": "node scripts/check-components.mjs"
+        "check:components": "node scripts/check-components.mjs",
+        "test:coverage": "vitest run --coverage && node scripts/check-component-coverage.mjs"
     },
     "dependencies": {
         "@tanstack/query-db-collection": "1.5.3",
@@ -48,6 +49,7 @@
         "@types/react": "19.3.3",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.3.0",
+        "@vitest/coverage-v8": "5.1.2",
         "jsdom": "31.0.1",
         "orval": "8.49.0",
         "oxfmt": "0.80.0",
