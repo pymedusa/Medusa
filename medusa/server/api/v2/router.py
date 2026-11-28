@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Depends, Path, Request, Response
 from pydantic import BaseModel
 
 from medusa.server.api.v2.base import require_api_auth
-from medusa.server.api.v2.models import BODY_MODELS
+from medusa.server.api.v2.models import BODY_MODELS, BODY_OPTIONAL
 
 
 def _endpoint(controller, method, parameters):
@@ -14,7 +14,9 @@ def _endpoint(controller, method, parameters):
     def endpoint(request: Request, response: Response, **values):
         body = values.pop('body', None)
         if isinstance(body, BaseModel):
-            body = body.model_dump()
+            body = body.model_dump(exclude_unset=True)
+        if body is None and controller.__name__ == 'InternalHandler':
+            body = {}
         operation = controller(request, response, body)
         arguments = {name: None for name, _ in parameters}
         arguments.update(values)
@@ -55,14 +57,15 @@ def build_api_router(controllers, prefix='/api/v2'):
                         name, inspect.Parameter.KEYWORD_ONLY, annotation=str,
                         default=Path(pattern='^(?:{})$'.format(pattern)),
                     ))
-                if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
-                    body_type = dict[str, Any] | list[Any] | None
-                    model = BODY_MODELS.get((controller.__name__, method.lower()))
-                    if model:
-                        body_type = model | None
+                if method in ('POST', 'PUT', 'PATCH'):
+                    operation_key = (controller.__name__, method.lower())
+                    body_type = BODY_MODELS.get(operation_key, dict[str, Any])
+                    optional_body = operation_key in BODY_OPTIONAL
+                    if optional_body:
+                        body_type = body_type | None
                     parameters.append(inspect.Parameter(
                         'body', inspect.Parameter.KEYWORD_ONLY, annotation=body_type,
-                        default=Body(default=None),
+                        default=Body(default=None) if optional_body else Body(),
                     ))
                 endpoint.__signature__ = inspect.Signature(parameters)
                 dependencies = [] if controller.name == 'authenticate' else [Depends(require_api_auth)]
