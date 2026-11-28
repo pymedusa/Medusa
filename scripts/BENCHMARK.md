@@ -328,3 +328,30 @@ fetch time and source-rights notice. Attribution/evidence and the resumable
 `banner-enrichment-report.json` remain inside the isolated data directory, outside
 Git. `catalogue.json` records the resulting total. Rerunning skips existing banners
 and completed empty galleries; `--retry-missing` explicitly rechecks empty ones.
+
+## Banner layout and show-page regressions
+
+Banner, Small Poster, and Simple views use TanStack Table with explicit column
+sizes and a fixed table layout. TanStack Virtual still limits mounted rows;
+scrolling new next/previous episode values into view cannot redistribute column
+widths. Banner mode keeps the table at its declared total width, with a 350px
+banner inside a 362px column including cell padding/borders. Narrow screens
+scroll the table horizontally rather than shrinking banners inside empty wide
+cells. Network logos use a 54 × 27px box with `object-fit: contain` in every view.
+
+When genuine banner artwork is unavailable, the library uses the original wide
+Medusa banner placeholder with a readable show name. It does not substitute a
+portrait poster. Missing banners on show-detail pages leave no empty box.
+The summary panel restores the original 10px inset, background and compact,
+unstriped metadata rows. Missing, malformed, duplicate and unknown show slugs
+return an actual HTTP 404 for direct show-document requests, and TanStack Router
+renders the not-found page during client navigation; API 500s remain errors.
+
+Validation after these fixes: 86 frontend unit tests, 61 browser tests, strict
+lint, formatting, typecheck, the single-component-file check, and production
+build pass. Three prefix-only browser checks were skipped (no prefixed runtime).
+The backend suite passed 1,675 tests with one expected failure; prefix/auth and
+404 semantics are also covered by its focused tests. The offline benchmark's
+extra action restrictions intentionally continue to return 403 for its blocked
+manual-search/rename document paths. The 404 browser checks for those paths use
+the normal application's production/dev servers.
