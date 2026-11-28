@@ -1,6 +1,10 @@
 .show-episode-tables {
     margin-top: 15px;
 }
+.episode-table [id^="season-"] {
+    /* Leave the season heading below the fixed 54px app header. */
+    scroll-margin-top: 66px;
+}
 .episode-controls {
     padding: 10px;
     background: var(--surface, #333);

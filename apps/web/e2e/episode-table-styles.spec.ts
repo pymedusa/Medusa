@@ -36,6 +36,39 @@ for (const theme of ["dark", "light"]) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
+    const actions = page.getByRole("navigation", { name: "Show actions" });
+    await expect(actions).toBeVisible();
+    await expect(
+      page.locator("#page-submenu").getByRole("link", { name: "Edit", exact: true }),
+    ).toHaveAttribute("href", "/home/editShow?showslug=tvdb9999");
+    const edit = actions.getByRole("link", { name: "Edit", exact: true });
+    await expect(edit).toHaveCSS("font-size", "12px");
+    await expect(edit).toHaveCSS("height", "26px");
+    for (const action of await actions.locator(".show-action-button").all()) {
+      await expect(action).toHaveCSS("height", "26px");
+      await expect(action).toHaveCSS("padding", "4px 10px");
+      await expect(action).toHaveCSS("border-radius", "1px");
+      await expect(action).toHaveCSS("background-image", /linear-gradient/);
+    }
+    await expect(edit.locator(".show-action-icon")).toHaveCSS("width", "16px");
+    await expect(edit.locator(".show-action-icon")).toHaveCSS(
+      "background-position",
+      "-64px -112px",
+    );
+    expect((await edit.boundingBox())!.y).toBeGreaterThanOrEqual(54);
+    await expect(edit).toHaveCSS(
+      "color",
+      theme === "dark" ? "rgb(255, 255, 255)" : "rgb(51, 51, 51)",
+    );
+    await expect(page.locator(".show-selector select")).toHaveCSS("height", "25px");
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const action of await actions.locator(".show-action-button").all()) {
+      await expect(action).toHaveCSS("height", "26px");
+    }
+    const selectorBounds = await page.locator(".show-selector select").boundingBox();
+    expect(selectorBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(selectorBounds!.x + selectorBounds!.width).toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 1280, height: 720 });
     for (const row of await skipped.all()) {
       await expect(row).toHaveCSS("background-color", "rgb(190, 222, 237)");
       await expect(row).toHaveCSS("color", "rgb(0, 0, 0)");
@@ -58,5 +91,52 @@ for (const theme of ["dark", "light"]) {
     await skipped.first().hover();
     await expect(skipped.first()).toHaveCSS("opacity", "0.8");
     await expect(skipped.first().locator(".episode-plot")).toHaveCSS("padding", "0px");
+  });
+}
+
+for (const pagination of [true, false]) {
+  test(`season jumps clear the fixed header with pagination ${pagination ? "enabled" : "disabled"}`, async ({
+    page,
+  }) => {
+    await page.route("**/api/v2/series/tvdb9999?*", (route) =>
+      route.fulfill({
+        json: {
+          id: { slug: "tvdb9999" },
+          title: "Season jump fixture",
+          indexer: "tvdb",
+          config: { paused: true, qualities: { allowed: [], preferred: [] } },
+        },
+      }),
+    );
+    await page.route("**/api/v2/config/layout", (route) =>
+      route.fulfill({
+        json: {
+          show: { specials: false, pagination: { enable: pagination } },
+        },
+      }),
+    );
+    await page.route("**/api/v2/series/tvdb9999/episodes?*", (route) =>
+      route.fulfill({
+        json: Array.from({ length: 114 }, (_, index) => ({
+          slug: `s${Math.floor(index / 3) + 1}e${(index % 3) + 1}`,
+          season: Math.floor(index / 3) + 1,
+          episode: (index % 3) + 1,
+          title: `Episode ${index + 1}`,
+          status: "Skipped",
+          quality: 0,
+        })),
+      }),
+    );
+    await page.goto("/home/displayShow?showslug=tvdb9999");
+    await page.getByLabel("Jump to Season", { exact: true }).selectOption("1");
+    await expect(page.locator("#season-1")).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await page.locator("#season-1").boundingBox();
+        return !!box && box.y >= 54 && box.y + box.height <= page.viewportSize()!.height;
+      })
+      .toBe(true);
+    await expect(page).toHaveURL(/#season-1$/);
+    await expect(page.locator(".episode-pagination")).toHaveCount(pagination ? 1 : 0);
   });
 }

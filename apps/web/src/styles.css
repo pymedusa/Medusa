@@ -319,7 +319,7 @@ body {
         min-height: 90px;
     }
     .button,
-    button:not(.mobile-menu):not(.plain-button) {
+    button:not(.mobile-menu):not(.plain-button):not(.show-action-button) {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -655,7 +655,7 @@ body {
         }
         input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
         select,
-        button:not(.plain-button) {
+        button:not(.plain-button):not(.show-action-button) {
             min-height: 44px;
         }
     }
@@ -690,6 +690,19 @@ body {
     }
     .app-shell:has(.sub-menu) .page {
         margin-top: 8px;
+    }
+    #page-submenu:not(:empty) {
+        display: flow-root;
+        /* Original #app used 4rem with Bootstrap's 10px root font size. */
+        padding-top: 40px;
+    }
+    .app-shell:has(#page-submenu:not(:empty)) .page {
+        margin-top: 0;
+    }
+    @media (max-width: 768px) {
+        #page-submenu:not(:empty) {
+            padding-top: 38px;
+        }
     }
     /* Preserve the original Medusa desktop header and home spacing. */
     .navbar-brand {
