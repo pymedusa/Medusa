@@ -445,26 +445,23 @@ class Cache(object):
             size = search_result.size
             pubdate = search_result.pubdate
 
-            # Resolve duplicates when the batch is written, including results queued
-            # before either writer has committed. Preserve the original date_added.
-            log.debug('Caching item: {0} for provider: {1} with url: {2}', name, self.provider_id, url)
+            # The provider table has a unique identifier index. Resolve existing
+            # releases in the write transaction instead of querying each first.
+            # Keep the original arrival time when refreshing a cached release.
+            columns = ('identifier', 'name', 'season', 'episodes', 'indexerid', 'url',
+                       'time', 'quality', 'release_group', 'version', 'seeders', 'leechers',
+                       'size', 'pubdate', 'proper_tags', 'date_added', 'indexer')
+            values = [identifier, name, season, episode_text, parsed_result.series.series_id,
+                      url, cur_timestamp, quality, release_group, version, seeders, leechers,
+                      size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
+            updates = ', '.join(f'{column}=excluded.{column}' for column in columns
+                                if column not in ('identifier', 'date_added'))
             return [
-                'INSERT INTO [{name}] '
-                '   (identifier, name, season, episodes, indexerid, url, time, quality, '
-                '    release_group, version, seeders, leechers, size, pubdate, '
-                '    proper_tags, date_added, indexer) '
-                'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) '
-                'ON CONFLICT(identifier) DO UPDATE SET '
-                '    name=excluded.name, season=excluded.season, episodes=excluded.episodes, '
-                '    indexerid=excluded.indexerid, indexer=excluded.indexer, url=excluded.url, '
-                '    time=excluded.time, quality=excluded.quality, release_group=excluded.release_group, '
-                '    version=excluded.version, seeders=excluded.seeders, leechers=excluded.leechers, '
-                '    size=excluded.size, pubdate=excluded.pubdate, proper_tags=excluded.proper_tags'.format(
-                    name=self.provider_id
-                ),
-                [identifier, name, season, episode_text, parsed_result.series.series_id, url,
-                 cur_timestamp, quality, release_group, version,
-                 seeders, leechers, size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
+                'INSERT INTO [{name}] ({columns}) VALUES ({placeholders}) '
+                'ON CONFLICT(identifier) DO UPDATE SET {updates}'.format(
+                    name=self.provider_id, columns=', '.join(columns),
+                    placeholders=', '.join('?' for _ in columns), updates=updates),
+                values,
             ]
 
     def item_in_cache(self, identifier):
