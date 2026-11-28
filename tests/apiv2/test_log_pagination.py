@@ -6,6 +6,7 @@ from medusa.server.api.v2 import log as log_api
 from medusa.server.api.v2.base import ApiController
 
 import pytest
+
 from starlette.requests import Request
 from starlette.responses import Response
 
