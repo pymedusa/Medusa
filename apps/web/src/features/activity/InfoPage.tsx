@@ -17,7 +17,7 @@ export function InfoPage({ section }: { section: string }) {
           Refresh
         </button>
       </div>
-      {query.isPending && <p role="status">Loading {news ? "news" : "changes"}…</p>}
+      {query.isPending && <output>Loading {news ? "news" : "changes"}…</output>}
       {query.error && (
         <p role="alert" className="error">
           {message(query.error)}

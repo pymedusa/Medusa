@@ -50,7 +50,7 @@ export function SchedulePage() {
           Refresh
         </button>
       </div>
-      {query.isPending && <p role="status">Loading schedule…</p>}
+      {query.isPending && <output>Loading schedule…</output>}
       {query.error && (
         <p role="alert" className="error">
           {message(query.error)}

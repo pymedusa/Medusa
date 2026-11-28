@@ -48,7 +48,7 @@ export function StatusPage() {
           Refresh
         </button>
       </div>
-      {query.isPending && <p role="status">Loading system status…</p>}
+      {query.isPending && <output>Loading system status…</output>}
       {query.error && (
         <p role="alert" className="error">
           {message(query.error)}

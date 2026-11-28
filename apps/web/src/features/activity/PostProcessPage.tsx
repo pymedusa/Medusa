@@ -1,5 +1,5 @@
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { DataTable } from "./DataTable";
 import { date, jsonBody, message, rows, record, text } from "./data";
@@ -17,8 +17,12 @@ const toggles = [
   { key: "failed", label: "Mark this download as failed" },
 ] as const;
 export function PostProcessPage() {
+  const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: (body: unknown) => api<Row>("postprocess", jsonBody(body)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["postprocess-queue"] });
+    },
   });
   const queue = useQuery({
     queryKey: ["postprocess-queue"],
@@ -107,11 +111,7 @@ export function PostProcessPage() {
             {message(mutation.error)}
           </p>
         )}
-        {mutation.isSuccess && (
-          <p role="status" className="success">
-            {text(mutation.data?.message)}
-          </p>
-        )}
+        {mutation.isSuccess && <output className="success">{text(mutation.data?.message)}</output>}
       </form>
       {queue.error && (
         <p role="alert" className="error">
@@ -120,8 +120,8 @@ export function PostProcessPage() {
       )}
       <h2>Processing activity</h2>
       <DataTable data={queueItems} fields={fields} caption="Processing tasks" />
-      {queueItems.map((item, index) => (
-        <details className="panel" key={String(item.identifier ?? index)}>
+      {queueItems.map((item) => (
+        <details className="panel" key={String(item.identifier ?? item.path ?? item.name)}>
           <summary>Output: {text(item.path ?? item.name)}</summary>
           <pre className="whitespace-pre-wrap break-words text-sm">
             {Array.isArray(item.output)

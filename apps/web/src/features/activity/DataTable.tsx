@@ -1,3 +1,5 @@
+import { TableSelectionHeader } from "./TableSelectionHeader";
+import { TableSelectionCell } from "./TableSelectionCell";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { flexRender } from "@tanstack/react-table";
@@ -29,25 +31,11 @@ export function DataTable({ data, fields, caption, selected, onSelectionChange, 
       result.unshift({
         id: "selection",
         enableSorting: false,
-        header: ({ table }) => (
-          <input
-            type="checkbox"
-            aria-label={`Select all ${caption.toLowerCase()}`}
-            checked={table.getIsAllRowsSelected()}
-            onChange={table.getToggleAllRowsSelectedHandler()}
-          />
-        ),
-        cell: ({ row }) => (
-          <input
-            type="checkbox"
-            aria-label={`Select ${text(row.original.title ?? row.original.name ?? row.original.episodeTitle ?? row.original.release ?? row.id)}`}
-            checked={row.getIsSelected()}
-            onChange={row.getToggleSelectedHandler()}
-          />
-        ),
+        header: TableSelectionHeader,
+        cell: TableSelectionCell,
       });
     return result;
-  }, [fields, caption, onSelectionChange]);
+  }, [fields, onSelectionChange]);
   const { table, search, setSearch } = useDataTable(
     data,
     columns,

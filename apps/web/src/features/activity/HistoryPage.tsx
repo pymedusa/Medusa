@@ -77,7 +77,7 @@ export function HistoryPage({ downloads = false }: { downloads?: boolean }) {
           </button>
         </div>
       )}
-      {query.isPending && <p role="status">Loading {title.toLowerCase()}…</p>}
+      {query.isPending && <output>Loading {title.toLowerCase()}…</output>}
       {(query.error || mutation.error) && (
         <p role="alert" className="error">
           {message(query.error ?? mutation.error)}

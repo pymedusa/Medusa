@@ -1,5 +1,6 @@
+import { SystemConfirmation } from "./SystemConfirmation";
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { jsonBody, message, text } from "./data";
 import type { Row } from "./data";
@@ -11,7 +12,8 @@ const operations = [
   { type: "SHUTDOWN", label: "Shut down Medusa" },
 ];
 export function SystemPage({ action }: { action?: string }) {
-  const [pending, setPending] = useState(action?.toUpperCase() ?? "");
+  const client = useQueryClient();
+  const [pending, setPending] = useState(() => action?.toUpperCase() ?? "");
   const [backupDir, setBackupDir] = useState("");
   const [backupFile, setBackupFile] = useState("");
   const [branch, setBranch] = useState("");
@@ -24,6 +26,7 @@ export function SystemPage({ action }: { action?: string }) {
       ),
     onSuccess: () => {
       setPending("");
+      void client.invalidateQueries({ queryKey: ["system-status"] });
     },
   });
   return (
@@ -93,35 +96,16 @@ export function SystemPage({ action }: { action?: string }) {
         </button>
       </div>
       {pending && (
-        <div className="panel">
-          <h2>
-            Confirm{" "}
-            {operations.find((item) => item.type === pending)?.label.toLowerCase() ??
-              pending.toLowerCase().replaceAll("_", " ")}
-          </h2>
-          <p>
-            {pending === "SHUTDOWN"
-              ? "Medusa will stop. You will need to start it again on the server."
-              : pending === "RESTART"
-                ? "Active connections will close while Medusa restarts."
-                : pending === "RESTOREFROMZIP"
-                  ? "The selected backup will replace application data after a restart."
-                  : "Run this operation now?"}
-          </p>
-          <div className="toolbar">
-            <button
-              type="button"
-              className="button"
-              disabled={mutation.isPending || !query.data}
-              onClick={() => mutation.mutate(pending)}
-            >
-              Confirm
-            </button>
-            <button type="button" className="button secondary" onClick={() => setPending("")}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <SystemConfirmation
+          action={pending}
+          label={
+            operations.find((item) => item.type === pending)?.label ??
+            pending.toLowerCase().replaceAll("_", " ")
+          }
+          disabled={mutation.isPending || !query.data}
+          onConfirm={() => mutation.mutate(pending)}
+          onCancel={() => setPending("")}
+        />
       )}
       {(query.error || mutation.error) && (
         <p role="alert" className="error">
@@ -129,11 +113,11 @@ export function SystemPage({ action }: { action?: string }) {
         </p>
       )}
       {mutation.isSuccess && (
-        <p role="status" className="success">
+        <output className="success">
           {mutation.data
             ? text(mutation.data).replace(/<[^>]*>/g, "")
             : "Operation accepted. Restart and shutdown operations may disconnect this page."}
-        </p>
+        </output>
       )}
     </section>
   );

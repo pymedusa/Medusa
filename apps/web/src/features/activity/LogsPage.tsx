@@ -61,7 +61,7 @@ export function LogsPage() {
           Refresh
         </button>
       </div>
-      {query.isPending && <p role="status">Loading logs…</p>}
+      {query.isPending && <output>Loading logs…</output>}
       {query.error && (
         <p role="alert" className="error">
           {message(query.error)}

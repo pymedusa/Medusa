@@ -1,3 +1,7 @@
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 export type Row = Record<string, unknown>;
 export function record(value: unknown): Row {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {};
@@ -38,9 +42,5 @@ export function date(value: unknown): string {
     ? raw.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3T$4:$5:$6")
     : raw;
   const parsed = new Date(normalized);
-  return Number.isNaN(parsed.getTime())
-    ? raw
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-        parsed,
-      );
+  return Number.isNaN(parsed.getTime()) ? raw : dateFormatter.format(parsed);
 }
