@@ -1,0 +1,84 @@
+import { api } from "../../lib/api";
+
+export interface Episode {
+  slug: string;
+  season: number;
+  episode: number;
+  title: string;
+  description?: string;
+  airDate?: string;
+  status: string;
+  quality?: string;
+  file?: { location?: string; properPath?: string; size?: number };
+}
+export interface LibraryShow {
+  id: { slug: string; [key: string]: string | number | null };
+  title: string;
+  indexer: string;
+  network?: string;
+  status?: string;
+  plot?: string;
+  language?: string;
+  genres?: string[];
+  airs?: string;
+  config: {
+    paused?: boolean;
+    location?: string;
+    anime?: boolean;
+    scene?: boolean;
+    sports?: boolean;
+    airByDate?: boolean;
+    dvdOrder?: boolean;
+    seasonFolders?: boolean;
+    subtitlesEnabled?: boolean;
+    defaultEpisodeStatus?: string;
+    qualities?: { allowed: number[]; preferred: number[] };
+    release?: {
+      requiredWords?: string[];
+      ignoredWords?: string[];
+      blacklist?: string[];
+      whitelist?: string[];
+    };
+    [key: string]: unknown;
+  };
+}
+export interface IndexerResult {
+  indexer: string;
+  indexerId: number;
+  id: number;
+  title: string;
+  date: string;
+  network: string;
+  added: boolean;
+}
+export interface ExistingDirectory {
+  path: string;
+  alreadyAdded: boolean;
+  metadata: { seriesId: number | null; seriesName: string | null; indexer: number | null };
+}
+export const indexerNames: Record<number, string> = { 1: "tvdb", 3: "tvmaze", 4: "tmdb" };
+export const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+});
+export const showKey = (slug: string) => ["show", slug] as const;
+export const showPath = (slug: string) => `/shows/${encodeURIComponent(slug)}`;
+export const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+export async function getEpisodes(slug: string): Promise<Episode[]> {
+  const episodes: Episode[] = [];
+  for (let page = 1; ; page += 1) {
+    const rows = await api<Episode[]>(
+      `series/${slug}/episodes?detailed=true&limit=1000&page=${page}`,
+    );
+    episodes.push(...rows);
+    if (rows.length < 1000) return episodes;
+  }
+}
+export function numberList(value: string): number[] {
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map(Number);
+}

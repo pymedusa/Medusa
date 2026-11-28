@@ -1,0 +1,82 @@
+import { AppLink } from "../../components/AppLink";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../../lib/api";
+import { SearchResultsTable } from "./SearchResultsTable";
+import { errorText, json, showPath } from "./library-data";
+import { getSearchResults } from "./search-data";
+
+export function SearchPage({ slug }: { slug: string }) {
+  const initial = new URLSearchParams(window.location.search).get("episode") ?? "s01";
+  const [selection, setSelection] = useState(initial);
+  const [active, setActive] = useState(initial);
+  const client = useQueryClient();
+  const match = /^s(\d+)(?:e(\d+))?$/i.exec(active);
+  const results = useQuery({
+    queryKey: ["release-results", slug, active],
+    queryFn: () =>
+      getSearchResults(slug, Number(match?.[1]), match?.[2] ? Number(match[2]) : undefined),
+    enabled: !!match,
+    refetchInterval: 10000,
+  });
+  const search = useMutation({
+    mutationFn: () =>
+      api(
+        "search/manual",
+        json("PUT", {
+          showSlug: slug,
+          options: {},
+          [match?.[2] ? "episodes" : "season"]: [active.toLowerCase()],
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["release-results", slug] }),
+  });
+  return (
+    <section>
+      <AppLink href={showPath(slug)}>← Back to show</AppLink>
+      <h1>Manual release search</h1>
+      <div className="panel">
+        <form
+          className="toolbar"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (/^s\d+(e\d+)?$/i.test(selection)) setActive(selection);
+          }}
+        >
+          <label className="field">
+            Season or episode
+            <input
+              value={selection}
+              onChange={(event) => setSelection(event.target.value)}
+              pattern="[sS][0-9]+([eE][0-9]+)?"
+              required
+              aria-describedby="episode-hint"
+            />
+            <span id="episode-hint" className="muted">
+              For example s01 for a season pack or s01e03 for an episode.
+            </span>
+          </label>
+          <button className="button secondary" type="submit">
+            Load cached results
+          </button>
+        </form>
+        <button
+          className="button"
+          type="button"
+          disabled={!match || search.isPending}
+          onClick={() => search.mutate()}
+        >
+          Search providers for {active}
+        </button>
+        {search.isSuccess && <p role="status">Search queued. Results refresh every ten seconds.</p>}
+        {(search.error || results.error) && (
+          <p role="alert" className="error">
+            {errorText(search.error || results.error)}
+          </p>
+        )}
+        {results.isPending && <p role="status">Loading provider results…</p>}
+      </div>
+      <SearchResultsTable results={results.data ?? []} />
+    </section>
+  );
+}
