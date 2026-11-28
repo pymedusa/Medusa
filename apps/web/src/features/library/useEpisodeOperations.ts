@@ -8,13 +8,16 @@ export type EpisodeOperation =
       episodes: string[];
       patch: { status?: number; quality?: number; watched?: boolean };
     }
-  | { action: "search" | "delete"; episodes: string[] };
+  | { action: "search" | "failed" | "delete"; episodes: string[] };
 export function useEpisodeOperations(slug: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (operation: EpisodeOperation) => {
-      if (operation.action === "search")
-        return api("search/backlog", json("PUT", { showSlug: slug, episodes: operation.episodes }));
+      if (operation.action === "search" || operation.action === "failed")
+        return api(
+          `search/${operation.action === "failed" ? "failed" : "backlog"}`,
+          json("PUT", { showSlug: slug, episodes: operation.episodes }),
+        );
       if (operation.action === "delete")
         return Promise.all(
           operation.episodes.map((episode) =>
