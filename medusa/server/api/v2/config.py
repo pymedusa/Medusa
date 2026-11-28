@@ -77,6 +77,11 @@ def season_folders_validator(value):
     return not (app.NAMING_FORCE_FOLDERS and value is False)
 
 
+def time_style_post_processor(value):
+    """Keep backend displays without seconds in sync with the saved preset."""
+    app.TIME_PRESET = value.replace(':%S', '')
+
+
 class ConfigHandler(ApiController):
     """Config request handler."""
 
@@ -513,7 +518,7 @@ class ConfigHandler(ApiController):
         'layout.fanartBackgroundOpacity': FloatField(app, 'FANART_BACKGROUND_OPACITY'),
         'layout.backlogOverview.period': StringField(app, 'BACKLOG_PERIOD'),
         'layout.backlogOverview.status': StringField(app, 'BACKLOG_STATUS'),
-        'layout.timeStyle': StringField(app, 'TIME_PRESET_W_SECONDS'),
+        'layout.timeStyle': StringField(app, 'TIME_PRESET_W_SECONDS', post_processor=time_style_post_processor),
         'layout.dateStyle': StringField(app, 'DATE_PRESET'),
         'layout.selectedRootIndex': IntegerField(app, 'SELECTED_ROOT'),
 
@@ -907,6 +912,7 @@ class DataGenerator(object):
         section_data['general']['usenetRetention'] = int_default(app.USENET_RETENTION, 500)
         section_data['general']['trackersList'] = app.TRACKERS_LIST
         section_data['general']['allowHighPriority'] = bool(app.ALLOW_HIGH_PRIORITY)
+        section_data['general']['removeFromClient'] = bool(app.REMOVE_FROM_CLIENT)
         section_data['general']['cacheTrimming'] = bool(app.CACHE_TRIMMING)
         section_data['general']['maxCacheAge'] = int_default(app.MAX_CACHE_AGE, 30)
 

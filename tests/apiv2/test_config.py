@@ -805,6 +805,7 @@ def config_search():
     section_data['general']['usenetRetention'] = int_default(app.USENET_RETENTION, 500)
     section_data['general']['trackersList'] = app.TRACKERS_LIST
     section_data['general']['allowHighPriority'] = bool(app.ALLOW_HIGH_PRIORITY)
+    section_data['general']['removeFromClient'] = bool(app.REMOVE_FROM_CLIENT)
     section_data['general']['cacheTrimming'] = bool(app.CACHE_TRIMMING)
     section_data['general']['maxCacheAge'] = int_default(app.MAX_CACHE_AGE, 30)
 

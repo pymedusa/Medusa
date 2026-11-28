@@ -621,20 +621,30 @@ class Series(TV):
         return self._next_aired
 
     @property
-    @ttl_cache(21600.0)
     def prev_airdate(self):
         """Return last aired episode airdate."""
+        airdate = self._prev_airdate()
+        return sbdatetime.convert_to_setting(airdate) if airdate else None
+
+    @ttl_cache(21600.0)
+    def _prev_airdate(self):
+        """Cache the network airdate independently of the display timezone."""
         return (
-            sbdatetime.convert_to_setting(network_timezones.parse_date_time(self.prev_aired, self.airs, self.network))
+            network_timezones.parse_date_time(self.prev_aired, self.airs, self.network)
             if self.prev_aired > MILLIS_YEAR_1900 else None
         )
 
     @property
-    @ttl_cache(21600.0)
     def next_airdate(self):
         """Return next aired episode airdate."""
+        airdate = self._next_airdate()
+        return sbdatetime.convert_to_setting(airdate) if airdate else None
+
+    @ttl_cache(21600.0)
+    def _next_airdate(self):
+        """Cache the network airdate independently of the display timezone."""
         return (
-            sbdatetime.convert_to_setting(network_timezones.parse_date_time(self.next_aired, self.airs, self.network))
+            network_timezones.parse_date_time(self.next_aired, self.airs, self.network)
             if self.next_aired > MILLIS_YEAR_1900 else None
         )
 

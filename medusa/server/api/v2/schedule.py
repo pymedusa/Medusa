@@ -3,10 +3,8 @@
 from __future__ import unicode_literals
 
 import logging
-from datetime import datetime
 
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.network_timezones import parse_date_time
 from medusa.server.api.v2.base import ApiController
 from medusa.show.coming_episodes import ComingEpisodes
 
@@ -29,21 +27,17 @@ class ScheduleHandler(ApiController):
         """Query episode's history information."""
         sort = self.request.query_params.get('sort', default='desc')
         categories = self.request.query_params.getlist('category[]') or ['missed']
-        paused = self.request.query_params.get('paused', default=False)
+        paused = self.request.query_params.get('paused', default='false').lower() in ('1', 'true')
 
         grouped_coming_episodes = ComingEpisodes.get_coming_episodes(categories, sort, True, paused)
         data = {section: [] for section in grouped_coming_episodes}
 
         for section, coming_episodes in grouped_coming_episodes.items():
             for coming_episode in coming_episodes:
-                airs_time = ' '.join(coming_episode['airs'].split(' ')[-2:])
-                airdate_oridinal = datetime.strptime(coming_episode['airdate'], '%Y-%m-%d').date().toordinal()
-                show_air_time = parse_date_time(airdate_oridinal, airs_time)
-
                 data[section].append({
                     'airdate': coming_episode['airdate'],
                     'airs': coming_episode['airs'],
-                    'localAirTime': show_air_time.replace(microsecond=0).isoformat(),
+                    'localAirTime': coming_episode['localAirTime'],
                     'epName': coming_episode['name'],
                     'epPlot': coming_episode['description'],
                     'season': coming_episode['season'],
