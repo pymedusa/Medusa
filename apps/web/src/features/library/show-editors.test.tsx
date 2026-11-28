@@ -164,3 +164,54 @@ it("keeps generated templates and saves edited custom templates after removal", 
     default: false,
   });
 });
+
+it("keeps anime, sports and air-date formats mutually exclusive and applies configured anime lists", async () => {
+  vi.mocked(api).mockImplementation(async (path) =>
+    path === "config"
+      ? {
+          anime: { autoAnimeToList: true, showlistDefaultAnime: ["anime", "favorites", "anime"] },
+          main: { showDefaults: { showLists: ["series"] } },
+        }
+      : path === "config/consts"
+        ? { qualities: { values: [] } }
+        : {},
+  );
+  const user = userEvent.setup();
+  renderLibrary(<ShowEditForm show={exampleShow} />);
+  await waitFor(() => expect(screen.getByLabelText("Anime")).toBeEnabled());
+  await user.click(screen.getByLabelText("Anime"));
+  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  await screen.findByText("Show settings saved.");
+  expect(
+    JSON.parse(
+      String(
+        vi.mocked(api).mock.calls.find(([, options]) => options?.method === "PATCH")![1]?.body,
+      ),
+    ).config,
+  ).toMatchObject({
+    anime: true,
+    sports: false,
+    airByDate: false,
+    showLists: ["anime", "favorites"],
+  });
+  await user.click(screen.getByLabelText("Sports"));
+  expect(screen.getByLabelText("Anime")).not.toBeChecked();
+  await user.click(screen.getByLabelText("Air by date"));
+  expect(screen.getByLabelText("Sports")).not.toBeChecked();
+  await user.click(screen.getByLabelText("Anime"));
+  expect(screen.getByLabelText("Air by date")).not.toBeChecked();
+  await user.click(screen.getByLabelText("Anime"));
+  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  await waitFor(() =>
+    expect(
+      vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PATCH"),
+    ).toHaveLength(2),
+  );
+  const patches = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PATCH");
+  expect(JSON.parse(String(patches[1]![1]?.body)).config).toMatchObject({
+    anime: false,
+    sports: false,
+    airByDate: false,
+    showLists: ["series"],
+  });
+});

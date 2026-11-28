@@ -1,7 +1,7 @@
 import { queryKeys } from "../../lib/query-keys";
 import { ServerPathInput } from "../../components/ServerPathInput";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../lib/api";
 import { QualitySelector } from "./QualitySelector";
@@ -22,6 +22,7 @@ const schema = z.object({
   ignoredWords: z.string(),
   allowed: z.array(z.number()),
   preferred: z.array(z.number()),
+  formatShowLists: z.array(z.string()).nullable(),
 });
 const flags = [
   "paused",
@@ -45,6 +46,14 @@ const labels: Record<(typeof flags)[number], string> = {
 };
 export function ShowEditForm({ show }: { show: LibraryShow }) {
   const client = useQueryClient();
+  const defaults = useQuery({
+    queryKey: ["configuration"],
+    queryFn: () =>
+      api<{
+        anime?: { autoAnimeToList?: boolean; showlistDefaultAnime?: string[] };
+        main?: { showDefaults?: { showLists?: string[] } };
+      }>("config"),
+  });
   const save = useMutation({
     mutationFn: (value: z.infer<typeof schema>) =>
       api(
@@ -54,6 +63,7 @@ export function ShowEditForm({ show }: { show: LibraryShow }) {
           config: {
             ...Object.fromEntries(flags.map((flag) => [flag, value[flag]])),
             location: value.location,
+            ...(value.formatShowLists === null ? {} : { showLists: value.formatShowLists }),
             qualities: { allowed: value.allowed, preferred: value.preferred },
             release: {
               requiredWords: value.requiredWords
@@ -89,6 +99,7 @@ export function ShowEditForm({ show }: { show: LibraryShow }) {
       ignoredWords: show.config.release?.ignoredWords?.join(", ") ?? "",
       allowed: show.config.qualities?.allowed ?? [],
       preferred: show.config.qualities?.preferred ?? [],
+      formatShowLists: null as string[] | null,
     },
     validators: { onChange: schema },
     onSubmit: async ({ value }) => {
@@ -162,7 +173,22 @@ export function ShowEditForm({ show }: { show: LibraryShow }) {
                 <input
                   type="checkbox"
                   checked={field.state.value}
-                  onChange={(event) => field.handleChange(event.target.checked)}
+                  disabled={name === "anime" && defaults.isPending}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    field.handleChange(checked);
+                    if (["anime", "sports", "airByDate"].includes(name) && checked) {
+                      for (const format of ["anime", "sports", "airByDate"] as const) {
+                        if (format !== name) form.setFieldValue(format, false);
+                      }
+                    }
+                    if (name === "anime" && defaults.data?.anime?.autoAnimeToList) {
+                      const lists = checked
+                        ? defaults.data.anime.showlistDefaultAnime
+                        : defaults.data.main?.showDefaults?.showLists;
+                      form.setFieldValue("formatShowLists", [...new Set(lists ?? [])]);
+                    }
+                  }}
                 />
                 {labels[name]}
               </label>
