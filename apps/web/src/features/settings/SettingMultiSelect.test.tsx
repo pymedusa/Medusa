@@ -26,7 +26,11 @@ it.each([
   const spec = fields.find((field) => field.path === path)!;
   const client = new QueryClient();
   client.setQueryData(["configuration"], configuration);
-  const data = {};
+  const data = {
+    subtitles: { enabled: true },
+    recommended: { cache: { shows: true, trakt: true } },
+    anime: { autoAnimeToList: true },
+  };
   setPath(data, path!, [original]);
   const save = vi.fn(async () => ({}));
   render(

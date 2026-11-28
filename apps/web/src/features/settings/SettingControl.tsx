@@ -8,17 +8,19 @@ export function SettingControl({
   onChange,
   onBlur,
   optionContext,
+  hidden = false,
 }: {
   spec: FieldSpec;
   value: string | boolean;
   onChange: (value: string | boolean) => void;
   onBlur: () => void;
   optionContext?: SettingOptionContext;
+  hidden?: boolean;
 }) {
   const id = spec.id ?? `setting-${fieldKey(spec.path)}`;
   const labelFor = spec.path === "rootDirs" ? `${id}-add` : id;
   return (
-    <div className="setting-row">
+    <div className="setting-row" hidden={hidden}>
       {spec.path === "logs.custom" ? (
         <span className="control-label">{spec.label}</span>
       ) : (

@@ -16,7 +16,14 @@ it.each([
   "rejects invalid %s value %s even when native browser validation is bypassed",
   async (path, invalid, min, max) => {
     const spec = fields.find((item) => item.path === path)!;
-    const data = {};
+    const data = {
+      search: { general: { downloadPropers: true } },
+      clients: {
+        nzb: { enabled: true, method: "rss" },
+        torrents: { enabled: true, method: "rss" },
+      },
+      layout: { fanartBackground: true },
+    };
     setPath(data, path, min);
     const save = vi.fn();
     const client = new QueryClient();

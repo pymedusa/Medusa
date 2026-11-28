@@ -1,3 +1,4 @@
+import { isSettingVisible } from "./setting-visibility";
 import { numericSettingLimits } from "./setting-limits";
 import { settingOptionDependency } from "./setting-options";
 import { useMemo, useState, type ReactNode } from "react";
@@ -8,6 +9,7 @@ import { refreshConfiguration } from "../../lib/refresh-configuration";
 import {
   changedPatch,
   fieldKey,
+  getPath,
   formSchema,
   initialValues,
   mergePatch,
@@ -78,51 +80,44 @@ export function ConfigurationForm({
         </p>
       )}
       {save.isSuccess && !validationError && <output className="success">Settings saved.</output>}
-      {[...groups.entries()].map(([group, groupFields]) => (
-        <section className="component-group" key={group}>
-          <div className="component-group-desc">
-            <h3>{group}</h3>
-            {groupDescriptions[group] && <p>{groupDescriptions[group]}</p>}
-          </div>
-          <fieldset className="component-group-list">
-            <legend className="sr-only">{group}</legend>
-            {groupFields.map((spec) => {
-              const dependency = settingOptionDependency(spec.path);
-              return (
-                <form.Field key={spec.path} name={`fields.${fieldKey(spec.path)}`}>
-                  {(field) =>
-                    dependency ? (
-                      <form.Subscribe
-                        selector={(state) => state.values.fields[fieldKey(dependency)]}
-                      >
-                        {(dependentValue) => (
-                          <SettingControl
-                            spec={spec}
-                            value={field.state.value}
-                            onChange={field.handleChange}
-                            onBlur={field.handleBlur}
-                            optionContext={{ [dependency]: dependentValue }}
-                          />
-                        )}
-                      </form.Subscribe>
-                    ) : (
-                      <SettingControl
-                        spec={spec}
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        onBlur={field.handleBlur}
-                      />
-                    )
-                  }
-                </form.Field>
-              );
-            })}
-            <button className="button config_submitter" type="submit" disabled={save.isPending}>
-              {save.isPending ? "Saving…" : "Save Changes"}
-            </button>
-          </fieldset>
-        </section>
-      ))}
+      <form.Subscribe selector={(state) => state.values.fields}>
+        {(draft) => {
+          const read = (path: string) => draft[fieldKey(path)] ?? getPath(data, path);
+          return [...groups.entries()].map(([group, groupFields]) => (
+            <section className="component-group" key={group}>
+              <div className="component-group-desc">
+                <h3>{group}</h3>
+                {groupDescriptions[group] && <p>{groupDescriptions[group]}</p>}
+              </div>
+              <fieldset className="component-group-list">
+                <legend className="sr-only">{group}</legend>
+                {groupFields.map((spec) => {
+                  const dependency = settingOptionDependency(spec.path);
+                  return (
+                    <form.Field key={spec.path} name={`fields.${fieldKey(spec.path)}`}>
+                      {(field) => (
+                        <SettingControl
+                          spec={spec}
+                          hidden={!isSettingVisible(spec, read)}
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                          onBlur={field.handleBlur}
+                          optionContext={
+                            dependency ? { [dependency]: draft[fieldKey(dependency)] } : undefined
+                          }
+                        />
+                      )}
+                    </form.Field>
+                  );
+                })}
+                <button className="button config_submitter" type="submit" disabled={save.isPending}>
+                  {save.isPending ? "Saving…" : "Save Changes"}
+                </button>
+              </fieldset>
+            </section>
+          ));
+        }}
+      </form.Subscribe>
       {renderExtra && (
         <form.Subscribe selector={(state) => state.values}>
           {(value) => {
