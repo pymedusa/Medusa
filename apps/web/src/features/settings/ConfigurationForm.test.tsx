@@ -107,3 +107,41 @@ it("preserves metadata provider identity and unchanged artwork options", async (
     },
   });
 });
+
+it("keeps drafts after failed saves and disables every save button while pending", async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(api)
+    .mockReturnValueOnce(
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+    )
+    .mockResolvedValue({});
+  render(
+    <QueryClientProvider client={client()}>
+      <ConfigurationForm specs={specs} data={data} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText("Web port"), { target: { value: "8099" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
+  const pending = await screen.findAllByRole("button", { name: "Saving…" });
+  pending.forEach((button) => expect(button).toBeDisabled());
+  reject(new Error("Save failed"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Save failed");
+  expect(screen.getByLabelText("Web port")).toHaveValue(8099);
+  fireEvent.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
+  expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("submitting an unchanged form does not write configuration", async () => {
+  render(
+    <QueryClientProvider client={client()}>
+      <ConfigurationForm specs={specs} data={data} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
+  expect(api).not.toHaveBeenCalled();
+  expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
+});
