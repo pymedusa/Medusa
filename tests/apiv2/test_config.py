@@ -28,7 +28,6 @@ import pytest
 
 from six import integer_types, iteritems, itervalues, string_types, text_type
 
-from tornado.httpclient import HTTPError
 
 
 @pytest.fixture
@@ -184,7 +183,7 @@ def config_main(monkeypatch, app_config):
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get(http_client, create_url, auth_headers, config_main):
     # given
     expected = config_main
@@ -192,14 +191,14 @@ async def test_config_get(http_client, create_url, auth_headers, config_main):
     url = create_url('/config/main')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 @pytest.mark.parametrize('query', [
     'defaultPage',
     'wikiUrl',
@@ -211,51 +210,48 @@ async def test_config_get_detailed(http_client, create_url, auth_headers, config
     url = create_url('/config/main/{0}/'.format(query))
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_detailed_bad_request(http_client, create_url, auth_headers):
     # given
     url = create_url('/config/main/abcdef/')
 
     # when
-    with pytest.raises(HTTPError) as error:
-        await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert 400 == error.value.code
+    assert 400 == response.status_code
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_not_found(http_client, create_url, auth_headers):
     # given
     url = create_url('/config/abcdef/')
 
     # when
-    with pytest.raises(HTTPError) as error:
-        await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert 404 == error.value.code
+    assert 404 == response.status_code
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_patch_rejects_disabled_tcp_without_unix_socket(http_client, create_url, auth_headers):
     url = create_url('/config/main')
     body = {'webInterface': {'port': 0, 'unixSocket': ''}}
 
-    with pytest.raises(HTTPError) as error:
-        await http_client.fetch(url, method='PATCH', body=json.dumps(body), **auth_headers)
+    response = await http_client.patch(url, json=body, **auth_headers)
 
-    assert error.value.code == 400
+    assert response.status_code == 400
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_consts(http_client, create_url, auth_headers):
     # given
 
@@ -283,11 +279,11 @@ async def test_config_get_consts(http_client, create_url, auth_headers):
     url = create_url('/config/consts')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
-    data = json.loads(response.body)
+    response = await http_client.get(url, **auth_headers)
+    data = json.loads(response.content)
 
     # then
-    assert response.code == 200
+    assert response.status_code == 200
     assert expected_schema == gen_schema(data)
     assert len(common.Quality.qualityStrings) == len(data['qualities']['values'])
     assert len(common.Quality.combined_quality_strings) == len(data['qualities']['anySets'])
@@ -327,7 +323,7 @@ def config_metadata(monkeypatch, app_config):
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_metadata(http_client, create_url, auth_headers, config_metadata):
     # given
     expected = config_metadata
@@ -335,11 +331,11 @@ async def test_config_get_metadata(http_client, create_url, auth_headers, config
     url = create_url('/config/metadata')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
 @pytest.fixture
@@ -399,7 +395,7 @@ def config_system(monkeypatch):
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_system(http_client, create_url, auth_headers, config_system):
     # given
     expected = config_system
@@ -407,13 +403,13 @@ async def test_config_get_system(http_client, create_url, auth_headers, config_s
     url = create_url('/config/system')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
+    assert response.status_code == 200
 
     # hack
-    json_response = json.loads(response.body)
+    json_response = json.loads(response.content)
     json_response['diskSpace']['tvDownloadDir']['location'] = None
     json_response['diskSpace']['tvDownloadDir']['freeSpace'] = False
 
@@ -477,7 +473,7 @@ def config_postprocessing():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_postprocessing(http_client, create_url, auth_headers, config_postprocessing):
     # given
     expected = config_postprocessing
@@ -485,11 +481,11 @@ async def test_config_get_postprocessing(http_client, create_url, auth_headers, 
     url = create_url('/config/postprocessing')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
 @pytest.fixture
@@ -550,7 +546,7 @@ def config_clients():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_clients(http_client, create_url, auth_headers, config_clients):
     # given
     expected = config_clients
@@ -558,11 +554,11 @@ async def test_config_get_clients(http_client, create_url, auth_headers, config_
     url = create_url('/config/clients')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
 @pytest.fixture
@@ -776,7 +772,7 @@ def config_notifiers():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_notifiers(http_client, create_url, auth_headers, config_notifiers):
     # given
     expected = config_notifiers
@@ -784,11 +780,11 @@ async def test_config_get_notifiers(http_client, create_url, auth_headers, confi
     url = create_url('/config/notifiers')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
 @pytest.fixture
@@ -827,7 +823,7 @@ def config_search():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_search(http_client, create_url, auth_headers, config_search):
     # given
     expected = config_search
@@ -835,11 +831,11 @@ async def test_config_get_search(http_client, create_url, auth_headers, config_s
     url = create_url('/config/search')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
 @pytest.fixture
@@ -890,7 +886,7 @@ def config_layout():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_layout(http_client, create_url, auth_headers, config_layout):
     # given
     expected = config_layout
@@ -898,11 +894,11 @@ async def test_config_get_layout(http_client, create_url, auth_headers, config_l
     url = create_url('/config/layout')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)
 
 
 @pytest.fixture
@@ -937,7 +933,7 @@ def config_subtitles():
     }
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_config_get_subtitles(http_client, create_url, auth_headers, config_subtitles):
     # given
     expected = config_subtitles
@@ -945,8 +941,8 @@ async def test_config_get_subtitles(http_client, create_url, auth_headers, confi
     url = create_url('/config/subtitles')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
+    response = await http_client.get(url, **auth_headers)
 
     # then
-    assert response.code == 200
-    assert expected == json.loads(response.body)
+    assert response.status_code == 200
+    assert expected == json.loads(response.content)

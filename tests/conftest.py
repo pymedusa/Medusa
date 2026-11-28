@@ -352,3 +352,22 @@ def monkeypatch_function_return(monkeypatch):
                 create_function(return_value)
             )
     return mock_function
+
+
+@pytest.fixture
+def anyio_backend():
+    """Exercise FastAPI on the asyncio backend used in production."""
+    return 'asyncio'
+
+
+@pytest.fixture
+def base_url():
+    return 'http://testserver'
+
+
+@pytest.fixture
+async def http_client(app, base_url):
+    """Call the actual ASGI application without binding a test port."""
+    from httpx import ASGITransport, AsyncClient
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=base_url) as client:
+        yield client

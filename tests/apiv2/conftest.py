@@ -2,9 +2,10 @@
 """Configuration for pytest."""
 from __future__ import unicode_literals
 
-from medusa.server.core import get_apiv2_handlers
+from fastapi import FastAPI
+from medusa.server.api.v2.router import build_api_router
+from medusa.server.core import configure_api_errors, get_api_controllers
 import pytest
-import tornado.web
 
 from six import iteritems
 
@@ -15,7 +16,10 @@ TEST_API_KEY = 'myhiddenkey'
 def app():
     from medusa import app as medusa_app
     medusa_app.APP_VERSION = '0.0.0'
-    return tornado.web.Application(get_apiv2_handlers(''))
+    application = FastAPI()
+    configure_api_errors(application)
+    application.include_router(build_api_router(get_api_controllers(), prefix=''))
+    return application
 
 
 @pytest.fixture
@@ -23,7 +27,7 @@ def auth_headers(app_config):
     username = app_config('WEB_USERNAME', 'user')
     password = app_config('WEB_PASSWORD', 'password')
 
-    return dict(auth_username=username, auth_password=password)
+    return dict(auth=(username, password))
 
 
 @pytest.fixture

@@ -7,7 +7,7 @@ import json
 import pytest
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_no_api_key(http_client, create_url):
     # given
     expected = {'error': 'No authorization token.'}
@@ -15,14 +15,14 @@ async def test_no_api_key(http_client, create_url):
     url = create_url('/log', api_key=None)
 
     # when
-    response = await http_client.fetch(url, raise_error=False)
+    response = await http_client.get(url)
 
     # then
-    assert response.code == 401
-    assert expected == json.loads(response.body)
+    assert response.status_code == 401
+    assert expected == json.loads(response.content)
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_bad_api_key(http_client, create_url):
     # given
     expected = {'error': 'No authorization token.'}
@@ -30,8 +30,8 @@ async def test_bad_api_key(http_client, create_url):
     url = create_url('/log', api_key='123')
 
     # when
-    response = await http_client.fetch(url, raise_error=False)
+    response = await http_client.get(url)
 
     # then
-    assert response.code == 401
-    assert expected == json.loads(response.body)
+    assert response.status_code == 401
+    assert expected == json.loads(response.content)

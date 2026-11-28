@@ -7,18 +7,18 @@ from medusa.server.api.v2 import log
 import pytest
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_log_get(http_client, create_url, auth_headers, logger, commit_hash):
     # given
     logger.info('Some {what} message', what='nice')
     url = create_url('/log')
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
-    actual = json.loads(response.body)
+    response = await http_client.get(url, **auth_headers)
+    actual = json.loads(response.content)
 
     # then
-    assert response.code == 200
+    assert response.status_code == 200
     assert len(actual) == 1
     assert commit_hash == actual[0]['commit']
     assert 'INFO' == actual[0]['level']
@@ -29,7 +29,7 @@ async def test_log_get(http_client, create_url, auth_headers, logger, commit_has
     assert '20' == response.headers['X-Pagination-Limit']
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_log_get_pagination(http_client, create_url, auth_headers, logger, commit_hash):
     # given
     logger.info('Some {what} message 1', what='nice')
@@ -38,11 +38,11 @@ async def test_log_get_pagination(http_client, create_url, auth_headers, logger,
     url = create_url('/log', limit=2, page=2)
 
     # when
-    response = await http_client.fetch(url, **auth_headers)
-    actual = json.loads(response.body)
+    response = await http_client.get(url, **auth_headers)
+    actual = json.loads(response.content)
 
     # then
-    assert response.code == 200
+    assert response.status_code == 200
     assert len(actual) == 1
     assert commit_hash == actual[0]['commit']
     assert 'INFO' == actual[0]['level']
@@ -53,7 +53,7 @@ async def test_log_get_pagination(http_client, create_url, auth_headers, logger,
     assert '2' == response.headers['X-Pagination-Limit']
 
 
-@pytest.mark.gen_test
+@pytest.mark.anyio
 async def test_log_post(monkeypatch, http_client, create_url, auth_headers, logger, read_loglines):
     # given
     monkeypatch.setattr(log, 'log', logger)
@@ -69,12 +69,12 @@ async def test_log_post(monkeypatch, http_client, create_url, auth_headers, logg
     }
 
     # when
-    response = await http_client.fetch(url, method='POST', body=json.dumps(body), **auth_headers)
+    response = await http_client.post(url, json=body, **auth_headers)
     actual = list(read_loglines)
 
     # then
-    assert response.code == 201
-    assert not response.body
+    assert response.status_code == 201
+    assert not response.content
     assert len(actual) == 1
     assert 'Some nice message' == actual[0].message
     assert 'ERROR' == actual[0].level_name
