@@ -222,7 +222,7 @@ it.each(cases)(
       </QueryClientProvider>,
     );
     expect(webRequest).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(webRequest).toHaveBeenCalledOnce());
     const url = new URL(String(vi.mocked(webRequest).mock.calls[0]?.[0]), "http://fixture/");
     expect(url.pathname).toBe(`/home/${action}`);
@@ -244,7 +244,7 @@ it("keeps email TLS disabled when saved preferences disable it and shows transpo
       />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Email", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Email" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Fixture denied connection");
   const url = new URL(String(vi.mocked(webRequest).mock.calls[0]?.[0]), "http://fixture/");
   expect(url.searchParams.get("use_tls")).toBe("0");

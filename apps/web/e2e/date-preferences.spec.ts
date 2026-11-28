@@ -20,6 +20,7 @@ async function fixture(page: Page) {
   };
   const main = {
     rootDirs: [0, "/tv"],
+    randomShowSlug: "tvdb910000001",
     webInterface: {},
     showDefaults: { quality: 3 },
     datePresets: ["%d/%m/%Y", "%Y-%m-%d"],
@@ -167,4 +168,41 @@ test("date/time presets and zero trimming apply to library and history after set
   await expect(page.getByLabel("Date style", { exact: true })).toHaveValue("%Y-%m-%d");
   await expect(page.getByLabel("Time style", { exact: true })).toHaveValue("%I:%M:%S %p");
   await expect(page.getByLabel("Trim zero padding", { exact: true })).toBeChecked();
+});
+
+test("saved wide layout and background artwork preferences change the page and can be disabled", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.route("**/*.fanart.jpg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="green"/></svg>',
+    }),
+  );
+  const originalWidth = (await page.locator("main.page").boundingBox())!.width;
+  await expect(page.locator(".fanart-background")).toHaveCount(0);
+  await settings(page);
+  await page.getByLabel("Use wider layout", { exact: true }).check();
+  await page.getByLabel("Show fanart in the background", { exact: true }).check();
+  await page.getByLabel("Fanart transparency", { exact: true }).fill("0.6");
+  await save(page);
+  await page.locator(".navbar-brand").click();
+  await expect(page.locator(".app-shell")).toHaveClass(/wide-layout/);
+  await expect(page.locator("main.page")).toHaveCSS("width", `${page.viewportSize()!.width}px`);
+  expect((await page.locator("main.page").boundingBox())!.width).toBeGreaterThan(originalWidth);
+  await expect(page.locator(".fanart-background img")).toHaveAttribute(
+    "src",
+    "/cache/images/tvdb/910000001.fanart.jpg",
+  );
+  await expect(page.locator(".fanart-background")).toHaveCSS("opacity", "0.6");
+  await expect(page.locator(".fanart-background")).toHaveCSS("pointer-events", "none");
+  await settings(page);
+  await page.getByLabel("Use wider layout", { exact: true }).uncheck();
+  await page.getByLabel("Show fanart in the background", { exact: true }).uncheck();
+  await save(page);
+  await page.locator(".navbar-brand").click();
+  await expect(page.locator(".fanart-background")).toHaveCount(0);
+  await expect(page.locator(".app-shell")).not.toHaveClass(/wide-layout/);
+  expect((await page.locator("main.page").boundingBox())!.width).toBe(originalWidth);
 });

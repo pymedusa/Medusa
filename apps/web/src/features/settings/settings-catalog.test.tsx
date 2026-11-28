@@ -94,7 +94,7 @@ it.each(sections)(
         );
       }
     }
-    fireEvent.click(screen.getAllByRole("button", { name: "Save Changes", exact: true })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
     await waitFor(() => expect(api).toHaveBeenCalledOnce());
     const [path, options] = vi.mocked(api).mock.calls[0]!;
     expect(path).toBe("config/main");
