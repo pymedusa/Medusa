@@ -17,7 +17,7 @@ export function SettingControl({
   optionContext?: SettingOptionContext;
   hidden?: boolean;
 }) {
-  const id = spec.id ?? `setting-${fieldKey(spec.path)}`;
+  const id = (spec.id ?? `setting-${fieldKey(spec.path)}`).replace(/\s+/g, "-");
   const labelFor = spec.path === "rootDirs" ? `${id}-add` : id;
   return (
     <div className="setting-row" hidden={hidden}>

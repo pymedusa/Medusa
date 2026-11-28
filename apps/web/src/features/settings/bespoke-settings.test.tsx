@@ -77,7 +77,14 @@ it("custom quality bitmasks keep allowed and preferred qualities independent", a
         }
       : {},
   );
-  const quality = fields.find((field) => field.path === "showDefaults.quality")!;
+  const quality = {
+    path: "showDefaults.quality",
+    section: "general",
+    type: "integer",
+    label: "Default quality",
+    hint: "",
+    group: "Show defaults",
+  };
   mount(<ConfigurationForm specs={[quality]} data={{ showDefaults: { quality: 1 } }} />);
   await screen.findAllByRole("checkbox", { name: "SD", hidden: true });
   fireEvent.click(screen.getByText("Custom quality"));

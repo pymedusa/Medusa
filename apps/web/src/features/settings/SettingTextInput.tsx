@@ -22,6 +22,7 @@ export function SettingTextInput({
     <input
       id={id}
       type={type}
+      readOnly={spec.readOnly}
       aria-label={spec.label}
       min={limits.min}
       max={limits.max}

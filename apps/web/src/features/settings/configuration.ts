@@ -16,6 +16,7 @@ export type FieldSpec = {
   groupOrder?: number;
   id?: string;
   disabled?: boolean;
+  readOnly?: boolean;
   secret?: boolean;
   scale?: number;
   optionLabels?: Record<string, string>;
@@ -98,7 +99,7 @@ export function changedPatch(
 ): ConfigObject {
   const patch: ConfigObject = {};
   for (const spec of specs) {
-    if (spec.disabled) continue;
+    if (spec.disabled || spec.readOnly) continue;
     const raw = values.fields[fieldKey(spec.path)];
     if (raw === initial.fields[fieldKey(spec.path)]) continue;
     let value: unknown = raw;

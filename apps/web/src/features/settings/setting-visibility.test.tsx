@@ -43,7 +43,7 @@ it("client selection reveals only supported controls and retains drafts across s
   expect(host).not.toBeVisible();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "transmission" } });
   expect(host).toBeVisible();
-  expect(screen.getByLabelText("Seed time")).toBeVisible();
+  expect(screen.getByLabelText("Stop seeding when inactive for")).toBeVisible();
   expect(screen.getByLabelText("Verify certificate")).not.toBeVisible();
   fireEvent.change(host, { target: { value: "http://draft" } });
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "blackhole" } });

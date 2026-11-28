@@ -58,7 +58,9 @@ function baseline(spec: FieldSpec): unknown {
 it.each(sections)(
   "%s: every declared ordinary setting submits the correct nested API field and value type",
   async (section) => {
-    const specs = fields.filter((spec) => spec.section === section && !bespoke.has(spec.path));
+    const specs = fields.filter(
+      (spec) => spec.section === section && !spec.readOnly && !bespoke.has(spec.path),
+    );
     const data: ConfigObject = { untouchedSecret: "keep-this-secret" };
     specs.forEach((spec) => setPath(data, spec.path, baseline(spec)));
     const initialSnapshot = structuredClone(data);
@@ -74,7 +76,7 @@ it.each(sections)(
     );
     for (const spec of specs) {
       const input = document.getElementById(
-        spec.id ?? `setting-${spec.path.replaceAll(".", "__")}`,
+        (spec.id ?? `setting-${spec.path.replaceAll(".", "__")}`).replace(/\s+/g, "-"),
       );
       expect(input, `Missing accessible control for ${spec.path}`).not.toBeNull();
       if (input instanceof HTMLInputElement && input.type === "checkbox") {

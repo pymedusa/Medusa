@@ -1,3 +1,4 @@
+import { presentSetting } from "./setting-presentation";
 import { isSettingVisible } from "./setting-visibility";
 import { numericSettingLimits } from "./setting-limits";
 import { settingOptionDependency } from "./setting-options";
@@ -97,7 +98,7 @@ export function ConfigurationForm({
                     <form.Field key={spec.path} name={`fields.${fieldKey(spec.path)}`}>
                       {(field) => (
                         <SettingControl
-                          spec={spec}
+                          spec={presentSetting(spec, read)}
                           hidden={!isSettingVisible(spec, read)}
                           value={field.state.value}
                           onChange={field.handleChange}

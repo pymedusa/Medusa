@@ -73,8 +73,10 @@ it("previews unsaved naming patterns and multi-episode choices without saving co
       multiEpStrings: { 1: "Repeat", 2: "Extend" },
     },
   });
-  fireEvent.change(screen.getByLabelText("Pattern"), { target: { value: "%SN - Draft %EN" } });
-  fireEvent.change(screen.getByLabelText("Multi ep"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Naming pattern"), {
+    target: { value: "%SN - Draft %EN" },
+  });
+  fireEvent.change(screen.getByLabelText("Multi-episode style"), { target: { value: "2" } });
   fireEvent.click(screen.getByRole("button", { name: "Preview naming" }));
   expect(await screen.findByText("Valid pattern")).toBeInTheDocument();
   const url = new URL(String(vi.mocked(webRequest).mock.calls[0]?.[0]), "https://fixture.invalid/");
