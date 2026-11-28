@@ -249,7 +249,8 @@ def test_worker_load_reuses_rows_and_preserves_pending_changes(episode_library, 
     monkeypatch.setattr(type(library.show), 'indexer_api', property(lambda self: {83: {0: {}, 1: {}}}))
     assert library.show.load_episodes_from_db() == {1: {1: True, 2: True, 3: True, 4: True}, 0: {1: True}}
     assert len(library.queries) == 1
-    episode = library.show.episodes[1][2]
+    assert not any(library.show.episodes.values())  # Idle clean objects are not retained.
+    episode = library.show.get_episode(1, 2, db_row=library.base)
     episode.name = 'Pending worker change'
     library.queries.clear()
     library.show.load_episodes_from_db()

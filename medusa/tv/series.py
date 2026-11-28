@@ -112,6 +112,7 @@ from medusa.subtitles import (
 )
 from medusa.tv.base import Identifier, TV
 from medusa.tv.episode import Episode
+from medusa.tv.episode_cache import EpisodeCache
 from medusa.tv.indexer import Indexer
 
 from six import ensure_text, iteritems, itervalues, string_types, text_type, viewitems
@@ -799,12 +800,11 @@ class Series(TV):
         return 'Unknown'
 
     def flush_episodes(self):
-        """Delete references to anything that's not in the internal lists."""
-        for cur_season in self.episodes:
-            for cur_ep in self.episodes[cur_season]:
-                my_ep = self.episodes[cur_season][cur_ep]
-                self.episodes[cur_season][cur_ep] = None
-                del my_ep
+        """Release idle clean objects, preserving dirty and active worker identities."""
+        for season, episodes in list(self.episodes.items()):
+            if not isinstance(episodes, EpisodeCache):
+                self.episodes[season] = EpisodeCache(
+                    (number, episode) for number, episode in episodes.items() if episode is not None)
 
     def erase_cached_parse(self):
         """Erase parsed cached results."""
@@ -990,10 +990,11 @@ class Series(TV):
                 return None
 
         if season not in self.episodes:
-            self.episodes[season] = {}
+            self.episodes[season] = EpisodeCache()
 
-        if episode in self.episodes[season] and self.episodes[season][episode] is not None:
-            return self.episodes[season][episode]
+        cached = self.episodes[season].get(episode)
+        if cached is not None:
+            return cached
         elif no_create:
             return None
 
