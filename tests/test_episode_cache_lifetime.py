@@ -125,3 +125,22 @@ def test_update_context_reuses_clean_objects_then_releases_them(create_tvshow, f
         update()
     gc.collect()
     assert all(reference() is None for reference in references)
+
+
+def test_cache_iteration_pins_values_until_iteration_completes(create_tvshow):
+    """MutableMapping views must not fail if the caller releases worker references."""
+    show = create_tvshow(indexer=3, indexerid=83)
+    episodes = [show.get_episode(1, number, initialize=False) for number in range(1, 4)]
+    for episode in episodes:
+        episode.reset_dirty()
+    del episode
+    references = [weakref.ref(episode) for episode in episodes]
+    items = iter(show.episodes[1].items())
+    first = next(items)
+    del episodes
+    gc.collect()
+    assert all(reference() is not None for reference in references)
+    assert [number for number, episode in items] == [2, 3]
+    del first, items
+    gc.collect()
+    assert all(reference() is None for reference in references)

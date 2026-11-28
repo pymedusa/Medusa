@@ -66,9 +66,9 @@ class EpisodeCache(MutableMapping):
             self._dirty.pop(key, None)
 
     def __iter__(self):
-        """Snapshot keys so garbage collection cannot resize an iteration."""
+        """Pin a snapshot so mapping views cannot lose values between lookups."""
         with self._lock:
-            return iter(list(self._clean))
+            return (key for key, episode in list(self._clean.items()))
 
     def __len__(self):
         """Return the number of live cached identities."""
