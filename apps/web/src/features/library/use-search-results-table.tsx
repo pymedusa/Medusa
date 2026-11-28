@@ -53,13 +53,15 @@ const searchResultsFeatures = tableFeatures({
 export const searchResultRowId = (result: SearchResult) =>
   JSON.stringify([result.provider.id, result.identifier]);
 
+const emptyRules: ReleaseRules = {};
+
 export function useSearchResultsTable(
   results: SearchResult[],
   pending: boolean,
   snatched: string[],
   onDownload: (result: SearchResult) => void,
   show?: LibraryShow,
-  rules: ReleaseRules = {},
+  rules: ReleaseRules = emptyRules,
 ) {
   const [sorting, setSorting] = useState<SortingState>(() => [
     {
