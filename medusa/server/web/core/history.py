@@ -2,14 +2,16 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 from medusa import ui
 from medusa.server.web.core.base import PageTemplate, WebRoot
 from medusa.show.history import History as HistoryTool
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/history(/?.*)')
+@route('/history')
 class History(WebRoot):
     def __init__(self, *args, **kwargs):
         super(History, self).__init__(*args, **kwargs)
@@ -31,7 +33,7 @@ class History(WebRoot):
 
         ui.notifications.message('History cleared')
 
-        return self.redirect('/history/')
+        return web_redirect('/history/')
 
     def trimHistory(self):
         # @TODO: Replace this with DELETE /api/v2/history?gt={days}
@@ -40,10 +42,10 @@ class History(WebRoot):
 
         ui.notifications.message('Removed history entries older than 30 days')
 
-        return self.redirect('/history/')
+        return web_redirect('/history/')
 
 
-@route('/downloads(/?.*)')
+@route('/downloads')
 class Downloads(WebRoot):
     def __init__(self, *args, **kwargs):
         super(Downloads, self).__init__(*args, **kwargs)

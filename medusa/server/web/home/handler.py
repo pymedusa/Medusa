@@ -2,6 +2,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import json
 import os
 import time
@@ -55,13 +57,13 @@ from requests.exceptions import RequestException
 
 from six import iteritems, text_type
 
-from tornroutes import route
+from medusa.server.routing import route
 
 import trakt
 from trakt.errors import TraktException
 
 
-@route('/home(/?.*)')
+@route('/home')
 class Home(WebRoot):
     def __init__(self, *args, **kwargs):
         super(Home, self).__init__(*args, **kwargs)
@@ -80,9 +82,9 @@ class Home(WebRoot):
         return t.render()
 
     def is_alive(self, *args, **kwargs):
-        self.set_header('Content-Type', 'application/json; charset=UTF-8')
-        self.set_header('Access-Control-Allow-Origin', '*')
-        self.set_header('Access-Control-Allow-Headers', 'x-requested-with')
+        self.response.headers['Content-Type'] = 'application/json; charset=UTF-8'
+        self.response.headers['Access-Control-Allow-Origin'] = '*'
+        self.response.headers['Access-Control-Allow-Headers'] = 'x-requested-with'
 
         return json.dumps({
             'pid': app.PID if app.started else ''
@@ -240,7 +242,7 @@ class Home(WebRoot):
         return final_result
 
     def testPHT(self, host=None, username=None, password=None):
-        self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
+        self.response.headers['Cache-Control'] = 'max-age=0,no-cache,no-store'
 
         if None is not password and set('*') == set(password):
             password = app.PLEX_CLIENT_PASSWORD
@@ -259,7 +261,7 @@ class Home(WebRoot):
         return final_result
 
     def testPMS(self, host=None, username=None, password=None, plex_server_token=None):
-        self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
+        self.response.headers['Cache-Control'] = 'max-age=0,no-cache,no-store'
 
         if password is not None and set('*') == set(password):
             password = app.PLEX_SERVER_PASSWORD
@@ -529,12 +531,12 @@ class Home(WebRoot):
 
     def updateCheck(self, pid=None):
         if text_type(pid) != text_type(app.PID):
-            return self.redirect('/home/')
+            return web_redirect('/home/')
 
         app.version_check_scheduler.action.check_for_new_version(force=True)
         app.version_check_scheduler.action.check_for_new_news(force=True)
 
-        return self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
+        return web_redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
 
     def branchCheckout(self, branch):
         if app.BRANCH != branch:
@@ -543,7 +545,7 @@ class Home(WebRoot):
             return self.update(app.PID, branch)
         else:
             ui.notifications.message('Already on branch: ', branch)
-            return self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
+            return web_redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
 
     @staticmethod
     def branchForceUpdate():
@@ -698,7 +700,7 @@ class Home(WebRoot):
         ui.notifications.message('{show} has been {state}'.format
                                  (show=series_obj.name, state='paused' if series_obj.paused else 'resumed'))
 
-        return self.redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
+        return web_redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
 
     # TODO: Move to apiv2
     def deleteShow(self, showslug=None, full=0):
@@ -737,7 +739,7 @@ class Home(WebRoot):
 
         time.sleep(cpu_presets[app.CPU_PRESET])
 
-        return self.redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
+        return web_redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
 
     # TODO: Move to apiv2
     def updateShow(self, showslug=None):
@@ -760,7 +762,7 @@ class Home(WebRoot):
         # just give it some time
         time.sleep(cpu_presets[app.CPU_PRESET])
 
-        return self.redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
+        return web_redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
 
     # TODO: Move to apiv2
     def subtitleShow(self, showslug=None):
@@ -778,7 +780,7 @@ class Home(WebRoot):
 
         time.sleep(cpu_presets[app.CPU_PRESET])
 
-        return self.redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
+        return web_redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
 
     def testRename(self, **query_args):
         """

@@ -5,10 +5,10 @@ from __future__ import unicode_literals
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.manage.handler import Manage
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/manage/manageSearches(/?.*)')
+@route('/manage/manageSearches')
 class ManageSearches(Manage):
     def __init__(self, *args, **kwargs):
         super(ManageSearches, self).__init__(*args, **kwargs)

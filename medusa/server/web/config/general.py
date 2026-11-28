@@ -14,10 +14,10 @@ from medusa.common import (
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/config/general(/?.*)')
+@route('/config/general')
 class ConfigGeneral(Config):
     def __init__(self, *args, **kwargs):
         super(ConfigGeneral, self).__init__(*args, **kwargs)

@@ -3,6 +3,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import logging
 
 from medusa import ui
@@ -11,12 +13,12 @@ from medusa.issue_submitter import IssueSubmitter
 from medusa.server.web.core.base import PageTemplate, WebRoot
 from medusa.updater.version_checker import CheckVersion
 
-from tornroutes import route
+from medusa.server.routing import route
 
 log = logging.getLogger(__name__)
 
 
-@route('/errorlogs(/?.*)')
+@route('/errorlogs')
 class ErrorLogs(WebRoot):
     """Route to errorlogs web page."""
 
@@ -45,7 +47,7 @@ class ErrorLogs(WebRoot):
         else:
             ErrorViewer.clear()
 
-        return self.redirect('/errorlogs/viewlog/')
+        return web_redirect('/errorlogs/viewlog/')
 
     def viewlog(self, **kwargs):
         """
@@ -62,4 +64,4 @@ class ErrorLogs(WebRoot):
             submitter_notification = ui.notifications.error if issue_id is None else ui.notifications.message
             submitter_notification(submitter_result)
 
-        return self.redirect('/errorlogs/')
+        return web_redirect('/errorlogs/')

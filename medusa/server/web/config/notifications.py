@@ -4,6 +4,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import os
 
 from medusa import app, config, logger, ui
@@ -11,10 +13,10 @@ from medusa.helper.common import try_int
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/config/notifications(/?.*)')
+@route('/config/notifications')
 class ConfigNotifications(Config):
     """
     Handler for notification configuration
@@ -271,4 +273,4 @@ class ConfigNotifications(Config):
         else:
             ui.notifications.message('Configuration Saved', os.path.join(app.CONFIG_FILE))
 
-        return self.redirect('/config/notifications/')
+        return web_redirect('/config/notifications/')

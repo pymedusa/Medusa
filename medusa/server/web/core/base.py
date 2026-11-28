@@ -4,9 +4,6 @@ from __future__ import unicode_literals
 
 import os
 import re
-import sys
-import traceback
-from concurrent.futures import ThreadPoolExecutor
 
 from mako.exceptions import RichTraceback
 from mako.lookup import TemplateLookup
@@ -16,32 +13,17 @@ from mako.template import Template as MakoTemplate
 from medusa import (
     app,
     db,
-    exception_handler,
     helpers,
     logger,
 )
-from medusa.server.api.v1.core import function_mapper
 
-from requests.compat import urljoin
+from starlette.responses import RedirectResponse
 
 from six import (
-    iteritems,
     text_type,
-    viewitems,
 )
 
-from tornado.concurrent import run_on_executor
-from tornado.escape import utf8
-from tornado.gen import coroutine
-from tornado.web import (
-    HTTPError,
-    RequestHandler,
-    StaticFileHandler,
-    addslash,
-    authenticated,
-)
-
-from tornroutes import route
+from medusa.server.routing import route
 
 mako_lookup = None
 mako_cache = None
@@ -74,8 +56,8 @@ class PageTemplate(MakoTemplate):
         lookup = get_lookup()
         self.template = lookup.get_template(filename)
 
-        base_url = (rh.request.headers.get('X-Forwarded-Proto', rh.request.protocol) + '://'
-                    + rh.request.headers.get('X-Forwarded-Host', rh.request.host))
+        base_url = (rh.request.headers.get('X-Forwarded-Proto', rh.request.url.scheme) + '://'
+                    + rh.request.headers.get('X-Forwarded-Host', rh.request.headers.get('host', rh.request.url.netloc)))
 
         self.arguments = {
             'sbHttpPort': app.WEB_PORT,
@@ -83,7 +65,7 @@ class PageTemplate(MakoTemplate):
             'sbHttpsEnabled': app.ENABLE_HTTPS,
             'sbHandleReverseProxy': app.HANDLE_REVERSE_PROXY,
             'sbDefaultPage': app.DEFAULT_PAGE,
-            'loggedIn': rh.get_current_user(),
+            'loggedIn': rh.user,
             'sbPID': text_type(app.PID),
             'title': 'FixME',
             'header': 'FixME',
@@ -92,7 +74,7 @@ class PageTemplate(MakoTemplate):
             'show': UNDEFINED,
             'base_url': base_url + app.WEB_ROOT + '/',
             'realpage': '',
-            'full_url': base_url + rh.request.uri
+            'full_url': str(rh.request.url)
         }
 
         if rh.request.headers.get('Host'):
@@ -125,147 +107,24 @@ class PageTemplate(MakoTemplate):
             return get_lookup().get_template('500.mako').render_unicode(*args, **kwargs)
 
 
-class BaseHandler(RequestHandler):
-    """Base Handler for the server."""
+class WebController:
+    """Request-scoped context for existing Mako and application actions."""
 
-    def write_error(self, status_code, **kwargs):
-        """Error handler for 404's."""
-        # handle 404 http errors
-        if status_code == 404:
-            url = self.request.uri
-            if app.WEB_ROOT and self.request.uri.startswith(app.WEB_ROOT):
-                url = url[len(app.WEB_ROOT) + 1:]
-
-            if url[:3] != 'api':
-                t = PageTemplate(rh=self, filename='index.mako')
-                return self.finish(t.render())
-            else:
-                self.finish('Wrong API key used')
-
-        elif self.settings.get('debug') and 'exc_info' in kwargs:
-            exc_info = kwargs['exc_info']
-            trace_info = ''.join(['{line}<br>'.format(line=line) for line in traceback.format_exception(*exc_info)])
-            request_info = ''.join(['<strong>{key}</strong>: {value}<br>'.format(key=k, value=v)
-                                    for k, v in viewitems(self.request.__dict__)])
-            error = exc_info[1]
-
-            self.set_header('Content-Type', 'text/html')
-            self.finish(
-                """
-                <html>
-                    <title>{title}</title>
-                    <body>
-                        <h2>Error</h2>
-                        <p>{error}</p>
-                        <h2>Traceback</h2>
-                        <p>{trace}</p>
-                        <h2>Request Info</h2>
-                        <p>{request}</p>
-                        <button onclick="window.location='{root}/errorlogs/';">View Log(Errors)</button>
-                     </body>
-                </html>
-                """.format(title=error, error=error, trace=trace_info, request=request_info, root=app.WEB_ROOT)
-            )
-
-    def redirect(self, url, permanent=False, status=None):
-        """Send a redirect to the given (optionally relative) URL.
-
-        ----->>>>> NOTE: Removed self.finish <<<<<-----
-
-        If the ``status`` argument is specified, that value is used as the
-        HTTP status code; otherwise either 301 (permanent) or 302
-        (temporary) is chosen based on the ``permanent`` argument.
-        The default is 302 (temporary).
-        """
-        if not url.startswith(app.WEB_ROOT):
-            url = app.WEB_ROOT + url
-
-        if self._headers_written:
-            raise Exception('Cannot redirect after headers have been written')
-        if status is None:
-            status = 301 if permanent else 302
-        else:
-            assert isinstance(status, int)
-            assert 300 <= status <= 399
-        self.set_status(status)
-        self.set_header('Location', urljoin(utf8(self.request.uri),
-                                            utf8(url)))
-
-    def get_current_user(self):
-        if app.WEB_USERNAME and app.WEB_PASSWORD:
-            return self.get_secure_cookie(app.SECURE_TOKEN)
-        return True
+    def __init__(self, request, response, user=None):
+        self.request = request
+        self.response = response
+        self.user = user
 
 
-class WebHandler(BaseHandler):
-    """Base Handler for the web server."""
-
-    # Python 3.5 doesn't support thread_name_prefix
-    if sys.version_info[:2] == (3, 5):
-        executor = ThreadPoolExecutor()
-    else:
-        executor = ThreadPoolExecutor(thread_name_prefix='Thread')
-
-    def __init__(self, *args, **kwargs):
-        super(WebHandler, self).__init__(*args, **kwargs)
-
-    @authenticated
-    @coroutine
-    def get(self, route, *args, **kwargs):
-        try:
-            # route -> method obj
-            route = route.strip('/').replace('.', '_').replace('-', '_') or 'index'
-            method = getattr(self, route)
-
-            results = yield self.async_call(method)
-            self.finish(results)
-
-        except Exception:
-            logger.log(u'Failed doing web ui get request {route!r}: {error}'.format
-                       (route=route, error=traceback.format_exc()), logger.DEBUG)
-            t = PageTemplate(rh=self, filename='index.mako')
-            return self.finish(t.render())
-
-    @authenticated
-    @coroutine
-    def post(self, route, *args, **kwargs):
-        try:
-            # route -> method obj
-            route = route.strip('/').replace('.', '_').replace('-', '_') or 'index'
-            method = getattr(self, route)
-
-            results = yield self.async_call(method)
-            self.finish(results)
-
-        except Exception:
-            logger.log(u'Failed doing web ui post request {route!r}: {error}'.format
-                       (route=route, error=traceback.format_exc()), logger.DEBUG)
-            t = PageTemplate(rh=self, filename='index.mako')
-            return self.finish(t.render())
-
-    @run_on_executor
-    def async_call(self, function):
-        try:
-            kwargs = self.request.arguments
-            for arg, value in iteritems(kwargs):
-                if len(value) == 1:
-                    kwargs[arg] = self.get_argument(arg)
-
-            result = function(**kwargs)
-            return result
-        except Exception as e:
-            exception_handler.handle(e)
-
-
-@route('(.*)(/?)')
-class WebRoot(WebHandler):
+@route('')
+class WebRoot(WebController):
     """Base Handler for the web server."""
 
     def __init__(self, *args, **kwargs):
         super(WebRoot, self).__init__(*args, **kwargs)
 
     def index(self):
-        return self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
+        return RedirectResponse(app.WEB_ROOT + '/{page}/'.format(page=app.DEFAULT_PAGE), status_code=302)
 
     def not_found(self, *args, **kwargs):
         """
@@ -287,10 +146,12 @@ class WebRoot(WebHandler):
 
     def robots_txt(self):
         """Keep web crawlers out."""
-        self.set_header('Content-Type', 'text/plain')
+        self.response.headers['Content-Type'] = 'text/plain'
         return 'User-agent: *\nDisallow: /'
 
     def apibuilder(self):
+        from medusa.server.api.v1.core import function_mapper
+
         def titler(x):
             return (helpers.remove_article(x), x)[not x or app.SORT_ARTICLE]
 
@@ -338,16 +199,8 @@ class WebRoot(WebHandler):
         app.instance.save_config()
 
 
-class AuthenticatedStaticFileHandler(StaticFileHandler):
-    def __init__(self, *args, **kwargs):
-        super(AuthenticatedStaticFileHandler, self).__init__(*args, **kwargs)
-
-    def get_current_user(self):
-        if app.WEB_USERNAME and app.WEB_PASSWORD:
-            return self.get_secure_cookie(app.SECURE_TOKEN)
-        return True
-
-    @addslash
-    @authenticated
-    def get(self, *args, **kwargs):
-        super(AuthenticatedStaticFileHandler, self).get(*args, **kwargs)
+def web_redirect(url, permanent=False, status=None):
+    """Build a redirect relative to the configured application prefix."""
+    if not url.startswith(app.WEB_ROOT + '/'):
+        url = app.WEB_ROOT + url
+    return RedirectResponse(url, status_code=status or (301 if permanent else 302))

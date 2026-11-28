@@ -15,7 +15,7 @@ from medusa.server.web.home.handler import Home
 
 from requests.exceptions import RequestException
 
-from tornroutes import route
+from medusa.server.routing import route
 
 from trakt.errors import TraktException
 
@@ -24,7 +24,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-@route('/addShows(/?.*)')
+@route('/addShows')
 class HomeAddShows(Home):
     def __init__(self, *args, **kwargs):
         super(HomeAddShows, self).__init__(*args, **kwargs)

@@ -4,6 +4,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import os
 
 from medusa import (
@@ -16,10 +18,10 @@ from medusa.helper.common import try_int
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/config/search(/?.*)')
+@route('/config/search')
 class ConfigSearch(Config):
     """
     Handler for Search configuration
@@ -147,4 +149,4 @@ class ConfigSearch(Config):
         else:
             ui.notifications.message('Configuration Saved', os.path.join(app.CONFIG_FILE))
 
-        return self.redirect('/config/search/')
+        return web_redirect('/config/search/')

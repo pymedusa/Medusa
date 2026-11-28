@@ -2,6 +2,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import re
 
 from medusa import (
@@ -11,10 +13,10 @@ from medusa import (
 from medusa.server.web.core import PageTemplate, WebRoot
 from medusa.server.web.home import Home
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/manage(/?.*)')
+@route('/manage')
 class Manage(Home, WebRoot):
     def __init__(self, *args, **kwargs):
         super(Manage, self).__init__(*args, **kwargs)
@@ -78,7 +80,7 @@ class Manage(Home, WebRoot):
             else:
                 webui_url = 'https://github.com/pymedusa/Medusa/wiki/Download-Station'
 
-        return self.redirect(webui_url)
+        return web_redirect(webui_url)
 
     def failedDownloads(self):
         """

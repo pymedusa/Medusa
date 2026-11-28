@@ -4,6 +4,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import os
 
 from medusa import (
@@ -16,10 +18,10 @@ from medusa import (
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/config/subtitles(/?.*)')
+@route('/config/subtitles')
 class ConfigSubtitles(Config):
     """
     Handler for Subtitle Search configuration
@@ -94,4 +96,4 @@ class ConfigSubtitles(Config):
         else:
             ui.notifications.message('Configuration Saved', os.path.join(app.CONFIG_FILE))
 
-        return self.redirect('/config/subtitles/')
+        return web_redirect('/config/subtitles/')

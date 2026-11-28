@@ -7,12 +7,12 @@ from __future__ import unicode_literals
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
-from tornroutes import route
+from medusa.server.routing import route
 
 INVALID_CHARS = ['||']
 
 
-@route('/config/providers(/?.*)')
+@route('/config/providers')
 class ConfigProviders(Config):
     """Handler for Provider configuration."""
 

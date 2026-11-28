@@ -5,10 +5,10 @@ from __future__ import unicode_literals
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/config/backuprestore(/?.*)')
+@route('/config/backuprestore')
 class ConfigBackupRestore(Config):
     def __init__(self, *args, **kwargs):
         super(ConfigBackupRestore, self).__init__(*args, **kwargs)

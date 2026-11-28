@@ -4,6 +4,8 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.web.core.base import web_redirect
+
 import os
 
 from medusa import (
@@ -19,10 +21,10 @@ from medusa.server.web.core import PageTemplate
 
 import rarfile
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
-@route('/config/postProcessing(/?.*)')
+@route('/config/postProcessing')
 class ConfigPostProcessing(Config):
     """Handler for Post Processing configuration."""
 
@@ -116,7 +118,7 @@ class ConfigPostProcessing(Config):
         else:
             ui.notifications.message('Configuration Saved', os.path.join(app.CONFIG_FILE))
 
-        return self.redirect('/config/postProcessing/')
+        return web_redirect('/config/postProcessing/')
 
     @staticmethod
     def testNaming(pattern=None, multi=None, abd=False, sports=False, anime_type=None):

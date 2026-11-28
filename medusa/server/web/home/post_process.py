@@ -13,14 +13,14 @@ from medusa.server.web.home.handler import Home
 
 from six import string_types, text_type
 
-from tornroutes import route
+from medusa.server.routing import route
 
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-@route('/home/postprocess(/?.*)')
+@route('/home/postprocess')
 class HomePostProcess(Home):
 
     def __init__(self, *args, **kwargs):
