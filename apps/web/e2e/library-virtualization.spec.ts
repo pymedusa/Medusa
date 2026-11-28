@@ -25,7 +25,7 @@ const records = Array.from({ length: showCount }, (_, index) => ({
   },
 }));
 
-async function mockLibrary(page: Page, initialLayout: Layout) {
+async function mockLibrary(page: Page, initialLayout: Layout, fixtureRecords = records) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem("posterSize", "188"));
@@ -51,7 +51,7 @@ async function mockLibrary(page: Page, initialLayout: Layout) {
     if (request.method() !== "GET")
       return route.fulfill({ status: 405, json: { error: "Read-only browser fixture" } });
     if (path === "series")
-      return route.fulfill({ json: url.searchParams.get("page") === "2" ? [] : records });
+      return route.fulfill({ json: url.searchParams.get("page") === "2" ? [] : fixtureRecords });
     if (path === "config/layout") return route.fulfill({ json: layout });
     if (path === "config/main") return route.fulfill({ json: { rootDirs: [0, "/tv"] } });
     if (path === "config/consts")
@@ -70,7 +70,7 @@ async function mockLibrary(page: Page, initialLayout: Layout) {
     if (path === "stats/show")
       return route.fulfill({
         json: {
-          stats: records.map((show, index) => ({
+          stats: fixtureRecords.map((show, index) => ({
             indexerId: 1,
             seriesId: show.id.tvdb,
             epTotal: 40,
@@ -85,11 +85,97 @@ async function mockLibrary(page: Page, initialLayout: Layout) {
   await page.route("**/cache/images/**", (route) =>
     route.fulfill({ path: posterPath, contentType: "image/jpeg" }),
   );
+  await page.route("**/images/network/nbc.png", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000"><rect width="1000" height="1000" fill="orange"/></svg>',
+    }),
+  );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${process.env.MEDUSA_DEV_TEST_URL ?? ""}/home/`);
   await expect(page.getByLabel("Layout", { exact: true })).toHaveValue(initialLayout);
   return errors;
 }
+
+const variedRecords = records.map((show, index) => ({
+  ...show,
+  network: "NBC",
+  title: `${show.title}${index < 100 ? "" : " with a much longer title that must remain within its reserved column"}`,
+  nextAirDate: index < 100 ? "" : show.nextAirDate,
+  prevAirDate: index < 100 ? "" : show.prevAirDate,
+}));
+async function expectNetworkLogoBounds(page: Page) {
+  const logo = page.locator("#home .show-network-image").first();
+  await expect(logo).toHaveAttribute("alt", "NBC");
+  const bounds = await logo.boundingBox();
+  expect(bounds?.width).toBe(54);
+  expect(bounds?.height).toBe(27);
+  await expect(logo).toHaveCSS("object-fit", "contain");
+}
+async function columnWidths(table: Locator) {
+  return table
+    .locator("thead tr")
+    .first()
+    .locator("th")
+    .evaluateAll((cells) =>
+      cells.map((cell) => Math.round(cell.getBoundingClientRect().width * 100) / 100),
+    );
+}
+for (const layout of ["small", "banner", "simple"] as const) {
+  test(`${layout}: column widths stay stable when dates, titles and logos enter the virtual window`, async ({
+    page,
+  }) => {
+    const errors = await mockLibrary(page, layout, variedRecords);
+    const table = surface(page, layout);
+    await expect(table).toHaveAttribute("data-library-show-count", String(showCount));
+    await expect(showLink(page, 0)).toBeVisible();
+    await expectNetworkLogoBounds(page);
+    const initial = await columnWidths(table);
+    await scrollToLast(page, layout);
+    await expect.poll(() => columnWidths(table)).toEqual(initial);
+    await expectNetworkLogoBounds(page);
+    await table.getByRole("button", { name: "Show", exact: true }).click();
+    await expect(page.getByRole("columnheader", { name: "Show", exact: true })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    await expect.poll(() => columnWidths(table)).toEqual(initial);
+    await page.getByLabel("Filter Show Name", { exact: true }).fill("Virtual Show 0420");
+    await expect(table).toHaveAttribute("data-library-show-count", "1");
+    await expect.poll(() => columnWidths(table)).toEqual(initial);
+    await page.getByLabel("Filter Show Name", { exact: true }).clear();
+    await expect(table).toHaveAttribute("data-library-show-count", String(showCount));
+    await expect.poll(() => columnWidths(table)).toEqual(initial);
+    await page.getByText("Columns", { exact: true }).click();
+    await page.getByRole("checkbox", { name: "Network", exact: true }).uncheck();
+    await expect(table.locator('col[data-column="Network"]')).toHaveCount(0);
+    await page.getByRole("checkbox", { name: "Network", exact: true }).check();
+    await expect.poll(() => columnWidths(table)).toEqual(initial);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect.poll(() => columnWidths(table)).toEqual(initial);
+    await expect
+      .poll(() =>
+        page
+          .locator(".legacy-library-table")
+          .evaluate((element) => element.scrollWidth > element.clientWidth),
+      )
+      .toBe(true);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+test("poster network logos retain their intended dimensions for oversized source images", async ({
+  page,
+}) => {
+  await mockLibrary(page, "poster", variedRecords);
+  await expect(surface(page, "poster")).toHaveAttribute(
+    "data-library-show-count",
+    String(showCount),
+  );
+  await expectNetworkLogoBounds(page);
+});
 function surface(page: Page, layout: Layout) {
   return page.locator(
     layout === "poster"

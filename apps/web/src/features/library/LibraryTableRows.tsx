@@ -57,7 +57,9 @@ export function LibraryTableRows({
           data-stripe={index % 2 === 0 ? "odd" : "even"}
         >
           {row.getVisibleCells().map((cell) => (
-            <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+            <td key={cell.id} data-column={cell.column.id}>
+              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            </td>
           ))}
         </tr>
       ))}

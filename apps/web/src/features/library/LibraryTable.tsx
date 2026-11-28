@@ -22,6 +22,19 @@ const columns = [
   "Status",
   "Xem",
 ];
+// Reserve both date columns even when the currently mounted rows have no air date.
+const columnSizes: Record<string, number> = {
+  "Next Ep": 144,
+  "Prev Ep": 144,
+  Network: 78,
+  Indexer: 72,
+  Quality: 72,
+  Downloads: 96,
+  Size: 52,
+  Active: 64,
+  Status: 68,
+  Xem: 54,
+};
 export function LibraryTable({
   shows,
   layout = "simple",
@@ -75,6 +88,14 @@ export function LibraryTable({
     return columns.map((column) => ({
       id: column,
       header: column,
+      size:
+        column === "Show"
+          ? layout === "banner"
+            ? 362
+            : layout === "small"
+              ? 220
+              : 200
+          : columnSizes[column],
       accessorFn: (show) => value(show, column),
       sortFn: column === "Downloads" || column === "Size" ? "basic" : "alphanumeric",
       enableColumnFilter: [
@@ -88,7 +109,7 @@ export function LibraryTable({
       ].includes(column),
       cell: LibraryCell,
     }));
-  }, [stats, qualities.data]);
+  }, [stats, qualities.data, layout]);
   const table = useLibraryTable(layout, shows, definitions, stats);
   const visibleColumns = table.getVisibleLeafColumns();
   return (
@@ -101,7 +122,13 @@ export function LibraryTable({
       <table
         data-library-show-count={table.getRowModel().rows.length}
         aria-rowcount={table.getRowModel().rows.length + 2}
+        style={{ minWidth: table.getTotalSize() }}
       >
+        <colgroup>
+          {visibleColumns.map((column) => (
+            <col key={column.id} data-column={column.id} style={{ width: column.getSize() }} />
+          ))}
+        </colgroup>
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>

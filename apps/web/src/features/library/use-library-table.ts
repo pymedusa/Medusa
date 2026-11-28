@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   columnFilteringFeature,
   columnVisibilityFeature,
+  columnSizingFeature,
   rowSortingFeature,
   createFilteredRowModel,
   createSortedRowModel,
@@ -26,6 +27,7 @@ export interface LibraryTableMeta {
 export const libraryTableFeatures = tableFeatures({
   columnFilteringFeature,
   columnVisibilityFeature,
+  columnSizingFeature,
   rowSortingFeature,
   tableMeta: {} as LibraryTableMeta,
   filteredRowModel: createFilteredRowModel(),
