@@ -11,10 +11,12 @@ export function AddShowForm({
   show,
   directory = "",
   onAdded,
+  preset,
 }: {
   show: IndexerResult;
   directory?: string;
   onAdded: () => void;
+  preset?: Partial<ReturnType<typeof addShowDefaults>>;
 }) {
   const client = useQueryClient();
   const roots = useQuery({
@@ -33,7 +35,11 @@ export function AddShowForm({
     },
   });
   const form = useForm({
-    defaultValues: addShowDefaults(roots.data, directory, show.language),
+    defaultValues: {
+      ...addShowDefaults(roots.data, directory, show.language),
+      ...preset,
+      ...(directory ? { folder: directory } : {}),
+    },
     validators: {
       onChange: z.object({
         folder: z.string().min(1, "Select a library folder"),

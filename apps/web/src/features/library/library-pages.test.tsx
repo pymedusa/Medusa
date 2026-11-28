@@ -83,13 +83,21 @@ it("starts new-show search from the original showName query parameter", () => {
   expect(screen.getByRole("link", { name: "Back to library" })).toHaveAttribute("href", "/home");
 });
 it("retries a failed folder scan and displays the empty-folder guidance", async () => {
-  vi.mocked(api).mockRejectedValueOnce(new Error("Filesystem unavailable")).mockResolvedValue([]);
+  let scans = 0;
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === "config/main") return {};
+    if (path.startsWith("internal/existingSeries") && ++scans === 1)
+      throw new Error("Filesystem unavailable");
+    return [];
+  });
   const user = userEvent.setup();
   renderLibrary(<ExistingImport onChoose={vi.fn()} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Filesystem unavailable");
   await user.click(screen.getByRole("button", { name: "Rescan folders" }));
   expect(await screen.findByText(/No folders found/)).toBeInTheDocument();
-  expect(api).toHaveBeenCalledTimes(2);
+  expect(
+    vi.mocked(api).mock.calls.filter(([path]) => path.startsWith("internal/existingSeries")),
+  ).toHaveLength(2);
 });
 it("filters recommended shows, avoids duplicate additions, and refreshes only a selected source", async () => {
   vi.mocked(api).mockResolvedValue([
