@@ -71,6 +71,7 @@ from medusa.indexers.exceptions import (
     IndexerSeasonNotFound,
 )
 from medusa.logger.adapters.style import BraceAdapter
+from medusa.media.folder_size import folder_sizes, invalidates_folder_size
 from medusa.name_parser.parser import (
     InvalidNameException,
     InvalidShowException,
@@ -393,6 +394,7 @@ class Episode(TV):
         return self._location
 
     @location.setter
+    @invalidates_folder_size
     def location(self, value):
         old_location = os.path.normpath(self._location)
         new_location = os.path.normpath(value)
@@ -513,6 +515,7 @@ class Episode(TV):
                 })
             return {}
 
+    @invalidates_folder_size
     def refresh_subtitles(self):
         """Look for subtitles files and refresh the subtitles property."""
         current_subtitles = subtitles.get_current_subtitles(self)
@@ -1166,6 +1169,7 @@ class Episode(TV):
 
         return data
 
+    @invalidates_folder_size
     def create_meta_files(self):
         """Create episode metadata files."""
         if not self.series.is_location_valid():
@@ -1201,6 +1205,7 @@ class Episode(TV):
 
         return result
 
+    @invalidates_folder_size
     def delete_episode(self):
         """Delete episode from database."""
         log.debug(
@@ -1433,6 +1438,8 @@ class Episode(TV):
                             ', '.join(values), ', '.join('?' for _ in values), where),
                         list(values.values()) + list(key)])
                 database.mass_action(statements)
+                for episode in dirty:
+                    folder_sizes.invalidate(getattr(episode.series, 'location', ''))
                 # Every record in the transaction is durable before any is marked clean.
                 for episode in dirty:
                     episode.reset_dirty()
@@ -1462,6 +1469,7 @@ class Episode(TV):
         # use a custom update/insert method to get the data into the DB
         main_db_con = db.DBConnection()
         main_db_con.upsert('tv_episodes', new_value_dict, control_value_dict)
+        folder_sizes.invalidate(getattr(self.series, 'location', ''))
 
         # Push an update with the updated episode to any open Web UIs through the WebSocket
         ws.Message('episodeUpdated', self.to_json()).push()
@@ -1974,6 +1982,7 @@ class Episode(TV):
 
         return sanitize_filename(self._format_pattern(name_groups[-1], multi, anime_type, show_name=title))
 
+    @invalidates_folder_size
     def rename(self):
         """Rename an episode file and all related files to the location and filename as specified in naming settings."""
         if not self.is_location_valid():

@@ -87,6 +87,7 @@ from medusa.indexers.utils import (
 from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.media.banner import ShowBanner
 from medusa.media.fan_art import ShowFanArt
+from medusa.media.folder_size import folder_sizes, invalidates_folder_size
 from medusa.media.network_logo import ShowNetworkLogo
 from medusa.media.poster import ShowPoster
 from medusa.name_cache import build_name_cache
@@ -429,6 +430,7 @@ class Series(TV):
         return self._location
 
     @location.setter
+    @invalidates_folder_size
     def location(self, value):
         old_location = os.path.normpath(self._location)
         new_location = os.path.normpath(value)
@@ -519,8 +521,12 @@ class Series(TV):
 
     @property
     def size(self):
-        """Size of the show on disk."""
-        return helpers.get_size(self.location)
+        """Folder size; external filesystem changes become visible within 30 seconds."""
+        return folder_sizes.get(self.location, helpers.get_size)
+
+    def invalidate_size(self):
+        """Refresh the next size read after an application file change."""
+        folder_sizes.invalidate(self.location)
 
     def show_size(self, pretty=False):
         """
@@ -1051,6 +1057,7 @@ class Series(TV):
 
         return result
 
+    @invalidates_folder_size
     def write_metadata(self, show_only=False):
         """Write show metadata files.
 
@@ -1077,6 +1084,7 @@ class Series(TV):
         for cur_ep in self.get_all_episodes(has_location=True):
             cur_ep.create_meta_files()
 
+    @invalidates_folder_size
     def update_metadata(self):
         """Update show metadata files."""
         if not app.CREATE_MISSING_SHOW_DIRS and not self.is_location_valid():
@@ -2135,6 +2143,7 @@ class Series(TV):
                     cache_db_con.action(query, params)
                     return True
 
+    @invalidates_folder_size
     def refresh_dir(self):
         """Refresh show using its location.
 
@@ -2931,6 +2940,7 @@ class Series(TV):
         self.paused = False
         self.save_to_db()
 
+    @invalidates_folder_size
     def delete(self, remove_files):
         """Delete the series."""
         try:
