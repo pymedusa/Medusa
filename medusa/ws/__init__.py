@@ -6,9 +6,8 @@ from __future__ import unicode_literals
 import json
 import logging
 
-from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.ws.handler import backlogged_msgs, clients  # noqa: F401
+from medusa.ws.handler import backlogged_msgs, broadcast, clients  # noqa: F401
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -50,13 +49,4 @@ class Message(object):
 
     def push(self):
         """Push the message to all connected WebSocket clients."""
-        msg = self.json()
-
-        if not clients:
-            # No clients so let's backlog this
-            # @TODO: This has a chance to spam the user with notifications
-            # backlogged_msgs.append(msg)
-            return
-        main_io_loop = app.instance.web_server.io_loop
-        for client in clients:
-            main_io_loop.add_callback(client.write_message, msg)
+        broadcast(self.json())
