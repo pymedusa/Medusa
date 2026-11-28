@@ -141,6 +141,17 @@ const notifications: Connection[] = [
     action: "testTrakt",
     values: { blacklist_name: "notifiers.trakt.blacklistName" },
   },
+  {
+    label: "NMJ",
+    action: "testNMJ",
+    values: {
+      host: "notifiers.nmj.host",
+      database: "notifiers.nmj.database",
+      mount: "notifiers.nmj.mount",
+    },
+  },
+  { label: "NMJv2", action: "testNMJv2", values: { host: "notifiers.nmjv2.host" } },
+  { label: "Twitter", action: "testTwitter", values: {} },
   { label: "Desktop notification", action: "testLibnotify", values: {} },
 ];
 export function ConnectionTests({
@@ -174,7 +185,18 @@ export function ConnectionTests({
       const params = new URLSearchParams();
       for (const [key, path] of Object.entries(action.values)) {
         const value = getPath(config, path);
-        params.set(key, Array.isArray(value) ? value.join(",") : String(value ?? ""));
+        // The email notifier uses the legacy numeric TLS flag; other handlers
+        // accept checkbox strings through checkbox_to_value.
+        params.set(
+          key,
+          action.action === "testEmail" && key === "use_tls"
+            ? value
+              ? "1"
+              : "0"
+            : Array.isArray(value)
+              ? value.join(",")
+              : String(value ?? ""),
+        );
       }
       const result = await webRequest<unknown>(`home/${action.action}?${params.toString()}`);
       return `${action.label}: ${typeof result === "string" ? result.replace(/<[^>]*>/g, "") : String(result)}`;
