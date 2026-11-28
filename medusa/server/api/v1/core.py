@@ -88,7 +88,10 @@ from requests.compat import unquote_plus
 
 from six import binary_type, iteritems, itervalues, string_types, text_type, viewitems
 
-from tornado.web import RequestHandler
+from fastapi import HTTPException, Request
+from starlette.responses import Response
+
+from secrets import compare_digest
 
 
 if sys.version_info[0] == 2:
@@ -123,83 +126,50 @@ result_type_map = {
 }
 
 
-class ApiHandler(RequestHandler):
-    """Api class that returns json results."""
+def get_api_v1(request: Request, api_key: str, command_path: str = ''):
+    """Serve the existing command API as a native FastAPI endpoint."""
+    if not compare_digest(api_key.encode('utf-8'), (app.API_KEY or '').encode('utf-8')):
+        raise HTTPException(status_code=404, detail='Not Found')
+    kwargs = {key: request.query_params.getlist(key) for key in request.query_params}
+    kwargs = {key: value[0] if len(value) == 1 else value for key, value in kwargs.items()}
+    remote_ip = request.client.host if request.client else ''
+    dispatcher = ApiCommandDispatcher(remote_ip)
+    dispatch = dispatcher.call_dispatcher
+    if 'profile' in kwargs:
+        from profilehooks import profile
+        dispatch = profile(dispatch, immediate=True)
+        del kwargs['profile']
+    log.debug('API :: {0} - gave correct API KEY. ACCESS GRANTED', remote_ip)
+    # Legacy v1 accepts a trailing URL suffix but reads commands from ?cmd=.
+    args = ()
+    try:
+        result = dispatch(args, kwargs)
+    except Exception as error:
+        log.exception('API :: {0!r}', error)
+        result = _responds(RESULT_FATAL, {
+            'error_msg': text_type(error), 'args': args, 'kwargs': kwargs,
+        }, 'Medusa encountered an internal error! Please report to the Devs')
+    if result.get('outputType') == 'image':
+        return Response(result['image'].media, media_type=result['image'].media_type)
+    try:
+        output = json.dumps(result, ensure_ascii=False, sort_keys=True)
+        callback = request.query_params.get('callback') or request.query_params.get('jsonp')
+        if callback:
+            output = '{0}({1});'.format(callback, output)
+    except Exception as error:
+        log.exception('API :: Traceback')
+        output = json.dumps({'result': result_type_map[RESULT_ERROR],
+                             'message': 'error while composing output: {!r}'.format(error)})
+    return Response(output, headers={'Content-Type': 'application/json;charset=UTF-8'})
 
-    version = 7  # use an int since float-point is unpredictable
 
-    def __init__(self, *args, **kwargs):
-        super(ApiHandler, self).__init__(*args, **kwargs)
+class ApiCommandDispatcher:
+    """Dispatch v1 commands without depending on an HTTP framework."""
 
-    # def set_default_headers(self):
-    #     self.set_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+    version = 7
 
-    def get(self, *args, **kwargs):
-        kwargs = {k: self.get_arguments(k) for k in self.request.arguments}
-        for arg, value in iteritems(kwargs):
-            if len(value) == 1:
-                kwargs[arg] = value[0]
-
-        args = args[1:]
-
-        # set the output callback
-        # default json
-        output_callback_dict = {
-            'default': self._out_as_json,
-            'image': self._out_as_image,
-        }
-
-        access_msg = u'API :: {0} - gave correct API KEY. ACCESS GRANTED'.format(self.request.remote_ip)
-        log.debug(access_msg)
-
-        # set the original call_dispatcher as the local _call_dispatcher
-        _call_dispatcher = self.call_dispatcher
-        # if profile was set wrap "_call_dispatcher" in the profile function
-        if 'profile' in kwargs:
-            from profilehooks import profile
-
-            _call_dispatcher = profile(_call_dispatcher, immediate=True)
-            del kwargs['profile']
-
-        try:
-            out_dict = _call_dispatcher(args, kwargs)
-        except Exception as error:  # real internal error oohhh nooo :(
-            log.exception(u'API :: {0!r}', error)
-            error_data = {
-                'error_msg': text_type(error),
-                'args': args,
-                'kwargs': kwargs
-            }
-            out_dict = _responds(RESULT_FATAL, error_data,
-                                 'Medusa encountered an internal error! Please report to the Devs')
-
-        if 'outputType' in out_dict:
-            output_callback = output_callback_dict[out_dict['outputType']]
-        else:
-            output_callback = output_callback_dict['default']
-
-        try:
-            self.finish(output_callback(out_dict))
-        except Exception:
-            pass
-
-    def _out_as_image(self, _dict):
-        self.set_header('Content-Type', _dict['image'].media_type)
-        return _dict['image'].media
-
-    def _out_as_json(self, _dict):
-        self.set_header('Content-Type', 'application/json;charset=UTF-8')
-        try:
-            out = json.dumps(_dict, ensure_ascii=False, sort_keys=True)
-            callback = self.get_query_argument('callback', None) or self.get_query_argument('jsonp', None)
-            if callback:
-                out = '{0}({1});'.format(callback, out)  # wrap with JSONP call if requested
-        except Exception as error:  # if we fail to generate the output fake an error
-            log.exception(u'API :: Traceback')
-            out = '{{"result": "{0}", "message": "error while composing output: {1!r}"}}'.format(
-                result_type_map[RESULT_ERROR], error
-            )
-        return out
+    def __init__(self, remote_ip=''):
+        self.remote_ip = remote_ip
 
     def call_dispatcher(self, args, kwargs):  # pylint:disable=too-many-branches
         """ calls the appropriate CMD class
@@ -222,6 +192,7 @@ class ApiHandler(RequestHandler):
             for cmd in commands:
                 cur_args, cur_kwargs = self.filter_params(cmd, args, kwargs)
 
+                cmd_index = None
                 if len(cmd.split('_')) > 1:
                     cmd, cmd_index = cmd.split('_')
 
@@ -231,8 +202,9 @@ class ApiHandler(RequestHandler):
                     try:
                         if cmd in function_mapper:
                             func = function_mapper.get(cmd)  # map function
-                            func.rh = self  # add request handler to function
-                            cur_out_dict = func(cur_args, cur_kwargs).run()  # call function and get response
+                            command = func(cur_args, cur_kwargs)
+                            command.rh = self
+                            cur_out_dict = command.run()
                         elif _is_int(cmd):
                             cur_out_dict = TVDBShorthandWrapper(cur_args, cur_kwargs, cmd).run()
                         else:
@@ -297,7 +269,7 @@ class ApiHandler(RequestHandler):
         return cur_args, cur_kwargs
 
 
-class ApiCall(ApiHandler):
+class ApiCall(ApiCommandDispatcher):
     _help = {'desc': 'This command is not documented. Please report this to the developers.'}
 
     def __init__(self, args, kwargs):
@@ -1566,7 +1538,7 @@ class CMD_GetMessages(ApiCall):
 
     def run(self):
         messages = []
-        for cur_notification in ui.notifications.get_notifications(self.rh.request.remote_ip):
+        for cur_notification in ui.notifications.get_notifications(self.rh.remote_ip):
             messages.append({'title': cur_notification.title,
                              'message': cur_notification.message,
                              'type': cur_notification.notification_type})
