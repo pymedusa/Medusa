@@ -1,0 +1,322 @@
+/* Original Medusa assets and sprite offsets; header PNGs are naturally 23 × 40. */
+.app-header .header-menu .navbaricon {
+    width: 23px;
+    height: 40px;
+    max-width: none;
+    flex: 0 0 23px;
+    margin-top: -15px;
+    margin-bottom: -15px;
+}
+.app-header .navbar-brand {
+    position: relative;
+}
+.app-header .navbar-brand > img:first-child {
+    width: auto;
+    max-width: none;
+    height: 50px;
+}
+.app-header .navbar-brand .disconnected {
+    position: absolute;
+    right: 1rem;
+    bottom: 0.5rem;
+    width: 16px;
+    height: 16px;
+}
+.app-header .mobile-menu-label {
+    display: none;
+}
+.app-header .main-nav > .header-menu:last-child {
+    width: auto;
+    min-width: 69px;
+}
+.app-header .header-menu > ul {
+    min-width: 160px;
+    width: max-content;
+    background: #292929;
+    border-color: rgb(0 0 0 / 15%);
+}
+.app-header .header-menu li > a {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 36px 4px 20px;
+    line-height: 20px;
+    color: white;
+}
+.app-header .header-menu li > a:hover,
+.app-header .header-menu li > a:focus {
+    background: #777;
+}
+.app-header .header-menu li.menu-divider {
+    height: 1px;
+    margin: 9px 0;
+    overflow: hidden;
+    background: #555;
+}
+.app-header [class^="menu-icon-"] {
+    width: 16px;
+    height: 16px;
+    display: inline-block;
+    position: relative;
+    flex: 0 0 16px;
+    background-repeat: no-repeat;
+}
+.menu-badge {
+    display: inline-block;
+    padding: 3px 7px;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 700;
+    color: white;
+    text-align: center;
+    white-space: nowrap;
+    background: #777;
+    border-radius: 10px;
+}
+.menu-badge.danger {
+    background: #d9534f;
+}
+.menu-badge.warning {
+    background: #f0ad4e;
+    color: #222;
+}
+.header-action-dialog {
+    max-width: calc(100vw - 30px);
+    width: 500px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 15px;
+    color: var(--ink);
+    background: var(--surface);
+}
+.header-action-dialog::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+.header-action-dialog .toolbar {
+    justify-content: flex-end;
+}
+[data-theme="light"] .app-header .header-menu > ul {
+    background: #f5f1e4;
+}
+[data-theme="light"] .app-header .header-menu li > a {
+    color: #333;
+}
+[data-theme="light"] .app-header .header-menu li > a:hover,
+[data-theme="light"] .app-header .header-menu li > a:focus {
+    background: #f5f5f5;
+    color: #262626;
+}
+[data-theme="light"] .app-header .header-menu li.menu-divider {
+    background: #e5e5e5;
+}
+@media (max-width: 767px) {
+    .app-header .mobile-menu {
+        position: relative;
+        padding: 9px 10px;
+    }
+    .app-header .mobile-menu .icon-bar {
+        display: block;
+        width: 22px;
+        height: 2px;
+        background: #ccc;
+        border-radius: 1px;
+    }
+    .app-header .mobile-menu .icon-bar + .icon-bar {
+        margin-top: 4px;
+    }
+    .app-header .floating-badge {
+        position: absolute;
+        top: -5px;
+        right: -8px;
+        padding: 0 4px;
+        border: 2px solid #959595;
+    }
+    .app-header .main-nav.is-open {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        overflow: visible;
+    }
+    .app-header .main-nav > a,
+    .app-header .header-menu > summary {
+        justify-content: center;
+        padding: 10px 6px;
+    }
+    .app-header .header-menu .navbaricon {
+        display: none;
+    }
+    .app-header .mobile-menu-label {
+        display: inline;
+    }
+    .app-header .header-menu > ul {
+        position: absolute;
+        left: 0;
+        right: auto;
+        max-width: calc(100vw - 20px);
+        z-index: 40;
+    }
+    .app-header .header-menu:last-child > ul {
+        left: auto;
+        right: 0;
+    }
+    .app-header .header-menu li > a {
+        white-space: normal;
+        padding: 8px 15px;
+        min-height: 44px;
+    }
+}
+
+.menu-icon-addshow {
+    background-position: 0 0;
+}
+
+.menu-icon-anime {
+    background-position: -21px 0;
+}
+
+.menu-icon-backlog-view {
+    background-position: -42px 0;
+}
+
+.menu-icon-backlog {
+    background-position: -63px 0;
+}
+
+.menu-icon-bittorrent {
+    background-position: -84px 0;
+}
+
+.menu-icon-config-index {
+    background-position: -105px 0;
+}
+
+.menu-icon-config {
+    background-position: -126px 0;
+}
+
+.menu-icon-failed-download {
+    background-position: -147px 0;
+}
+
+.menu-icon-home {
+    background-position: -168px 0;
+}
+
+.menu-icon-manage {
+    background-position: -189px 0;
+}
+
+.menu-icon-manage-searches {
+    background-position: -210px 0;
+}
+
+.menu-icon-poster {
+    background-position: -231px 0;
+}
+
+.menu-icon-postprocess {
+    background-position: -252px 0;
+}
+
+.menu-icon-restart {
+    background-position: -273px 0;
+}
+
+.menu-icon-shutdown {
+    background-position: -294px 0;
+}
+
+.menu-icon-update {
+    background-position: -315px 0;
+}
+
+.menu-icon-viewlog-errors {
+    background-position: -336px 0;
+}
+
+.menu-icon-viewlog {
+    background-position: -357px 0;
+}
+
+.menu-icon-kodi {
+    background-position: -378px 0;
+}
+
+.menu-icon-help {
+    background-position: -399px 0;
+}
+
+.menu-icon-info {
+    background-position: -418px 0;
+}
+
+.menu-icon-error {
+    background-position: -436px 0;
+}
+
+.menu-icon-news {
+    background-position: -456px 0;
+}
+
+.menu-icon-irc {
+    background-position: -478px 0;
+}
+
+.menu-icon-changelog {
+    background-position: -495px 0;
+}
+
+.menu-icon-support {
+    background-position: -516px 0;
+}
+
+.menu-icon-plex {
+    background-position: -536px 0;
+}
+
+.menu-icon-backup {
+    background-position: -556px 0;
+}
+
+.menu-icon-provider {
+    background-position: -576px 0;
+}
+
+.menu-icon-notification {
+    background-position: -597px 0;
+}
+
+.menu-icon-emby {
+    background-position: -614px 0;
+}
+
+.menu-icon-blackhole {
+    background-position: -632px 0;
+}
+
+.menu-icon-schedule {
+    background-position: -653px 0;
+}
+
+.menu-icon-manage2 {
+    background-position: -673px 0;
+}
+
+.menu-icon-history {
+    background-position: -695px 0;
+}
+
+.menu-icon-trash {
+    background-position: -711px 0;
+}
+
+.menu-icon-cut {
+    background-position: -727px 0;
+}
+
+.menu-icon-select {
+    background-position: -742px 0;
+}
+
+.menu-icon-manage-change {
+    background-position: -758px 0;
+}
