@@ -112,4 +112,5 @@ BODY_OPTIONAL = {
     ('SearchHandler', 'put'),
     ('InternalHandler', 'post'),
     ('NotificationsHandler', 'post'),
+    ('RecommendedHandler', 'post'),
 }

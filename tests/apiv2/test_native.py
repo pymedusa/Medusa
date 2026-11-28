@@ -148,3 +148,13 @@ def test_optional_internal_body(native_client, monkeypatch):
     monkeypatch.setattr(InternalHandler, 'resource_delete_scene_exceptions', lambda self: self._ok())
     response = native_client.post('/internal/deleteSceneExceptions', headers={'X-Api-Key': 'native-test-key'})
     assert response.status_code == 200
+
+
+def test_recommendation_refresh_without_body(native_client, monkeypatch):
+    queued = []
+    monkeypatch.setattr(medusa_app, 'generic_queue_scheduler', SimpleNamespace(
+        action=SimpleNamespace(add_recommended_show_update=queued.append),
+    ))
+    response = native_client.post('/recommended/imdb', headers={'X-Api-Key': 'native-test-key'})
+    assert response.status_code == 202
+    assert len(queued) == 1
