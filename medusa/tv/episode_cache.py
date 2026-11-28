@@ -75,6 +75,15 @@ class EpisodeCache(MutableMapping):
         with self._lock:
             return len(self._clean)
 
+    def items(self):
+        """Return pinned pairs, unaffected by concurrent explicit cache deletions."""
+        with self._lock:
+            return tuple(self._clean.items())
+
+    def values(self):
+        """Return pinned values without later lookups into a changing mapping."""
+        return tuple(episode for key, episode in self.items())
+
     def sync_dirty(self, episode):
         """Track dirty transitions without adopting request-local episode copies."""
         with self._lock:

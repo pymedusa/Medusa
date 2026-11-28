@@ -287,3 +287,57 @@ def test_metadata_batch_is_scoped_to_indexer(episode_library, monkeypatch):
     library.show._Series__write_episode_nfos()
     assert written == [(3, 2)]
     assert len(library.queries) == 1
+
+
+@pytest.mark.parametrize('dirty', [False, True])
+def test_numbering_changes_refresh_live_objects_without_discarding_worker_edits(
+        episode_library, monkeypatch, dirty):
+    """Explicit mapping invalidation refreshes clean and dirty retained identities."""
+    from medusa import scene_numbering
+
+    library = episode_library
+    library.connection.execute('CREATE TABLE scene_numbering (indexer, indexer_id, season, episode, absolute_number, '
+                               'scene_season, scene_episode, scene_absolute_number, '
+                               'PRIMARY KEY(indexer,indexer_id,season,episode))')
+    database = db.DBConnection()
+    database.action = lambda sql, args: library.connection.execute(sql, args)
+    monkeypatch.setattr(db, 'DBConnection', lambda: database)
+    monkeypatch.setattr(scene_numbering, 'xem_refresh', lambda show: None)
+    monkeypatch.setattr(library.show, 'erase_cached_parse', lambda: None)
+    library.show.scene = True
+    episode = library.show.get_all_episodes(season=1)[0]
+    assert (episode.scene_season, episode.scene_episode) == (1, 1)
+    if dirty:
+        episode.name = 'Pending worker title'
+    title = episode.name
+    scene_numbering.set_scene_numbering(library.show, season=1, episode=1, scene_season=7, scene_episode=8)
+    assert library.show.get_episode(1, 1) is episode
+    assert (episode.scene_season, episode.scene_episode) == (7, 8)
+    assert episode.name == title and episode.dirty is dirty
+    scene_numbering.set_scene_numbering(library.show, season=1, episode=1)
+    assert (episode.scene_season, episode.scene_episode) == (1, 1)
+    assert episode.name == title and episode.dirty is dirty
+
+
+def test_page_refreshes_invalidated_numbering_from_page_rows(episode_library, monkeypatch):
+    """A copied worker object uses updated numbering without per-row SELECTs."""
+    from medusa import scene_numbering
+
+    library = episode_library
+    library.connection.execute('CREATE TABLE scene_numbering (indexer, indexer_id, season, episode, absolute_number, '
+                               'scene_season, scene_episode, scene_absolute_number)')
+    monkeypatch.setattr(scene_numbering, 'xem_refresh', lambda show: None)
+    library.show.scene = True
+    episode = library.show.get_all_episodes(season=1)[0]
+    episode.name = 'Pending title'
+    library.connection.execute('INSERT INTO scene_numbering VALUES(3,83,1,1,0,6,9,NULL)')
+    library.show.flush_episodes()
+    library.queries.clear()
+    page, total = library.show.get_episode_page(season=1, limit=1)
+    assert total == 4 and page[0] is not episode
+    assert (page[0].scene_season, page[0].scene_episode) == (6, 9)
+    assert page[0].name == episode.name == 'Pending title' and episode.dirty
+    assert len(library.queries) == 3  # Count, page, shared manual mappings.
+    library.show.scene = False
+    library.show.flush_episodes()
+    assert (episode.scene_season, episode.scene_episode) == (1, 1)

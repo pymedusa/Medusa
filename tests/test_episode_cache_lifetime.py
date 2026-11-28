@@ -144,3 +144,14 @@ def test_cache_iteration_pins_values_until_iteration_completes(create_tvshow):
     del first, items
     gc.collect()
     assert all(reference() is None for reference in references)
+
+
+def test_cache_views_survive_explicit_deletion(create_tvshow):
+    """Deletion during another reader's traversal cannot produce missing-key errors."""
+    show = create_tvshow(indexer=3, indexerid=83)
+    episode = show.get_episode(1, 1, initialize=False)
+    episode.reset_dirty()
+    items, values = show.episodes[1].items(), show.episodes[1].values()
+    del show.episodes[1][1]
+    assert list(items) == [(1, episode)]
+    assert list(values) == [episode]

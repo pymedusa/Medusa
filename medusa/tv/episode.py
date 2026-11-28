@@ -79,6 +79,7 @@ from medusa.name_parser.parser import (
 )
 from medusa.sbdatetime import sbdatetime
 from medusa.scene_numbering import (
+    SceneNumberingContext,
     get_scene_absolute_numbering,
     get_scene_numbering,
 )
@@ -451,6 +452,7 @@ class Episode(TV):
     @property
     def scene_season(self):
         """Return the scene season."""
+        self._refresh_scene_numbering()
         if self._scene_season is None:
             return self.season
 
@@ -464,6 +466,7 @@ class Episode(TV):
     @property
     def scene_episode(self):
         """Return the scene episode."""
+        self._refresh_scene_numbering()
         if not self._scene_episode:
             return self.episode
 
@@ -477,6 +480,7 @@ class Episode(TV):
     @property
     def scene_absolute_number(self):
         """Return the scene absolute number."""
+        self._refresh_scene_numbering()
         if not self._scene_absolute_number:
             return self.absolute_number
 
@@ -703,6 +707,7 @@ class Episode(TV):
 
     def _load_db_row(self, row, numbering=None):
         """Hydrate a complete database row without another per-episode SELECT."""
+        self._scene_numbering_stale = False
         self.name = row['name'] or ''
         self.season = row['season']
         self.episode = row['episode']
@@ -760,6 +765,37 @@ class Episode(TV):
         if all([scene_mapping[0] is not None, scene_mapping[1]]):
             self.scene_season = scene_mapping[0]
             self.scene_episode = scene_mapping[1]
+
+    def _refresh_scene_numbering(self, row=None, numbering=None):
+        """Refresh invalidated numbering without discarding an active worker's edits."""
+        if not self.__dict__.get('_scene_numbering_stale', False):
+            return
+        numbering = numbering or SceneNumberingContext(self.series)
+        if row is None:
+            rows = db.DBConnection().select(
+                'SELECT scene_season, scene_episode, scene_absolute_number FROM tv_episodes '
+                'WHERE indexer = ? AND showid = ? AND season = ? AND episode = ?',
+                [self.series.indexer, self.series.series_id, self.season, self.episode])
+            if not rows:
+                self._scene_numbering_stale = False
+                return
+            row = rows[0]
+        # Derive the complete replacement before mutating the cached fields.
+        scene_season = try_int(row['scene_season'], None)
+        scene_episode = try_int(row['scene_episode'], 0)
+        scene_absolute = try_int(row['scene_absolute_number'], 0)
+        if not scene_absolute:
+            scene_absolute = numbering.absolute(self.absolute_number)
+        if self.series.is_scene:
+            mapped_season, mapped_episode = numbering.relative(self.season, self.episode)
+            if mapped_season is not None and mapped_episode:
+                scene_season, scene_episode = mapped_season, mapped_episode
+        # These are derived fields; refreshing them must not clear or create
+        # dirty persistence state for unrelated title/status/subtitle changes.
+        self._scene_season = scene_season
+        self._scene_episode = scene_episode
+        self._scene_absolute_number = scene_absolute
+        self._scene_numbering_stale = False
 
     def set_indexer_data(self, season=None, indexer_api=None):
         """Set episode information from indexer.
