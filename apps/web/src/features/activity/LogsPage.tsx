@@ -1,3 +1,5 @@
+import { RawLogButton } from "./RawLogButton";
+import { logThreads } from "./log-threads";
 import { DisplayDate } from "../../components/DisplayDate";
 import { queryKeys } from "../../lib/query-keys";
 import { logQuery, updateLogQuery } from "./log-query";
@@ -87,22 +89,22 @@ export function LogsPage() {
               updateLogQuery("threadFilter", event.target.value);
             }}
           >
-            {[
-              "",
-              "MAIN",
-              "FASTAPI",
-              "SEARCHQUEUE",
-              "SHOWQUEUE",
-              "POSTPROCESSOR",
-              "DOWNLOADHANDLER",
-              "EPISODEUPDATER",
-            ].map((value) => (
+            {logThreads.map((value) => (
               <option key={value} value={value}>
                 {value || "All threads"}
               </option>
             ))}
           </select>
         </label>
+        <RawLogButton
+          query={new URLSearchParams({
+            level,
+            period,
+            thread,
+            query: search,
+            limit: "1000",
+          }).toString()}
+        />
         <label>
           <input
             type="checkbox"
@@ -122,7 +124,13 @@ export function LogsPage() {
         </p>
       )}
       {query.data !== undefined && (
-        <DataTable data={rows(query.data)} fields={columns} caption="Log entries" />
+        <DataTable
+          data={rows(query.data)}
+          fields={columns}
+          caption="Log entries"
+          pagination={false}
+          filter={false}
+        />
       )}
     </section>
   );

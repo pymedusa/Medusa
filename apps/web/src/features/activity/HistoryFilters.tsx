@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+type Choice = { value: number; name: string };
 type Props = {
   filters: Record<string, string>;
   onChange: (value: Record<string, string>) => void;
@@ -12,6 +15,13 @@ export function HistoryFilters({
   pageSize,
   onPageSizeChange,
 }: Props) {
+  const constants = useQuery({
+    queryKey: ["quality-constants"],
+    queryFn: () =>
+      api<{ qualities?: { values: Choice[] }; clientStatuses?: Choice[]; statuses?: Choice[] }>(
+        "config/consts",
+      ),
+  });
   return (
     <div className="toolbar">
       <label className="field">
@@ -26,8 +36,6 @@ export function HistoryFilters({
         ["resource", "Release"],
         ["providerId", "Provider"],
         ["size", "Size (MB, e.g. > 100)"],
-        ["quality", "Quality code"],
-        ["clientStatus", "Client status code"],
       ].map(([key, label]) => (
         <label className="field" key={key}>
           Filter {label}
@@ -35,6 +43,29 @@ export function HistoryFilters({
             value={filters[key!] ?? ""}
             onChange={(event) => onChange({ ...filters, [key!]: event.target.value })}
           />
+        </label>
+      ))}
+      {[
+        { key: "quality", label: "Quality", options: constants.data?.qualities?.values ?? [] },
+        {
+          key: "clientStatus",
+          label: "Client status",
+          options: constants.data?.clientStatuses ?? [],
+        },
+      ].map(({ key, label, options }) => (
+        <label className="field" key={key}>
+          Filter {label}
+          <select
+            value={filters[key] ?? ""}
+            onChange={(event) => onChange({ ...filters, [key]: event.target.value })}
+          >
+            <option value="">All</option>
+            {options.map((choice) => (
+              <option key={choice.value} value={choice.value}>
+                {choice.name}
+              </option>
+            ))}
+          </select>
         </label>
       ))}
       {!downloads && (

@@ -1,9 +1,12 @@
+import { AppLink } from "../../components/AppLink";
+import { ShowQuality } from "../library/ShowQuality";
+import { episodeFileSize } from "../library/episode-table-features";
 import { DisplayDate } from "../../components/DisplayDate";
 import { useHistory } from "./useHistory";
 import { HistoryFilters } from "./HistoryFilters";
 import { HistoryEvents } from "./HistoryEvents";
 import { DataTable } from "./DataTable";
-import { message, rows } from "./data";
+import { message, rows, text } from "./data";
 import type { Row } from "./data";
 const columns = [
   {
@@ -11,8 +14,27 @@ const columns = [
     label: "Date",
     render: (row: Row) => <DisplayDate value={row.actionDate} seconds />,
   },
-  { key: "episodeTitle", label: "Episode", sortable: false },
+  {
+    key: "episodeTitle",
+    label: "Episode",
+    sortable: false,
+    render: (row: Row) =>
+      row.showSlug ? (
+        <AppLink href={`/home/displayShow?showslug=${encodeURIComponent(String(row.showSlug))}`}>
+          {text(row.episodeTitle)}
+        </AppLink>
+      ) : (
+        text(row.episodeTitle)
+      ),
+  },
   { key: "statusName", label: "Action" },
+  {
+    key: "quality",
+    label: "Quality",
+    render: (row: Row) =>
+      Number(row.quality) > 0 ? <ShowQuality values={[Number(row.quality)]} /> : "—",
+  },
+  { key: "size", label: "Size", render: (row: Row) => episodeFileSize(Number(row.size ?? 0)) },
   { key: "clientStatus", label: "Download status" },
   { key: "resource", label: "Release", sortable: false },
   { key: "provider.name", label: "Provider", sortable: false },
@@ -23,6 +45,7 @@ const compactColumns = [
   {
     key: "events",
     label: "History",
+    sortable: false,
     render: (row: Row) => <HistoryEvents events={rows(row.rows)} />,
   },
 ];

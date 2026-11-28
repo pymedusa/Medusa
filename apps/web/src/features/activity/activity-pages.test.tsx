@@ -431,3 +431,70 @@ it("schedule restores category cookies and persists sorting without limiting lis
     ).toBe(true),
   );
 });
+
+it("history keeps show links, readable quality, file sizes and server filter choices", async () => {
+  const fallback = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) =>
+    path === "config/consts"
+      ? {
+          qualities: { values: [{ value: 4, name: "HDTV" }] },
+          clientStatuses: [{ value: 2, name: "Downloading" }],
+        }
+      : fallback(path, options),
+  );
+  vi.mocked(apiPage).mockResolvedValue({
+    data: [{ showSlug: "tvdb123", episodeTitle: "Linked episode", quality: 4, size: 1073741824 }],
+    total: 1,
+  });
+  mount(<HistoryPage />);
+  expect(await screen.findByRole("link", { name: "Linked episode" })).toHaveAttribute(
+    "href",
+    "/home/displayShow?showslug=tvdb123",
+  );
+  expect(await screen.findByText("1.00 GiB")).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "HDTV" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Filter Quality"), { target: { value: "4" } });
+  await waitFor(() =>
+    expect(
+      JSON.parse(
+        new URL(vi.mocked(apiPage).mock.calls.at(-1)![0], "http://fixture/").searchParams.get(
+          "filter",
+        )!,
+      ),
+    ).toEqual({ columnFilters: { quality: "4" } }),
+  );
+  expect(screen.getByRole("option", { name: "Downloading" })).toBeInTheDocument();
+});
+it("status tables retain all rows without pagination or filtering controls", async () => {
+  mount(<StatusPage />);
+  await screen.findByText("fixture-branch");
+  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Previous" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+});
+it("raw logs use the same filters and safely render text in a separate document", async () => {
+  const popup = {
+    document: document.implementation.createHTMLDocument(),
+    opener: window,
+    close: vi.fn(),
+  };
+  vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  const fallback = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) =>
+    path.includes("raw=true")
+      ? "<script>not executable</script>\nRaw line"
+      : fallback(path, options),
+  );
+  mount(<LogsPage />);
+  await screen.findByText("Fixture log line");
+  expect(screen.getByRole("option", { name: "FINDPROPERS" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Thread"), { target: { value: "SEARCHQUEUE-MANUAL" } });
+  fireEvent.click(screen.getByRole("button", { name: "View raw log" }));
+  await waitFor(() => expect(popup.document.body.textContent).toContain("Raw line"));
+  expect(popup.document.querySelector("script")).toBeNull();
+  expect(popup.opener).toBeNull();
+  expect(vi.mocked(api).mock.calls.find(([path]) => path.includes("raw=true"))?.[0]).toContain(
+    "thread=SEARCHQUEUE-MANUAL",
+  );
+  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+});

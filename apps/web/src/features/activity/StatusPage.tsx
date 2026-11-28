@@ -73,24 +73,32 @@ export function StatusPage() {
           </div>
           <h2>Schedulers</h2>
           <DataTable
+            pagination={false}
+            filter={false}
             data={rows(query.data.schedulers)}
             fields={schedulerFields}
             caption="Schedulers"
           />
           <h2>Show queue</h2>
           <DataTable
+            pagination={false}
+            filter={false}
             data={rows(query.data.showQueue)}
             fields={queueFields}
             caption="Queued show tasks"
           />
           <h2>Post-processing queue</h2>
           <DataTable
+            pagination={false}
+            filter={false}
             data={rows(query.data.postProcessQueue)}
             fields={processFields}
             caption="Post-processing tasks"
           />
           <h2>Disk space</h2>
           <DataTable
+            pagination={false}
+            filter={false}
             data={[
               record(record(query.data.diskSpace).tvDownloadDir),
               ...rows(record(query.data.diskSpace).rootDir),
