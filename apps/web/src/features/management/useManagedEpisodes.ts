@@ -6,7 +6,9 @@ import { jsonBody, record, rows } from "../activity/data";
 import type { Row } from "../activity/data";
 export function useManagedEpisodes(subtitles: boolean) {
   const client = useQueryClient();
-  const [filter, setFilter] = useState(subtitles ? "all" : "3");
+  const [filter, setFilter] = useState(() =>
+    subtitles ? "all" : (new URLSearchParams(window.location.search).get("status") ?? "3"),
+  );
   const [target, setTarget] = useState("5");
   const [selection, setSelection] = useState<RowSelectionState>({});
   const query = useQuery({

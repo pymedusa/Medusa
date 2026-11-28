@@ -13,7 +13,7 @@ const columns = [
 ];
 export function LogsPage() {
   const [level, setLevel] = useState(() => logQuery("minLevel", "INFO"));
-  const [period, setPeriod] = useState(() => logQuery("periodFilter", "all"));
+  const [period, setPeriod] = useState(() => logQuery("periodFilter", "one_day"));
   const [search, setSearch] = useState(() => logQuery("searchQuery", ""));
   const [thread, setThread] = useState(() => logQuery("threadFilter", ""));
   const [live, setLive] = useState(false);
