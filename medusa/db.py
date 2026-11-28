@@ -90,6 +90,25 @@ class DBConnection(object):
 
         return os.path.join(app.DATA_DIR, filename)
 
+    @property
+    def change_token(self):
+        """Identify local writes, external commits and schema changes safely.
+
+        SQLite's total_changes includes direct connection writes and triggers;
+        data_version also observes commits made through another connection.
+        Rolled-back local writes may invalidate unnecessarily, which is safe.
+        """
+        with db_locks[self._db_key]:
+            cursor = self.connection.cursor()
+            cursor.row_factory = None
+            try:
+                external_version = cursor.execute('PRAGMA data_version').fetchone()[0]
+                schema_version = cursor.execute('PRAGMA schema_version').fetchone()[0]
+                return (self._db_key, self.connection, self.connection.total_changes,
+                        external_version, schema_version)
+            finally:
+                cursor.close()
+
     def _set_row_factory(self):
         """
         once lock is aquired we can configure the connection for

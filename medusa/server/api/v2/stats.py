@@ -21,6 +21,7 @@ from medusa.network_timezones import parse_date_time
 from medusa.server.api.v2.base import ApiController
 from medusa.server.api.v2.response_models import OverallStatistics
 from medusa.show.show import Show
+from medusa.show.statistics_cache import per_show_statistics, statistics_context
 
 from six.moves import map
 
@@ -61,8 +62,8 @@ def overall_stats():
     return Show.overall_stats()
 
 
-def per_show_stats():
-    """Generate per-show library statistics."""
+def _read_per_show_rows(database, today):
+    """Aggregate raw rows without storing timezone-dependent serialized values."""
     pre_today = [SKIPPED, WANTED, FAILED]
     snatched = [SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
     downloaded = [DOWNLOADED, ARCHIVED]
@@ -125,15 +126,23 @@ def per_show_stats():
         status_quality=query_in(snatched),
         status_download=query_in(downloaded),
         status_both=query_in(snatched + downloaded),
-        today=date.today().toordinal(),
+        today=today,
         status_pre_today=query_in(pre_today),
         skipped=SKIPPED,
         wanted=WANTED,
         unaired=UNAIRED,
     )
 
-    main_db_con = db.DBConnection()
-    sql_result = main_db_con.select(query)
+    return database.select(query)
+
+
+def per_show_stats():
+    """Reuse aggregates while converting fresh detached date values per request."""
+    database = db.DBConnection()
+    sql_result = per_show_statistics.get(
+        database, lambda: statistics_context(date.today().toordinal()),
+        lambda: _read_per_show_rows(database, date.today().toordinal()),
+    )
 
     stats_data = {}
     stats_data['stats'] = []
