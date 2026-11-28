@@ -200,7 +200,7 @@ class DBConnection(object):
         Execute multiple queries
 
         :param querylist: list of queries
-        :param logTransaction: Boolean to wrap all in one transaction
+        :param logTransaction: Boolean to log each statement in the transaction
         :param fetchall: Boolean, when using a select query force returning all results
         :return: list of results
         """

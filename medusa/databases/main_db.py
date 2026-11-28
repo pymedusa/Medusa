@@ -1048,6 +1048,7 @@ class AddSeriesLookupIndexes(AddSearchTemplates):
         return self.connection.version >= (44, 20)
 
     def execute(self):
+        """Back up and migrate the schema in one transaction."""
         utils.backup_database(self.connection.path, self.connection.version)
         # Nonunique indexes intentionally preserve existing duplicate records.
         self.connection.mass_action([
@@ -1057,4 +1058,31 @@ class AddSeriesLookupIndexes(AddSearchTemplates):
             ['CREATE INDEX IF NOT EXISTS idx_series_identity ON tv_shows (indexer, indexer_id)'],
             ['CREATE INDEX IF NOT EXISTS idx_xem_refresh_identity ON xem_refresh (indexer, indexer_id)'],
             ['UPDATE db_version SET db_minor_version = 20'],
+        ])
+
+
+class IncludeIndexerInSceneNumbering(AddSeriesLookupIndexes):
+    """Keep scene overrides for equal series IDs on different indexers independent."""
+
+    def test(self):
+        """Test if the version is at least 44.21."""
+        return self.connection.version >= (44, 21)
+
+    def execute(self):
+        """Back up and migrate the schema in one transaction."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        # Keep nullable absolute-only records intact; introducing NOT NULL or
+        # deduplicating them here could silently discard existing overrides.
+        columns = ('indexer, indexer_id, season, episode, scene_season, '
+                   'scene_episode, absolute_number, scene_absolute_number')
+        self.connection.mass_action([
+            ['ALTER TABLE scene_numbering RENAME TO scene_numbering_before_indexer_key'],
+            ['CREATE TABLE scene_numbering (indexer TEXT, indexer_id INTEGER, season INTEGER, episode INTEGER, '
+             'scene_season INTEGER, scene_episode INTEGER, absolute_number NUMERIC, scene_absolute_number NUMERIC, '
+             'PRIMARY KEY(indexer, indexer_id, season, episode))'],
+            ['INSERT INTO scene_numbering (' + columns + ') SELECT ' + columns
+             + ' FROM scene_numbering_before_indexer_key ORDER BY rowid'],
+            ['DROP TABLE scene_numbering_before_indexer_key'],
+            ['CREATE INDEX idx_scene_absolute ON scene_numbering (indexer, indexer_id, absolute_number)'],
+            ['UPDATE db_version SET db_minor_version = 21'],
         ])

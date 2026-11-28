@@ -3,11 +3,13 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 from medusa import app, db
+
 import pytest
 
 
 @pytest.fixture
 def database(tmp_path, monkeypatch):
+    """Create a temporary database and close every isolated connection."""
     monkeypatch.setattr(app, 'DATA_DIR', str(tmp_path))
     monkeypatch.setattr(db, 'db_cons', {})
     monkeypatch.setattr(db, 'db_locks', {})
@@ -20,6 +22,7 @@ def database(tmp_path, monkeypatch):
 
 
 def test_batch_replays_generator_after_partial_failure(database, monkeypatch):
+    """Batch replays generator after partial failure."""
     original = database._execute
     failed = False
 
@@ -40,6 +43,7 @@ def test_batch_replays_generator_after_partial_failure(database, monkeypatch):
 @pytest.mark.parametrize('message', ['database is locked', 'unable to open database file',
                                      'database or disk is full'])
 def test_operational_errors_propagate_without_false_success(database, monkeypatch, message):
+    """Operational errors propagate without false success."""
     class BrokenConnection:
         def cursor(self):
             raise sqlite3.OperationalError(message)
@@ -53,6 +57,7 @@ def test_operational_errors_propagate_without_false_success(database, monkeypatc
 
 
 def test_batch_integrity_error_rolls_back_all_changes(database):
+    """Batch integrity error rolls back all changes."""
     with pytest.raises(sqlite3.IntegrityError):
         database.mass_action([
             ['INSERT INTO records VALUES (?, ?)', [1, 'first']],
@@ -63,6 +68,7 @@ def test_batch_integrity_error_rolls_back_all_changes(database):
 
 
 def test_failed_schema_batch_rolls_back_ddl(database):
+    """Failed schema batch rolls back ddl."""
     with pytest.raises(sqlite3.OperationalError):
         database.mass_action([
             ['CREATE TABLE temporary_migration (id INTEGER)'],
@@ -72,6 +78,7 @@ def test_failed_schema_batch_rolls_back_ddl(database):
 
 
 def test_commit_retry_rolls_back_before_reexecuting_write(database, monkeypatch):
+    """Commit retry rolls back before reexecuting write."""
     original = database.connection
 
     class FailCommitOnce:
@@ -92,6 +99,7 @@ def test_commit_retry_rolls_back_before_reexecuting_write(database, monkeypatch)
 
 
 def test_concurrent_upserts_do_not_duplicate_unconstrained_keys(database):
+    """Concurrent upserts do not duplicate unconstrained keys."""
     database.action('CREATE TABLE legacy (series INTEGER, value INTEGER)')
     with ThreadPoolExecutor(max_workers=8) as workers:
         list(workers.map(lambda value: database.upsert('legacy', {'value': value}, {'series': 83}), range(100)))
@@ -102,6 +110,7 @@ def test_concurrent_upserts_do_not_duplicate_unconstrained_keys(database):
 
 
 def test_upsert_uses_one_commit_and_preserves_existing_row(database):
+    """Upsert uses one commit and preserves existing row."""
     statements = []
     database.connection.set_trace_callback(statements.append)
     database.upsert('records', {'value': 'inserted'}, {'id': 1})
@@ -114,6 +123,7 @@ def test_upsert_uses_one_commit_and_preserves_existing_row(database):
 
 
 def test_upsert_retries_whole_operation_after_insert_failure(database, monkeypatch):
+    """Upsert retries whole operation after insert failure."""
     original = database._execute
     failed = False
 
@@ -130,6 +140,7 @@ def test_upsert_retries_whole_operation_after_insert_failure(database, monkeypat
 
 
 def test_connection_identity_includes_suffix_and_directory(database, tmp_path, monkeypatch):
+    """Connection identity includes suffix and directory."""
     suffixed = db.DBConnection('transactions.db', suffix='backup')
     assert not suffixed.hasTable('records')
     other_directory = tmp_path / 'other'
@@ -143,6 +154,7 @@ def test_connection_identity_includes_suffix_and_directory(database, tmp_path, m
 
 
 def test_concurrent_first_use_shares_one_connection_and_lock(database):
+    """Concurrent first use shares one connection and lock."""
     with ThreadPoolExecutor(max_workers=8) as workers:
         connections = list(workers.map(lambda _: db.DBConnection('new.db'), range(32)))
     assert len({id(connection.connection) for connection in connections}) == 1
@@ -151,6 +163,7 @@ def test_concurrent_first_use_shares_one_connection_and_lock(database):
 
 
 def test_connection_failure_is_not_cached(database, monkeypatch):
+    """Connection failure is not cached."""
     def fail_connect(*args, **kwargs):
         raise sqlite3.OperationalError('unable to open database file')
 
