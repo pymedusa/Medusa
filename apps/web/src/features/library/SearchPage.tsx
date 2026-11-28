@@ -1,3 +1,4 @@
+import { ShowHistory } from "./ShowHistory";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -7,7 +8,8 @@ import { errorText, json, showPath } from "./library-data";
 import { getSearchResults } from "./search-data";
 
 export function SearchPage({ slug }: { slug: string }) {
-  const initial = new URLSearchParams(window.location.search).get("episode") ?? "s01";
+  const params = new URLSearchParams(window.location.search);
+  const initial = `s${(params.get("season") ?? "1").padStart(2, "0")}${params.get("manual_search_type") === "season" || !params.has("episode") ? "" : "e" + (params.get("episode") ?? "").padStart(2, "0")}`;
   const [selection, setSelection] = useState(initial);
   const [active, setActive] = useState(initial);
   const client = useQueryClient();
@@ -76,6 +78,13 @@ export function SearchPage({ slug }: { slug: string }) {
         )}
         {results.isPending && <p role="status">Loading provider results…</p>}
       </div>
+      {match && (
+        <ShowHistory
+          slug={slug}
+          season={Number(match[1])}
+          episode={match[2] ? Number(match[2]) : undefined}
+        />
+      )}
       <SearchResultsTable results={results.data ?? []} />
     </section>
   );

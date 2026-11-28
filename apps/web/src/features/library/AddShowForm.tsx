@@ -17,7 +17,7 @@ export function AddShowForm({
   const client = useQueryClient();
   const roots = useQuery({
     queryKey: ["root-dirs"],
-    queryFn: () => api<{ rootDirs: (string | number)[] }>("config/main/general"),
+    queryFn: () => api<{ rootDirs: (string | number)[] }>("config/main"),
   });
   const add = useMutation({
     mutationFn: (options: object) =>

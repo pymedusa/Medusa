@@ -33,7 +33,7 @@ export function RecommendationsPage() {
     <section>
       <div className="page-heading">
         <h1>Discover shows</h1>
-        <AppLink href="/library">Your library</AppLink>
+        <AppLink href="/home">Your library</AppLink>
       </div>
       <div className="toolbar panel">
         <label className="field">
@@ -90,7 +90,7 @@ export function RecommendationsPage() {
             ) : (
               <AppLink
                 className="button"
-                href={`/add-shows?query=${encodeURIComponent(show.title)}`}
+                href={`/addShows/newShow?showName=${encodeURIComponent(show.title)}`}
               >
                 Find and add show
               </AppLink>

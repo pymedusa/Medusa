@@ -1,0 +1,220 @@
+.legacy-library .home-header-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: 16px;
+}
+.legacy-library .home-header-controls h1 {
+    font-size: 30px;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: normal;
+    margin: 0;
+}
+.legacy-library .show-layout-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 14px;
+}
+.legacy-library .poster-ui-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin: 0 0 24px;
+    padding-left: 10px;
+}
+.legacy-library .poster-filter-controls,
+.legacy-library .poster-display-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.legacy-library .poster-display-controls label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+}
+.legacy-library input:not([type="checkbox"]),
+.legacy-library select {
+    min-height: 30px;
+    height: 30px;
+    border-radius: 3px;
+    padding: 5px 10px;
+    background: #fff;
+    color: #111;
+    border: 1px solid #ccc;
+    font-size: 12px;
+}
+.legacy-library .poster-filter-controls input {
+    width: 200px;
+}
+.legacy-library .poster-display-controls select,
+.legacy-library .show-layout-label select {
+    width: 120px;
+}
+.legacy-library .poster-display-controls input[type="range"] {
+    width: 100px;
+    min-height: 20px;
+    height: 20px;
+    padding: 0;
+    accent-color: #888;
+}
+.legacy-library .library-empty {
+    font-size: 14px;
+    margin: 0 0 20px;
+}
+.legacy-poster-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 14px;
+}
+.legacy-show-poster {
+    width: var(--poster-size, 175px);
+    background: transparent;
+    border: 1px solid var(--line, #444);
+    border-radius: 3px;
+    overflow: hidden;
+}
+.legacy-show-poster a {
+    color: inherit;
+    text-decoration: none;
+}
+.legacy-show-poster .show-poster {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+}
+.legacy-show-poster .show-poster-footer {
+    padding: 6px;
+    background: var(--surface, #292929);
+    text-align: center;
+}
+.legacy-show-poster .show-title {
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0 0 4px;
+}
+.legacy-show-poster .show-date,
+.legacy-show-poster .show-network {
+    font-size: 12px;
+    line-height: 1.2;
+    margin: 0 0 4px;
+}
+.legacy-show-poster .poster-placeholder {
+    aspect-ratio: 2/3;
+}
+.legacy-poster-grid.layout-banner {
+    display: block;
+}
+.layout-banner .legacy-show-poster {
+    width: 100%;
+    margin-bottom: 10px;
+}
+.layout-banner .legacy-show-poster > a {
+    display: flex;
+    align-items: center;
+}
+.layout-banner .legacy-show-poster .show-poster {
+    width: 60%;
+    aspect-ratio: 5.4;
+}
+.layout-banner .legacy-show-poster .show-poster-footer {
+    flex: 1;
+}
+.legacy-show-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 15px;
+}
+.legacy-show-edit-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--line, #555);
+    margin-bottom: 20px;
+}
+.legacy-show-edit-tabs button {
+    border-radius: 3px 3px 0 0 !important;
+    background: transparent !important;
+    color: inherit !important;
+    border: 1px solid transparent !important;
+}
+.legacy-show-edit-tabs button[aria-selected="true"] {
+    border-color: var(--line, #555) !important;
+    border-bottom-color: var(--canvas, #222) !important;
+    background: var(--canvas, #222) !important;
+    margin-bottom: -1px;
+}
+.legacy-show-details {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 20px;
+}
+.legacy-show-details > .show-poster,
+.legacy-show-details > .poster-placeholder {
+    width: 180px;
+    align-self: flex-start;
+    flex-shrink: 0;
+}
+.legacy-show-details p {
+    font-size: 14px;
+}
+.legacy-show-page .panel {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+}
+.legacy-show-page h1 {
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: normal;
+}
+@media (max-width: 640px) {
+    .legacy-library .home-header-controls {
+        align-items: flex-start;
+    }
+    .legacy-library .poster-ui-controls {
+        flex-wrap: wrap;
+        padding-left: 0;
+    }
+    .legacy-library .poster-filter-controls,
+    .legacy-library .poster-display-controls {
+        flex-wrap: wrap;
+    }
+    .legacy-library input:not([type="checkbox"]),
+    .legacy-library select {
+        min-height: 44px;
+        height: 44px;
+    }
+    .legacy-library .poster-display-controls {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .legacy-show-poster {
+        max-width: calc(50% - 7px);
+    }
+    .layout-banner .legacy-show-poster {
+        max-width: none;
+    }
+    .legacy-show-details {
+        display: block;
+    }
+    .legacy-show-details > .show-poster {
+        width: 120px;
+        float: left;
+        margin: 0 16px 12px 0;
+    }
+}

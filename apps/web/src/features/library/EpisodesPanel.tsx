@@ -1,10 +1,22 @@
+import { EpisodeSubtitles } from "./EpisodeSubtitles";
+import { SceneNumberingForm } from "./SceneNumberingForm";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { errorText, getEpisodes, json, showPath } from "./library-data";
 
-export function EpisodesPanel({ slug }: { slug: string }) {
+export function EpisodesPanel({
+  slug,
+  scene,
+  anime,
+  subtitles,
+}: {
+  slug: string;
+  scene?: boolean;
+  anime?: boolean;
+  subtitles?: boolean;
+}) {
   const client = useQueryClient();
   const episodes = useQuery({ queryKey: ["episodes", slug], queryFn: () => getEpisodes(slug) });
   const [season, setSeason] = useState("all");
@@ -52,7 +64,11 @@ export function EpisodesPanel({ slug }: { slug: string }) {
     <section className="panel">
       <div className="page-heading">
         <h2>Episodes</h2>
-        <AppLink href={`${showPath(slug)}/search`}>Manual search</AppLink>
+        <AppLink
+          href={showPath(slug, "snatchSelection", { season: "1", manual_search_type: "season" })}
+        >
+          Manual search
+        </AppLink>
       </div>
       <div className="toolbar">
         <label className="field">
@@ -97,11 +113,15 @@ export function EpisodesPanel({ slug }: { slug: string }) {
           type="button"
           disabled={!selected.length || mutation.isPending}
           onClick={() => {
-            if (window.confirm(`Delete files for ${selected.length} selected episodes?`))
+            if (
+              window.confirm(
+                `Remove ${selected.length} selected episodes from the database? Files will stay on disk.`,
+              )
+            )
               mutation.mutate({ action: "delete" });
           }}
         >
-          Delete files
+          Remove episode records
         </button>
       </div>
       {episodes.isPending && <p role="status">Loading episodes…</p>}
@@ -168,10 +188,18 @@ export function EpisodesPanel({ slug }: { slug: string }) {
                     <p>{episode.description || "No description available."}</p>
                     {episode.file?.location && <p className="muted">{episode.file.location}</p>}
                     <AppLink
-                      href={`${showPath(slug)}/search?episode=${encodeURIComponent(episode.slug)}`}
+                      href={showPath(slug, "snatchSelection", {
+                        season: String(episode.season),
+                        episode: String(episode.episode),
+                        manual_search_type: "episode",
+                      })}
                     >
                       Search releases
                     </AppLink>
+                    {scene && <SceneNumberingForm slug={slug} episode={episode} anime={anime} />}
+                    {subtitles && episode.file?.location && (
+                      <EpisodeSubtitles slug={slug} episode={episode} />
+                    )}
                   </details>
                 </td>
                 <td>{episode.airDate ?? "Unknown"}</td>

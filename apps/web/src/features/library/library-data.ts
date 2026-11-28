@@ -8,8 +8,19 @@ export interface Episode {
   description?: string;
   airDate?: string;
   status: string;
-  quality?: string;
+  quality?: number;
+  absoluteNumber?: number;
+  scene?: { season?: number; episode?: number; absoluteNumber?: number };
   file?: { location?: string; properPath?: string; size?: number };
+}
+export interface SearchTemplate {
+  id: number | null;
+  title: string;
+  template: string;
+  season: number;
+  enabled: boolean;
+  default: boolean;
+  seasonSearch: boolean;
 }
 export interface LibraryShow {
   id: { slug: string; [key: string]: string | number | null };
@@ -32,10 +43,14 @@ export interface LibraryShow {
     seasonFolders?: boolean;
     subtitlesEnabled?: boolean;
     defaultEpisodeStatus?: string;
+    templates?: boolean;
+    searchTemplates?: SearchTemplate[];
     qualities?: { allowed: number[]; preferred: number[] };
     release?: {
       requiredWords?: string[];
       ignoredWords?: string[];
+      requiredWordsExclude?: boolean;
+      ignoredWordsExclude?: boolean;
       blacklist?: string[];
       whitelist?: string[];
     };
@@ -62,7 +77,8 @@ export const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 export const showKey = (slug: string) => ["show", slug] as const;
-export const showPath = (slug: string) => `/shows/${encodeURIComponent(slug)}`;
+export const showPath = (slug: string, page = "displayShow", params: Record<string, string> = {}) =>
+  `/home/${page}?${new URLSearchParams({ showslug: slug, ...params })}`;
 export const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 export async function getEpisodes(slug: string): Promise<Episode[]> {

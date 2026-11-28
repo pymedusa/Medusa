@@ -9,7 +9,7 @@ export function AddShowPage({ mode }: { mode?: string }) {
   const [selected, setSelected] = useState<IndexerResult | null>(null);
   const [directory, setDirectory] = useState<ExistingDirectory | null>(null);
   const [added, setAdded] = useState("");
-  const initialQuery = new URLSearchParams(window.location.search).get("query") ?? "";
+  const initialQuery = new URLSearchParams(window.location.search).get("showName") ?? "";
   function chooseDirectory(value: ExistingDirectory) {
     setDirectory(value);
     const metadata = value.metadata;
@@ -31,7 +31,7 @@ export function AddShowPage({ mode }: { mode?: string }) {
     <section>
       <div className="page-heading">
         <h1>{mode === "existing" ? "Import existing shows" : "Add a show"}</h1>
-        <AppLink href="/library">Back to library</AppLink>
+        <AppLink href="/home">Back to library</AppLink>
       </div>
       {added && (
         <p className="success" role="status">

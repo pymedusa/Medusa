@@ -3,16 +3,23 @@ import type { Show } from "../../lib/types";
 import { ShowPoster } from "./ShowPoster";
 import { showPath } from "./library-data";
 
-export function ShowCard({ show }: { show: Show }) {
+export function ShowCard({ show, layout = "poster" }: { show: Show; layout?: string }) {
   return (
-    <article className="panel show-card">
+    <article className="legacy-show-poster">
       <AppLink href={showPath(show.id.slug)}>
-        <ShowPoster slug={show.id.slug} title={show.title} />
-        <h2>{show.title}</h2>
+        <ShowPoster
+          slug={show.id.slug}
+          title={show.title}
+          type={layout === "banner" ? "banner" : "poster"}
+        />
+        <div className="show-poster-footer">
+          <h2 className="show-title">{show.title}</h2>
+          <p className="show-date">
+            {show.config?.paused ? "Paused" : String(show.nextAirDate ?? show.status ?? "")}
+          </p>
+          <p className="show-network">{show.network}</p>
+        </div>
       </AppLink>
-      <p className="muted">{[show.network, show.status].filter(Boolean).join(" · ")}</p>
-      <p>{show.config?.paused ? "Monitoring paused" : "Monitoring active"}</p>
-      {typeof show.airs === "string" && <p className="muted">{show.airs}</p>}
     </article>
   );
 }

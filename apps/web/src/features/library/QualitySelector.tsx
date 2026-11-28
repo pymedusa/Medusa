@@ -15,7 +15,7 @@ export function QualitySelector({
 }) {
   const options = useQuery({
     queryKey: ["quality-constants"],
-    queryFn: () => api<QualityConstants>("config/main/consts"),
+    queryFn: () => api<QualityConstants>("config/consts"),
   });
   return (
     <fieldset className="field">
