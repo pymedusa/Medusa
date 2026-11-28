@@ -1,6 +1,6 @@
 import { useLibraryLayout } from "./use-library-layout";
 import { useLiveQuery } from "@tanstack/react-db";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { showsCollection } from "../../lib/collections";
 import { LibraryGroups } from "./LibraryGroups";
 import { LibraryResults } from "./LibraryResults";
@@ -28,29 +28,33 @@ export function LibraryPage() {
   } = useLibraryLayout();
   const query = useLiveQuery({ query: (q) => q.from({ shows: showsCollection }) });
   const shows = query.data ?? [];
-  const visible = shows
-    .filter((show) => show.title.toLowerCase().includes(filter.toLowerCase()))
-    .filter(
-      (show) =>
-        selectedRoot === -1 ||
-        String(show.config?.location ?? "").includes(rootDirs[selectedRoot] ?? ""),
-    )
-    .sort((a, b) => {
-      if (sort === "progress") {
-        const leftProgress =
-          (stats[a.id.slug]?.epDownloaded ?? 0) / (stats[a.id.slug]?.epTotal || 1);
-        const rightProgress =
-          (stats[b.id.slug]?.epDownloaded ?? 0) / (stats[b.id.slug]?.epTotal || 1);
-        return (leftProgress - rightProgress) * (direction === "ascending" ? 1 : -1);
-      }
-      const left = String(
-        a[sort === "name" ? "title" : sort === "date" ? "nextAirDate" : sort] ?? "",
-      );
-      const right = String(
-        b[sort === "name" ? "title" : sort === "date" ? "nextAirDate" : sort] ?? "",
-      );
-      return left.localeCompare(right) * (direction === "ascending" ? 1 : -1);
-    });
+  const visible = useMemo(
+    () =>
+      (query.data ?? [])
+        .filter((show) => show.title.toLowerCase().includes(filter.toLowerCase()))
+        .filter(
+          (show) =>
+            selectedRoot === -1 ||
+            String(show.config?.location ?? "").includes(rootDirs[selectedRoot] ?? ""),
+        )
+        .sort((a, b) => {
+          if (sort === "progress") {
+            const leftProgress =
+              (stats[a.id.slug]?.epDownloaded ?? 0) / (stats[a.id.slug]?.epTotal || 1);
+            const rightProgress =
+              (stats[b.id.slug]?.epDownloaded ?? 0) / (stats[b.id.slug]?.epTotal || 1);
+            return (leftProgress - rightProgress) * (direction === "ascending" ? 1 : -1);
+          }
+          const left = String(
+            a[sort === "name" ? "title" : sort === "date" ? "nextAirDate" : sort] ?? "",
+          );
+          const right = String(
+            b[sort === "name" ? "title" : sort === "date" ? "nextAirDate" : sort] ?? "",
+          );
+          return left.localeCompare(right) * (direction === "ascending" ? 1 : -1);
+        }),
+    [query.data, filter, selectedRoot, rootDirs, sort, stats, direction],
+  );
   return (
     <section id="home" className="legacy-library">
       <div className="home-header-controls">

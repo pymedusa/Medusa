@@ -9,14 +9,23 @@ export function ShowCard({
   show,
   layout = "poster",
   stats,
+  index,
+  total,
 }: {
   show: Show;
   layout?: string;
   stats?: ShowStats;
+  index?: number;
+  total?: number;
 }) {
   const quality = show.config?.qualities as { allowed?: number[] } | undefined;
   return (
-    <article className="legacy-show-poster">
+    <article
+      className="legacy-show-poster"
+      data-index={index}
+      aria-posinset={index === undefined ? undefined : index + 1}
+      aria-setsize={total}
+    >
       <AppLink href={showPath(show.id.slug)}>
         <ShowPoster
           slug={show.id.slug}

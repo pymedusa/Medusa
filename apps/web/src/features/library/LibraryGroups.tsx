@@ -1,5 +1,5 @@
 import { GroupReorder } from "./GroupReorder";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Show } from "../../lib/types";
 import type { ShowStats } from "./library-data";
 import { LibraryResults } from "./LibraryResults";
@@ -22,21 +22,24 @@ export function LibraryGroups({
   posterSize: number;
 }) {
   const [selected, setSelected] = useState("");
-  const membership = (show: Show) =>
-    Array.isArray(show.config?.showLists)
-      ? show.config.showLists.map((value: unknown) => String(value).toLowerCase())
-      : [];
-  const sections = groups
-    .map((title) => ({
-      title,
-      shows: shows.filter((show) => membership(show).includes(title.toLowerCase())),
-    }))
-    .filter((group) => group.shows.length);
-  const uncategorized = shows.filter(
-    (show) =>
-      !membership(show).some((title) => groups.some((group) => group.toLowerCase() === title)),
-  );
-  if (uncategorized.length) sections.push({ title: "uncategorized", shows: uncategorized });
+  const sections = useMemo(() => {
+    const membership = (show: Show) =>
+      Array.isArray(show.config?.showLists)
+        ? show.config.showLists.map((value: unknown) => String(value).toLowerCase())
+        : [];
+    const grouped = groups
+      .map((title) => ({
+        title,
+        shows: shows.filter((show) => membership(show).includes(title.toLowerCase())),
+      }))
+      .filter((group) => group.shows.length);
+    const uncategorized = shows.filter(
+      (show) =>
+        !membership(show).some((title) => groups.some((group) => group.toLowerCase() === title)),
+    );
+    if (uncategorized.length) grouped.push({ title: "uncategorized", shows: uncategorized });
+    return grouped;
+  }, [shows, groups]);
   const active = sections.some((group) => group.title === selected) ? selected : sections[0]?.title;
   return (
     <div className="show-groups">

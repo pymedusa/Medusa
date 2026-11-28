@@ -10,23 +10,26 @@ export function ShowPoster({
   title: string;
   type?: "poster" | "banner";
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const match = /^(\D+)(\d+)$/.exec(slug);
-  if (failed || !match)
+  const source = match
+    ? `${webRoot}/cache/images/${encodeURIComponent(match[1] ?? "")}/${match[2]}.${type}.jpg`
+    : null;
+  if (!source || failed === source)
     return (
       <div className="poster-placeholder" aria-hidden="true">
-        {title.slice(0, 1).toUpperCase()}
+        {type === "banner" ? title : title.slice(0, 1).toUpperCase()}
       </div>
     );
   return (
     <img
       className="show-poster"
-      src={`${webRoot}/cache/images/${encodeURIComponent(match[1] ?? "")}/${match[2]}.${type}.jpg`}
+      src={source}
       alt=""
       loading="lazy"
-      width={240}
-      height={360}
-      onError={() => setFailed(true)}
+      width={type === "banner" ? 350 : 240}
+      height={type === "banner" ? 65 : 360}
+      onError={() => setFailed(source)}
     />
   );
 }

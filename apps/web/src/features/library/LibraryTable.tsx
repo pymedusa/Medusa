@@ -4,6 +4,7 @@ import { flexRender } from "@tanstack/react-table";
 import { useLibraryTable, type LibraryColumn } from "./use-library-table";
 import { LibraryCell } from "./LibraryCell";
 import { LibraryColumns } from "./LibraryColumns";
+import { LibraryTableRows } from "./LibraryTableRows";
 import { api } from "../../lib/api";
 import type { Show } from "../../lib/types";
 import { type ShowStats } from "./library-data";
@@ -97,7 +98,10 @@ export function LibraryTable({
         hidden={columns.filter((id) => !table.getColumn(id)?.getIsVisible())}
         onToggle={(id) => table.getColumn(id)?.toggleVisibility()}
       />
-      <table>
+      <table
+        data-library-show-count={table.getRowModel().rows.length}
+        aria-rowcount={table.getRowModel().rows.length + 2}
+      >
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
@@ -138,15 +142,11 @@ export function LibraryTable({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.id}>
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
+        <LibraryTableRows
+          rows={table.getRowModel().rows}
+          layout={layout}
+          columns={visibleColumns.length}
+        />
       </table>
     </div>
   );

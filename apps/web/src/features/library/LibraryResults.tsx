@@ -1,9 +1,8 @@
 import type { ShowStats } from "./library-data";
-import type { CSSProperties } from "react";
 import { AppLink } from "../../components/AppLink";
 import type { Show } from "../../lib/types";
 import { LibraryTable } from "./LibraryTable";
-import { ShowCard } from "./ShowCard";
+import { LibraryPosterGrid } from "./LibraryPosterGrid";
 
 export function LibraryResults({
   stats,
@@ -38,14 +37,5 @@ export function LibraryResults({
   if (!shows.length) return <p className="library-empty">No shows match your filter.</p>;
   if (layout !== "poster")
     return <LibraryTable key={layout} shows={shows} layout={layout} stats={stats} />;
-  return (
-    <div
-      className={`legacy-poster-grid layout-${layout}`}
-      style={{ "--poster-size": `${posterSize}px` } as CSSProperties}
-    >
-      {shows.map((show) => (
-        <ShowCard key={show.id.slug} show={show} layout={layout} stats={stats[show.id.slug]} />
-      ))}
-    </div>
-  );
+  return <LibraryPosterGrid shows={shows} stats={stats} posterSize={posterSize} />;
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { json, indexerNames, type ShowStats } from "./library-data";
 
@@ -11,6 +11,7 @@ interface LayoutPreferences {
   splitHomeInTabs?: boolean;
   show?: { showListOrder?: string[] };
 }
+const emptyGroups: string[] = [];
 export function useLibraryLayout() {
   const client = useQueryClient();
   const settings = useQuery({
@@ -26,12 +27,17 @@ export function useLibraryLayout() {
     queryFn: () => api<{ stats: ShowStats[] }>("stats/show"),
     refetchInterval: 30000,
   });
-  const stats = Object.fromEntries(
-    (statistics.data?.stats ?? []).map((item) => [
-      `${indexerNames[item.indexerId]}${item.seriesId}`,
-      item,
-    ]),
+  const stats = useMemo(
+    () =>
+      Object.fromEntries(
+        (statistics.data?.stats ?? []).map((item) => [
+          `${indexerNames[item.indexerId]}${item.seriesId}`,
+          item,
+        ]),
+      ),
+    [statistics.data],
   );
+  const rootDirs = useMemo(() => roots.data?.rootDirs.slice(1).map(String) ?? [], [roots.data]);
   const [overrides, setOverrides] = useState<Partial<LayoutPreferences>>({});
   const [posterSize, setSize] = useState(() => {
     const stored = Number(localStorage.getItem("posterSize") ?? "188");
@@ -55,8 +61,8 @@ export function useLibraryLayout() {
         : "descending",
     sort: overrides.posterSortby ?? settings.data?.posterSortby ?? "name",
     selectedRoot: overrides.selectedRootIndex ?? settings.data?.selectedRootIndex ?? -1,
-    rootDirs: roots.data?.rootDirs.slice(1).map(String) ?? [],
-    groups: overrides.show?.showListOrder ?? settings.data?.show?.showListOrder ?? [],
+    rootDirs,
+    groups: overrides.show?.showListOrder ?? settings.data?.show?.showListOrder ?? emptyGroups,
     splitInTabs: settings.data?.splitHomeInTabs ?? false,
     posterSize,
     error: save.error,
