@@ -145,3 +145,16 @@ it("submitting an unchanged form does not write configuration", async () => {
   expect(api).not.toHaveBeenCalled();
   expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
 });
+
+it.each(["GitHub", "AniDB", "pyTivo"])(
+  "preserves the authored %s group name without splitting brand capitalization",
+  (group) => {
+    render(
+      <QueryClientProvider client={client()}>
+        <ConfigurationForm specs={[{ ...specs[0]!, group }]} data={data} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("heading", { name: group })).toBeVisible();
+    expect(screen.getByRole("group", { name: group })).toBeInTheDocument();
+  },
+);

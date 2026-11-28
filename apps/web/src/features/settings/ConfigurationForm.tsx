@@ -6,7 +6,6 @@ import { api } from "../../lib/api";
 import { refreshConfiguration } from "../../lib/refresh-configuration";
 import {
   changedPatch,
-  displayName,
   fieldKey,
   formSchema,
   initialValues,
@@ -74,11 +73,11 @@ export function ConfigurationForm({
       {[...groups.entries()].map(([group, groupFields]) => (
         <section className="component-group" key={group}>
           <div className="component-group-desc">
-            <h3>{displayName(group)}</h3>
+            <h3>{group}</h3>
             {groupDescriptions[group] && <p>{groupDescriptions[group]}</p>}
           </div>
           <fieldset className="component-group-list">
-            <legend className="sr-only">{displayName(group)}</legend>
+            <legend className="sr-only">{group}</legend>
             {groupFields.map((spec) => {
               const dependency = settingOptionDependency(spec.path);
               return (
