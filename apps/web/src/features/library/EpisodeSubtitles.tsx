@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { webRequest } from "../../lib/api";
 import { errorText, type Episode } from "./library-data";
@@ -32,7 +33,7 @@ export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Epi
     return result;
   };
   const search = useQuery({
-    queryKey: ["subtitle-search", slug, episode.slug],
+    queryKey: queryKeys.subtitleSearch({ slug, episodeSlug: episode.slug }),
     queryFn: () => request("home/manualSearchSubtitles"),
     enabled: false,
   });
@@ -41,7 +42,7 @@ export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Epi
       id
         ? request("home/manualSearchSubtitles", { picked_id: id })
         : request("home/searchEpisodeSubtitles"),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["episodes", slug] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) }),
   });
   return (
     <div className="episode-subtitles">

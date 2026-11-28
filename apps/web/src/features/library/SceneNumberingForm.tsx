@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -34,7 +35,7 @@ export function SceneNumberingForm({
         throw new Error(response.errorMessage ?? "Scene numbering could not be updated");
       return response;
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: ["episodes", slug] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) }),
   });
   const form = useForm({
     defaultValues: {

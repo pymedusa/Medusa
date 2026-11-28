@@ -82,7 +82,6 @@ export const json = (method: string, body: unknown): RequestInit => ({
   method,
   body: JSON.stringify(body),
 });
-export const showKey = (slug: string) => ["show", slug] as const;
 export const showPath = (slug: string, page = "displayShow", params: Record<string, string> = {}) =>
   `/home/${page}?${new URLSearchParams({ showslug: slug, ...params })}`;
 export const errorText = (error: unknown) =>

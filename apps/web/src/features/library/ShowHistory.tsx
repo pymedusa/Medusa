@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../lib/api";
 import { errorText } from "./library-data";
@@ -22,7 +23,7 @@ export function ShowHistory({
   episode?: number;
 }) {
   const query = useQuery({
-    queryKey: ["show-history", slug, season, episode],
+    queryKey: queryKeys.showHistory({ slug, season, episode }),
     queryFn: async () => {
       const path =
         episode === undefined

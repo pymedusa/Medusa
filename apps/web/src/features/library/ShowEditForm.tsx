@@ -1,10 +1,11 @@
+import { queryKeys } from "../../lib/query-keys";
 import { ServerPathInput } from "../../components/ServerPathInput";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../lib/api";
 import { QualitySelector } from "./QualitySelector";
-import { errorText, json, showKey, type LibraryShow } from "./library-data";
+import { errorText, json, type LibraryShow } from "./library-data";
 
 const schema = z.object({
   location: z.string().min(1, "Enter a show folder"),
@@ -68,7 +69,7 @@ export function ShowEditForm({ show }: { show: LibraryShow }) {
         }),
       ),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: showKey(show.id.slug) });
+      await client.invalidateQueries({ queryKey: queryKeys.show({ slug: show.id.slug }) });
       await client.invalidateQueries({ queryKey: ["shows"] });
     },
   });

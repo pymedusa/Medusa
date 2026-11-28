@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { api } from "../../lib/api";
@@ -5,7 +6,7 @@ import { message } from "./data";
 export function NewsArticle({ section }: { section: string }) {
   const news = section === "news";
   const query = useQuery({
-    queryKey: ["information", section],
+    queryKey: queryKeys.information({ section }),
     queryFn: () => api<string>(news ? "internal/getNews" : "internal/getChangelog"),
     staleTime: 300000,
   });

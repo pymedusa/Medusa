@@ -1,6 +1,7 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, webRoot } from "../../lib/api";
-import { errorText, json, showKey, type LibraryShow } from "./library-data";
+import { errorText, json, type LibraryShow } from "./library-data";
 const fields = {
   subtitlesEnabled: "Subtitles",
   seasonFolders: "Season Folders",
@@ -18,7 +19,7 @@ export function ShowFlags({ show }: { show: LibraryShow }) {
       api(`series/${show.id.slug}`, json("PATCH", { config: { [key]: !show.config[key] } })),
     onSuccess: () =>
       Promise.all([
-        client.invalidateQueries({ queryKey: showKey(show.id.slug) }),
+        client.invalidateQueries({ queryKey: queryKeys.show({ slug: show.id.slug }) }),
         client.invalidateQueries({ queryKey: ["shows"] }),
       ]),
   });

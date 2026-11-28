@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RowSelectionState } from "@tanstack/react-table";
@@ -14,7 +15,7 @@ export function FailedDownloadsPage() {
   const [limit, setLimit] = useState("100");
   const [selection, setSelection] = useState<RowSelectionState>({});
   const query = useQuery({
-    queryKey: ["failed-downloads", limit],
+    queryKey: queryKeys.failedDownloads({ limit }),
     queryFn: () => api<unknown>(`internal/getFailed?limit=${limit}`),
   });
   const selected = rows(query.data)

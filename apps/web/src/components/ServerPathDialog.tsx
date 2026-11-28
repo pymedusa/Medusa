@@ -1,3 +1,4 @@
+import { queryKeys } from "../lib/query-keys";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Folder, File } from "lucide-react";
@@ -24,7 +25,7 @@ export function ServerPathDialog({
   const [path, setPath] = useState(initialPath);
   const [address, setAddress] = useState(initialPath);
   const listing = useQuery({
-    queryKey: ["server-paths", path, includeFiles],
+    queryKey: queryKeys.serverPaths({ path, includeFiles }),
     queryFn: async () => {
       const parameters = new URLSearchParams({ path, includeFiles: String(Number(includeFiles)) });
       const result = await webRequest<BrowserResponse | string>(`/browser/?${parameters}`);

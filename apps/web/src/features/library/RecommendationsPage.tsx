@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -20,7 +21,7 @@ export function RecommendationsPage() {
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("");
   const shows = useQuery({
-    queryKey: ["recommended", source, page],
+    queryKey: queryKeys.recommended({ source, page }),
     queryFn: () =>
       api<RecommendedShow[]>(`recommended${source ? "/" + source : ""}?limit=40&page=${page}`),
   });

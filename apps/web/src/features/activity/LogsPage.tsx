@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { logQuery, updateLogQuery } from "./log-query";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ export function LogsPage() {
   const [thread, setThread] = useState(() => logQuery("threadFilter", ""));
   const [live, setLive] = useState(false);
   const query = useQuery({
-    queryKey: ["logs", level, period, search, thread],
+    queryKey: queryKeys.logs({ level, period, search, thread }),
     queryFn: () =>
       api<unknown>(
         `log?${new URLSearchParams({ level, period, thread, query: search, limit: "1000" })}`,

@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -13,7 +14,7 @@ interface Alias {
 export function AliasesEditor({ slug }: { slug: string }) {
   const client = useQueryClient();
   const aliases = useQuery({
-    queryKey: ["aliases", slug],
+    queryKey: queryKeys.aliases({ slug }),
     queryFn: () => api<Alias[]>(`alias?series=${encodeURIComponent(slug)}&limit=1000`),
   });
   const update = useMutation({
@@ -21,7 +22,7 @@ export function AliasesEditor({ slug }: { slug: string }) {
       typeof value === "number"
         ? api(`alias/${value}`, { method: "DELETE" })
         : api("alias", json("POST", { ...value, series: slug, type: "local" })),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["aliases", slug] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.aliases({ slug }) }),
   });
   const form = useForm({
     defaultValues: { name: "", season: -1 },

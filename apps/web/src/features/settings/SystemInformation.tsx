@@ -1,10 +1,11 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { object, type ConfigObject } from "./configuration";
 import { useConfiguration } from "./useConfiguration";
 export function SystemInformation() {
   const query = useQuery({
-    queryKey: ["configuration", "system"],
+    queryKey: queryKeys.configuration({ section: "system" }),
     queryFn: () => api<ConfigObject>("config/system"),
   });
   const configuration = useConfiguration();

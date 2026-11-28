@@ -1,7 +1,8 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { errorText, json, showKey, type LibraryShow, type SearchTemplate } from "./library-data";
+import { errorText, json, type LibraryShow, type SearchTemplate } from "./library-data";
 
 export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
   const client = useQueryClient();
@@ -18,7 +19,7 @@ export function SearchTemplatesEditor({ show }: { show: LibraryShow }) {
         `series/${show.id.slug}`,
         json("PATCH", { config: { templates: enabled, searchTemplates: templates } }),
       ),
-    onSuccess: () => client.invalidateQueries({ queryKey: showKey(show.id.slug) }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.show({ slug: show.id.slug }) }),
   });
   function update(index: number, changes: Partial<SearchTemplate>) {
     setTemplates((values) =>

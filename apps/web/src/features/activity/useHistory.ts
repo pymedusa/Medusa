@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, webRequest } from "../../lib/api";
@@ -24,7 +25,7 @@ export function useHistory(downloads: boolean) {
   });
   const title = downloads ? "Downloads" : "History";
   const query = useQuery({
-    queryKey: ["history", page, downloads, layout],
+    queryKey: queryKeys.history({ page, downloads, layout }),
     queryFn: () =>
       api<unknown>(
         `history?page=${page}&limit=100${layout === "compact" ? "&compact=true" : ""}${downloads ? `&filter=${encodeURIComponent(JSON.stringify({ columnFilters: { statusName: 2 } }))}` : ""}`,

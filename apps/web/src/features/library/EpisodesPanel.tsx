@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useShowSpecials } from "./use-show-specials";
 import { EpisodeSubtitles } from "./EpisodeSubtitles";
 import { SceneNumberingForm } from "./SceneNumberingForm";
@@ -20,7 +21,10 @@ export function EpisodesPanel({
 }) {
   const { showSpecials } = useShowSpecials();
   const client = useQueryClient();
-  const episodes = useQuery({ queryKey: ["episodes", slug], queryFn: () => getEpisodes(slug) });
+  const episodes = useQuery({
+    queryKey: queryKeys.episodes({ slug }),
+    queryFn: () => getEpisodes(slug),
+  });
   const [season, setSeason] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [status, setStatus] = useState("wanted");
@@ -53,7 +57,7 @@ export function EpisodesPanel({
     },
     onSuccess: async () => {
       setSelected([]);
-      await client.invalidateQueries({ queryKey: ["episodes", slug] });
+      await client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) });
     },
   });
   const visible = (episodes.data ?? []).filter(

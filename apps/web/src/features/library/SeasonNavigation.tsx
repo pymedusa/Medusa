@@ -1,8 +1,12 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { getEpisodes, errorText } from "./library-data";
 import { useShowSpecials } from "./use-show-specials";
 export function SeasonNavigation({ slug }: { slug: string }) {
-  const episodes = useQuery({ queryKey: ["episodes", slug], queryFn: () => getEpisodes(slug) });
+  const episodes = useQuery({
+    queryKey: queryKeys.episodes({ slug }),
+    queryFn: () => getEpisodes(slug),
+  });
   const { showSpecials, toggle, error, pending } = useShowSpecials();
   const allSeasons = [...new Set(episodes.data?.map((episode) => episode.season))].sort(
     (a, b) => b - a,

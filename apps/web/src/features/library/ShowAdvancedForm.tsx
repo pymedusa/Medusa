@@ -1,8 +1,9 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../lib/api";
-import { errorText, json, showKey, type LibraryShow } from "./library-data";
+import { errorText, json, type LibraryShow } from "./library-data";
 
 const schema = z.object({
   defaultEpisodeStatus: z.string(),
@@ -38,7 +39,7 @@ export function ShowAdvancedForm({ show }: { show: LibraryShow }) {
           },
         }),
       ),
-    onSuccess: () => client.invalidateQueries({ queryKey: showKey(show.id.slug) }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.show({ slug: show.id.slug }) }),
   });
   const form = useForm({
     defaultValues: {

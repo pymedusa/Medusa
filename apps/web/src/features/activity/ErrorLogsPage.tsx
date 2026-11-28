@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
@@ -8,7 +9,7 @@ export function ErrorLogsPage() {
   const level = new URLSearchParams(search).get("level") === "30" ? "WARNING" : "ERROR";
   const [autoUpdate, setAutoUpdate] = useState(true);
   const query = useQuery({
-    queryKey: ["reported-logs", level],
+    queryKey: queryKeys.reportedLogs({ level }),
     queryFn: () => api<string[]>(`log/reporter?level=${level}`),
     refetchInterval: (result) => (autoUpdate && result.state.fetchFailureCount < 5 ? 1500 : false),
   });

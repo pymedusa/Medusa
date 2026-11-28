@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { getPath, type ConfigObject } from "./configuration";
@@ -9,7 +10,7 @@ export function ProwlarrImport({ config }: { config: ConfigObject }) {
     apikey: getPath(config, "providers.prowlarr.apikey"),
   };
   const discover = useQuery({
-    queryKey: ["prowlarr-indexers", connection.url],
+    queryKey: queryKeys.prowlarrIndexers({ url: connection.url }),
     enabled: false,
     queryFn: () =>
       api<ConfigObject[]>("providers/prowlarr/operation", {

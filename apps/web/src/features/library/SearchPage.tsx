@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { ShowHistory } from "./ShowHistory";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ export function SearchPage({ slug }: { slug: string }) {
   const client = useQueryClient();
   const match = /^s(\d+)(?:e(\d+))?$/i.exec(active);
   const results = useQuery({
-    queryKey: ["release-results", slug, active],
+    queryKey: queryKeys.releaseResults({ slug, selection: active }),
     queryFn: () =>
       getSearchResults(slug, Number(match?.[1]), match?.[2] ? Number(match[2]) : undefined),
     enabled: !!match,
@@ -31,7 +32,7 @@ export function SearchPage({ slug }: { slug: string }) {
           [match?.[2] ? "episodes" : "season"]: [active.toLowerCase()],
         }),
       ),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["release-results", slug] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.releaseResults({ slug }) }),
   });
   return (
     <section>

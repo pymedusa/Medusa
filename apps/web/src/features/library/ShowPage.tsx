@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { SeasonNavigation } from "./SeasonNavigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -11,7 +12,7 @@ import { SearchTemplatesEditor } from "./SearchTemplatesEditor";
 import { ShowAdvancedForm } from "./ShowAdvancedForm";
 import { ShowEditForm } from "./ShowEditForm";
 import { ShowSummary } from "./ShowSummary";
-import { errorText, json, showKey, showPath, type LibraryShow } from "./library-data";
+import { errorText, json, showPath, type LibraryShow } from "./library-data";
 import "./library.css";
 
 export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
@@ -19,7 +20,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState("Main");
   const show = useQuery({
-    queryKey: showKey(slug),
+    queryKey: queryKeys.show({ slug }),
     queryFn: () => api<LibraryShow>(`series/${slug}?detailed=true`),
   });
   const action = useMutation({
@@ -35,7 +36,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
     onSuccess: async (_, operation) => {
       await client.invalidateQueries({ queryKey: ["shows"] });
       if (operation === "remove") await navigate({ to: "/home" });
-      else await client.invalidateQueries({ queryKey: showKey(slug) });
+      else await client.invalidateQueries({ queryKey: queryKeys.show({ slug }) });
     },
   });
   if (show.isPending) return <output>Loading show…</output>;

@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -8,7 +9,7 @@ export function RenamePage({ slug }: { slug: string }) {
   const client = useQueryClient();
   const [selected, setSelected] = useState<string[]>([]);
   const preview = useQuery({
-    queryKey: ["rename-preview", slug],
+    queryKey: queryKeys.renamePreview({ slug }),
     enabled: false,
     queryFn: () =>
       api<Episode[]>(`series/${slug}/operation`, json("POST", { type: "TEST_RENAME" })),
@@ -21,7 +22,7 @@ export function RenamePage({ slug }: { slug: string }) {
       ),
     onSuccess: () => {
       setSelected([]);
-      void client.invalidateQueries({ queryKey: ["episodes", slug] });
+      void client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) });
       void preview.refetch();
     },
   });

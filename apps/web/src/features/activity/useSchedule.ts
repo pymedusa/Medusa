@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -19,7 +20,7 @@ export function useSchedule() {
   categories.forEach((category) => queryString.append("category[]", category));
   if (paused) queryString.set("paused", "1");
   const query = useQuery({
-    queryKey: ["schedule", categories, paused],
+    queryKey: queryKeys.schedule({ categories, paused }),
     queryFn: () => api<Row>(`schedule?${queryString}`),
     enabled: categories.length > 0,
   });

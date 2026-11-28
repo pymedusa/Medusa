@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ export function ShowSearchForm({
     language: string;
   } | null>(null);
   const search = useQuery({
-    queryKey: ["indexer-search", submitted],
+    queryKey: queryKeys.indexerSearch(submitted ?? {}),
     enabled: submitted !== null,
     queryFn: () =>
       api<{ results: SearchRow[] }>(

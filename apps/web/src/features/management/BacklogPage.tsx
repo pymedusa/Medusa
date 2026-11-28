@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -9,7 +10,7 @@ export function BacklogPage() {
   const [period, setPeriod] = useState("all");
   const [status, setStatus] = useState("all");
   const query = useQuery({
-    queryKey: ["backlog", period, status],
+    queryKey: queryKeys.backlog({ period, status }),
     queryFn: () => api<unknown>(`internal/getEpisodeBacklog?period=${period}&status=${status}`),
   });
   const mutation = useMutation({

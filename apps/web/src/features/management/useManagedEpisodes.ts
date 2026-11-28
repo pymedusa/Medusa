@@ -1,3 +1,4 @@
+import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RowSelectionState } from "@tanstack/react-table";
@@ -12,7 +13,7 @@ export function useManagedEpisodes(subtitles: boolean) {
   const [target, setTarget] = useState("5");
   const [selection, setSelection] = useState<RowSelectionState>({});
   const query = useQuery({
-    queryKey: ["managed-episodes", subtitles, filter],
+    queryKey: queryKeys.managedEpisodes({ subtitles, filter }),
     queryFn: () =>
       api<Row>(
         subtitles
