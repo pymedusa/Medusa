@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.mocked(api).mockImplementation(async (path) => (path === "config" ? optionConfiguration : {}));
 });
 const optionConfiguration = {
+  postprocessing: { multiEpStrings: { 1: "Repeat", 4: "Duplicate", 2: "Extend" } },
   main: { datePresets: ["%d/%m/%Y", "%Y-%m-%d"], timePresets: ["%H:%M:%S", "%I:%M:%S %p"] },
   indexers: {
     indexers: { tvdb: { id: 1, name: "TheTVDB" }, tvmaze: { id: 3, name: "TVmaze" } },
