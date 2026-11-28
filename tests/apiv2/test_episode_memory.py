@@ -343,7 +343,6 @@ def test_page_refreshes_invalidated_numbering_from_page_rows(episode_library, mo
     assert (episode.scene_season, episode.scene_episode) == (1, 1)
 
 
-
 @pytest.mark.parametrize('absolute', [0, 2, None])
 def test_numbering_refresh_preserves_fresh_absolute_fallback(episode_library, absolute):
     """Retained and freshly hydrated episodes must resolve absolute numbering alike."""
