@@ -19,7 +19,10 @@ import type {
 } from "@tanstack/react-table";
 import type { Show } from "../../lib/types";
 import type { ShowStats } from "./library-data";
-export interface LibraryTableMeta { layout: string; stats: Record<string, ShowStats>; }
+export interface LibraryTableMeta {
+  layout: string;
+  stats: Record<string, ShowStats>;
+}
 export const libraryTableFeatures = tableFeatures({
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -58,7 +61,12 @@ function readCookie(key: string): unknown {
 function saveCookie(key: string, value: unknown) {
   document.cookie = `${encodeURIComponent(key)}=${encodeURIComponent(JSON.stringify(value))}; path=/; max-age=31536000; SameSite=Lax`;
 }
-export function useLibraryTable(layout: string, data: Show[], columns: LibraryColumn[], stats: Record<string, ShowStats>) {
+export function useLibraryTable(
+  layout: string,
+  data: Show[],
+  columns: LibraryColumn[],
+  stats: Record<string, ShowStats>,
+) {
   const prefix = `home-${layout === "small" ? "small-poster" : layout}`;
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>(() =>
     Object.fromEntries(

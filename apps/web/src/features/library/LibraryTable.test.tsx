@@ -19,8 +19,22 @@ const shows = [
   { id: { slug: "tvdb2" }, title: "Show 2", network: "FOX", config: {} },
 ];
 const stats: Record<string, ShowStats> = {
-  tvdb10: { indexerId:1, seriesId:10, epSnatched:0, epDownloaded: 10, epTotal: 10, seriesSize: 10 * 1024 ** 3 },
-  tvdb2: { indexerId:1, seriesId:2, epSnatched:0, epDownloaded: 2, epTotal: 10, seriesSize: 2 * 1024 ** 3 },
+  tvdb10: {
+    indexerId: 1,
+    seriesId: 10,
+    epSnatched: 0,
+    epDownloaded: 10,
+    epTotal: 10,
+    seriesSize: 10 * 1024 ** 3,
+  },
+  tvdb2: {
+    indexerId: 1,
+    seriesId: 2,
+    epSnatched: 0,
+    epDownloaded: 2,
+    epTotal: 10,
+    seriesSize: 2 * 1024 ** 3,
+  },
 };
 function renderTable() {
   return render(
@@ -66,13 +80,9 @@ it("filters and hides columns through TanStack state and retains visibility afte
   expect(titles()).toHaveLength(2);
   await user.click(screen.getByText("Columns", { selector: "summary" }));
   await user.click(screen.getByRole("checkbox", { name: "Network" }));
-  expect(
-    screen.queryByRole("columnheader", { name: "Network" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Network" })).not.toBeInTheDocument();
   mounted.unmount();
   renderTable();
-  expect(
-    screen.queryByRole("columnheader", { name: "Network" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Network" })).not.toBeInTheDocument();
   expect(titles()).toHaveLength(2);
 });

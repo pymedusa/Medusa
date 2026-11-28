@@ -8,7 +8,12 @@ import type { libraryTableFeatures } from "./use-library-table";
 import type { Show } from "../../lib/types";
 import { showPath } from "./library-data";
 
-export function LibraryCell({ row, column: definition, table, getValue }: CellContext<typeof libraryTableFeatures, Show, unknown>) {
+export function LibraryCell({
+  row,
+  column: definition,
+  table,
+  getValue,
+}: CellContext<typeof libraryTableFeatures, Show, unknown>) {
   const show = row.original;
   const column = definition.id;
   const layout = table.options.meta!.layout;
