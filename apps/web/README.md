@@ -30,3 +30,5 @@ pnpm --filter @medusa/web test:e2e
 `MEDUSA_TEST_URL` selects the test instance (default `http://127.0.0.1:8081`). To also test prefix handling and the light theme, run a second instance on 8082 with `web_root = /medusa` and `[GUI] theme_name = light`, then set `MEDUSA_PREFIX_TEST_URL=http://127.0.0.1:8082`. Tests use read-only requests or mocked writes. Capture matched desktop/tablet/phone evidence with `node scripts/capture.mjs` from this directory after both instances are running.
 
 TanStack DB is pinned to `1.0.0-rc.1.6`; review its migration notes when updating that prerelease dependency.
+
+To serve development behind an HTTPS reverse proxy, set `MEDUSA_DEV_ORIGIN` to its external origin and use a fixed port, for example `MEDUSA_DEV_ORIGIN=https://host.example:5241 pnpm --filter @medusa/web dev --port 5242 --strictPort`. Proxy that origin to `http://127.0.0.1:5242`; Vite permits only the configured hostname and uses the external secure WebSocket endpoint for HMR. Query/Router/Form panels use the in-page event bus, with no separate devtools server port required.

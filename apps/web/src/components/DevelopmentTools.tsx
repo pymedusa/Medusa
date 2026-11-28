@@ -5,12 +5,15 @@ import { formDevtoolsPlugin } from "@tanstack/react-form-devtools";
 import { router } from "../router";
 export function DevelopmentTools() {
   return (
-    <TanStackDevtools
-      plugins={[
-        { name: "TanStack Query", render: <ReactQueryDevtoolsPanel /> },
-        { name: "TanStack Router", render: <TanStackRouterDevtoolsPanel router={router} /> },
-        formDevtoolsPlugin(),
-      ]}
-    />
+    <div className="medusa-devtools">
+      <TanStackDevtools
+        eventBusConfig={{ connectToServerBus: false }}
+        plugins={[
+          { name: "TanStack Query", render: <ReactQueryDevtoolsPanel /> },
+          { name: "TanStack Router", render: <TanStackRouterDevtoolsPanel router={router} /> },
+          formDevtoolsPlugin(),
+        ]}
+      />
+    </div>
   );
 }
