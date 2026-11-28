@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from medusa import app
+from medusa.server.api.v2 import series as series_api
 
 import pytest
 
@@ -18,7 +19,7 @@ def series_library(monkeypatch):
         (4, 'Beta', 'NBC', False, 30),
     ]:
         show = SimpleNamespace(
-            title=title, name=title, network=network, paused=paused,
+            indexer=3, series_id=identifier, title=title, name=title, network=network, paused=paused,
             indexer_name='tvmaze' if identifier % 2 else 'tvdb',
             classification='Reality' if paused else 'Scripted', status='Continuing',
             airs='20:00', lang='en' if paused else 'nl', show_type='series',
@@ -31,13 +32,15 @@ def series_library(monkeypatch):
             'showType': show.show_type, 'runtime': runtime,
         }
 
-        def serialize(detailed=False, episodes=False, body=body):
+        def serialize(detailed=False, episodes=False, projection=None, body=body):
             return {**body, **({'size': 123} if detailed else {}),
                     **({'seasons': [{'season': 1, 'episodes': []}]} if episodes else {})}
 
         show.to_json = Mock(side_effect=serialize)
         shows.append(show)
     monkeypatch.setattr(app, 'showList', shows)
+    monkeypatch.setattr(series_api, 'build_series_projections',
+                        lambda selected, detailed=False: {(show.indexer, show.series_id): {} for show in selected})
     return shows
 
 
@@ -71,7 +74,7 @@ async def test_common_sorts_only_serialize_page(
         assert show.episodes[1][1] is episode_objects[index]
         assert show.dirty
         if show.to_json.called:
-            show.to_json.assert_called_once_with(detailed=True, episodes=True)
+            show.to_json.assert_called_once_with(detailed=True, episodes=True, projection={})
     assert all('size' in row and 'seasons' in row for row in response.json())
 
 

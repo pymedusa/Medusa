@@ -16,6 +16,7 @@ from medusa.server.api.v2.base import (
     iter_nested_items,
     set_nested_value
 )
+from medusa.server.api.v2.series_projection import build_series_projections
 from medusa.tv.series import SaveSeriesException, Series, SeriesIdentifier
 
 from six import itervalues, viewitems
@@ -68,13 +69,12 @@ class SeriesHandler(ApiController):
                 if start or limit < len(series):
                     for field, reverse in reversed(sorting or []):
                         series.sort(key=attrgetter(sort_attributes[field]), reverse=reverse)
-                    data = [s.to_json(detailed=detailed, episodes=episodes)
-                            for s in series[start:start + limit]]
+                    data = self._serialize(series[start:start + limit], detailed, episodes)
                     return self._paginate(data, total=len(series))
                 # A full-library response cannot skip serialization. Retain its
                 # original access order rather than changing database locality.
 
-            data = [s.to_json(detailed=detailed, episodes=episodes) for s in series]
+            data = self._serialize(series, detailed, episodes)
             return self._paginate(data, sort='title')
 
         identifier = SeriesIdentifier.from_slug(series_slug)
@@ -87,13 +87,19 @@ class SeriesHandler(ApiController):
 
         detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
         episodes = self._parse_boolean(self.request.query_params.get('episodes', default=False))
-        data = series.to_json(detailed=detailed, episodes=episodes)
+        data = self._serialize([series], detailed, episodes)[0]
         if path_param:
             if path_param not in data:
                 return self._bad_request("Invalid path parameter '{0}'".format(path_param))
             data = data[path_param]
 
         return self._ok(data)
+
+    @staticmethod
+    def _serialize(shows, detailed, episodes):
+        projections = build_series_projections(shows, detailed=detailed)
+        return [show.to_json(detailed=detailed, episodes=episodes,
+                             projection=projections[(show.indexer, show.series_id)]) for show in shows]
 
     def post(self, series_slug=None, path_param=None):
         """Add a new series."""

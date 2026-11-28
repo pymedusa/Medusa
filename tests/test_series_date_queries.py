@@ -42,9 +42,11 @@ def test_next_episode_fetches_distinct_dates_and_keeps_airtime_filter(monkeypatc
         return rows
 
     monkeypatch.setattr(db, 'DBConnection', lambda: SimpleNamespace(select=select))
-    monkeypatch.setattr(network_timezones, 'parse_date_time',
-                        lambda ordinal, *_: datetime.datetime.combine(datetime.date.fromordinal(ordinal),
-                                                                     datetime.time(), datetime.timezone.utc))
+
+    def parse_date(ordinal, *_):
+        return datetime.datetime.combine(datetime.date.fromordinal(ordinal), datetime.time(), datetime.timezone.utc)
+
+    monkeypatch.setattr(network_timezones, 'parse_date_time', parse_date)
     show = SimpleNamespace(indexer=3, series_id=83, name='Example', airs='00:00', network='Example', _next_aired=0)
     try:
         assert Series.next_episode(show) == tomorrow.toordinal()

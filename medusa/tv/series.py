@@ -2397,7 +2397,7 @@ class Series(TV):
         to_return += f'templates: {self.use_templates}\n'
         return to_return
 
-    def to_json(self, detailed=False, episodes=False):
+    def to_json(self, detailed=False, episodes=False, projection=None):
         """
         Return JSON representation.
 
@@ -2423,8 +2423,10 @@ class Series(TV):
         data['imdbInfo'] = {to_camel_case(k): v for k, v in viewitems(self.imdb_info)}
         data['year'] = {}
         data['year']['start'] = self.imdb_year or self.start_year
-        data['prevAirDate'] = self.prev_airdate.isoformat() if self.prev_airdate else None
-        data['nextAirDate'] = self.next_airdate.isoformat() if self.next_airdate else None
+        previous_airdate = self.prev_airdate
+        next_airdate = self.next_airdate
+        data['prevAirDate'] = previous_airdate.isoformat() if previous_airdate else None
+        data['nextAirDate'] = next_airdate.isoformat() if next_airdate else None
         data['lastUpdate'] = datetime.date.fromordinal(self._last_update_indexer).isoformat()
         data['runtime'] = self.imdb_runtime or self.runtime
         data['genres'] = self.genres
@@ -2469,10 +2471,12 @@ class Series(TV):
         data['config']['showLists'] = self.show_lists
 
         if detailed:
-            data['config']['searchTemplates'] = self.search_templates.to_json()
+            data['config']['searchTemplates'] = (
+                projection['searchTemplates'] if projection is not None else self.search_templates.to_json())
 
         # Moved from detailed, as the home page, needs it to display the Xem icon.
-        data['xemNumbering'] = numbering_tuple_to_dict(self.xem_numbering)
+        data['xemNumbering'] = (
+            projection['xemNumbering'] if projection is not None else numbering_tuple_to_dict(self.xem_numbering))
 
         # These are for now considered anime-only options
         if self.is_anime:
@@ -2487,11 +2491,15 @@ class Series(TV):
         if detailed:
             data['size'] = self.size
             data['showQueueStatus'] = self.show_queue_status
-            data['sceneAbsoluteNumbering'] = dict_to_array(self.scene_absolute_numbering, key='absolute', value='sceneAbsolute')
-            if self.is_scene:
-                data['xemAbsoluteNumbering'] = dict_to_array(self.xem_absolute_numbering, key='absolute', value='sceneAbsolute')
-                data['sceneNumbering'] = numbering_tuple_to_dict(self.scene_numbering)
-            data['seasonCount'] = dict_to_array(self.get_all_seasons(), key='season', value='episodeCount')
+            if projection is not None:
+                for field in ('sceneAbsoluteNumbering', 'xemAbsoluteNumbering', 'sceneNumbering', 'seasonCount'):
+                    data[field] = projection[field]
+            else:
+                data['sceneAbsoluteNumbering'] = dict_to_array(self.scene_absolute_numbering, key='absolute', value='sceneAbsolute')
+                if self.is_scene:
+                    data['xemAbsoluteNumbering'] = dict_to_array(self.xem_absolute_numbering, key='absolute', value='sceneAbsolute')
+                    data['sceneNumbering'] = numbering_tuple_to_dict(self.scene_numbering)
+                data['seasonCount'] = dict_to_array(self.get_all_seasons(), key='season', value='episodeCount')
 
         if episodes:
             all_episodes = self.get_all_episodes()
