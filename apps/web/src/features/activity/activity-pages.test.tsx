@@ -1,0 +1,290 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import type { ReactElement } from "react";
+import { api, webRequest } from "../../lib/api";
+import { ActivityPage } from "./ActivityPage";
+import { ErrorLogsPage } from "./ErrorLogsPage";
+import { HistoryPage } from "./HistoryPage";
+import { LogsPage } from "./LogsPage";
+import { PostProcessPage } from "./PostProcessPage";
+import { SchedulePage } from "./SchedulePage";
+import { StatusPage } from "./StatusPage";
+import { SystemPage } from "./SystemPage";
+
+vi.mock("../../lib/api", () => ({ api: vi.fn(), webRequest: vi.fn(), webRoot: "" }));
+const layout = {
+  history: "detailed",
+  historyLimit: 25,
+  schedule: "list",
+  dateStyle: "%Y-%m-%d",
+  timeStyle: "%H:%M:%S",
+  comingEps: { displayPaused: false },
+};
+const episode = {
+  showSlug: "tvdb123",
+  showName: "Fixture show",
+  episodeSlug: "s01e01",
+  epName: "Fixture episode",
+  localAirTime: "2026-01-02T03:04:05Z",
+  network: "BBC",
+  runtime: 45,
+};
+const system = {
+  pid: 42,
+  branch: "fixture-branch",
+  schedulers: [
+    {
+      key: "dailySearch",
+      name: "Daily Search",
+      isAlive: true,
+      isEnabled: true,
+      isActive: false,
+      nextRun: 120001,
+    },
+  ],
+  showQueue: [{ showSlug: "tvdb123", name: "Update show", priority: 1 }],
+  postProcessQueue: [],
+  diskSpace: {
+    tvDownloadDir: { location: "/downloads", free: "10 GB" },
+    rootDir: [{ location: "/tv", free: "20 GB" }],
+  },
+};
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  window.history.replaceState({}, "", "/");
+  vi.mocked(webRequest).mockResolvedValue({});
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (options?.method) return { message: "Fixture operation accepted" };
+    if (path === "config/layout") return layout;
+    if (path === "config/system") return system;
+    if (path.startsWith("schedule?")) return { today: [episode] };
+    if (path.startsWith("history?"))
+      return [
+        {
+          id: 1,
+          actionDate: "2026-01-02T03:04:05Z",
+          episodeTitle: "Fixture history",
+          statusName: "Downloaded",
+          resource: "Release",
+        },
+      ];
+    if (path.startsWith("log/reporter")) return ["Fixture logged error"];
+    if (path.startsWith("log?"))
+      return [
+        {
+          id: 1,
+          level: "INFO",
+          thread: "MAIN",
+          message: "Fixture log line",
+          timestamp: "2026-01-02T03:04:05Z",
+        },
+      ];
+    if (path === "postprocess")
+      return [
+        {
+          name: "Import fixture",
+          path: "/downloads/fixture",
+          inProgress: false,
+          output: ["Line one", "Line two"],
+        },
+      ];
+    throw new Error(`Unexpected fixture endpoint ${path}`);
+  });
+});
+function mount(element: ReactElement, path = "/") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  client.setQueryData(["library-layout"], layout);
+  client.setQueryData(["layout-settings"], layout);
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => element }),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+it.each([
+  ["schedule", "Schedule", "Fixture episode"],
+  ["logs", "Logs", "Fixture log line"],
+  ["errors", "Error Logs", "Fixture logged error"],
+  ["status", "Status", "fixture-branch"],
+  ["history", "History", "Fixture history"],
+  ["downloads", "Downloads", "Fixture history"],
+])(
+  "ActivityPage %s selects its actual feature and loads data",
+  async (section, heading, content) => {
+    mount(<ActivityPage section={section!} />);
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(await screen.findByText(content!)).toBeInTheDocument();
+    if (section === "downloads") {
+      const request = vi.mocked(api).mock.calls.find(([path]) => path.startsWith("history?"))?.[0];
+      expect(
+        JSON.parse(new URL(String(request), "http://fixture/").searchParams.get("filter")!),
+      ).toEqual({ columnFilters: { statusName: 2 } });
+    }
+  },
+);
+it("warning logs respect route parameters and allow pausing and resuming polling", async () => {
+  mount(<ErrorLogsPage />, "/?level=30");
+  expect(await screen.findByRole("heading", { name: "Warning Logs" })).toBeInTheDocument();
+  await screen.findByText("Fixture logged error");
+  expect(api).toHaveBeenCalledWith("log/reporter?level=WARNING");
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+});
+it("history clearing requires a confirmation and uses the legacy POST without deleting media", async () => {
+  mount(<HistoryPage />);
+  await screen.findByText("Fixture history");
+  fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+  expect(webRequest).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("button", { name: "Confirm clear" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+  expect(
+    screen.getByText("Delete every history record? Media files will be kept."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm clear" }));
+  await waitFor(() =>
+    expect(webRequest).toHaveBeenCalledWith("history/clearHistory", { method: "POST" }),
+  );
+});
+it("log filters update both the request and bookmarkable query values", async () => {
+  mount(<LogsPage />);
+  await screen.findByText("Fixture log line");
+  fireEvent.change(screen.getByLabelText("Minimum level"), { target: { value: "WARNING" } });
+  fireEvent.change(screen.getByLabelText("Thread"), { target: { value: "SHOWQUEUE" } });
+  fireEvent.change(screen.getByLabelText("Message search"), {
+    target: { value: "failed & queued" },
+  });
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(api)
+        .mock.calls.some(
+          ([path]) =>
+            path.startsWith("log?") &&
+            new URL(path, "http://fixture/").searchParams.get("query") === "failed & queued",
+        ),
+    ).toBe(true),
+  );
+  const params = new URLSearchParams(window.location.search);
+  expect(params.get("minLevel")).toBe("WARNING");
+  expect(params.get("threadFilter")).toBe("SHOWQUEUE");
+  expect(params.get("searchQuery")).toBe("failed & queued");
+});
+it("manual processing submits explicit flags and displays queue output without processing files", async () => {
+  mount(<PostProcessPage />);
+  await screen.findByText("Import fixture");
+  fireEvent.click(screen.getByText("Output: /downloads/fixture"));
+  expect(screen.getByText(/Line one Line two/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Source folder"), {
+    target: { value: "/downloads/fixture" },
+  });
+  fireEvent.change(screen.getByLabelText("Process method"), { target: { value: "hardlink" } });
+  fireEvent.click(screen.getByLabelText("Skip associated subtitles check"));
+  fireEvent.click(screen.getByRole("button", { name: "Start processing" }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith("postprocess", expect.objectContaining({ method: "POST" })),
+  );
+  const body = vi
+    .mocked(api)
+    .mock.calls.find(
+      ([path, options]) => path === "postprocess" && options?.method === "POST",
+    )?.[1]?.body;
+  expect(JSON.parse(String(body))).toEqual({
+    proc_dir: "/downloads/fixture",
+    process_method: "hardlink",
+    force: false,
+    is_priority: false,
+    delete_on: false,
+    failed: false,
+    ignore_subs: true,
+    proc_type: "manual",
+  });
+  expect(await screen.findByText("Fixture operation accepted")).toBeInTheDocument();
+});
+it("schedule persists layout and paused choices while retaining the episode selection", async () => {
+  mount(<SchedulePage />);
+  await screen.findByText("Fixture episode");
+  fireEvent.change(screen.getByLabelText("Layout"), { target: { value: "banner" } });
+  await waitFor(() => expect(document.querySelector(".schedule-banner")).not.toBeNull());
+  fireEvent.click(screen.getByLabelText("Show Paused"));
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(api)
+        .mock.calls.some(
+          ([, options]) =>
+            options?.body === JSON.stringify({ layout: { comingEps: { displayPaused: true } } }),
+        ),
+    ).toBe(true),
+  );
+  expect(
+    vi
+      .mocked(api)
+      .mock.calls.some(
+        ([, options]) => options?.body === JSON.stringify({ layout: { schedule: "banner" } }),
+      ),
+  ).toBe(true);
+  fireEvent.click(screen.getByLabelText("today"));
+  fireEvent.click(screen.getByLabelText("soon"));
+  expect(screen.queryByRole("link", { name: "Fixture show" })).not.toBeInTheDocument();
+});
+it("status displays scheduler timing and storage details and refreshes on demand", async () => {
+  mount(<StatusPage />);
+  await screen.findByText("fixture-branch");
+  expect(
+    within(screen.getByRole("table", { name: "Schedulers" })).getByText("3 min"),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("table", { name: "Storage locations" })).getByText("/tv"),
+  ).toBeInTheDocument();
+  const before = vi.mocked(api).mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(vi.mocked(api).mock.calls.length).toBeGreaterThan(before));
+});
+it("system operations send nothing until confirmed and retain the server PID", async () => {
+  mount(<SystemPage />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Restart Medusa" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Restart Medusa" }));
+  expect(vi.mocked(api).mock.calls.filter(([, options]) => options?.method)).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      "system/operation",
+      expect.objectContaining({ method: "POST" }),
+    ),
+  );
+  expect(
+    JSON.parse(
+      String(vi.mocked(api).mock.calls.find(([path]) => path === "system/operation")?.[1]?.body),
+    ),
+  ).toMatchObject({ type: "RESTART", pid: 42 });
+});
+it.each([HistoryPage, LogsPage, StatusPage, ErrorLogsPage])(
+  "%s exposes API failures instead of silently showing empty data",
+  async (Component) => {
+    vi.mocked(api).mockRejectedValue(new Error("Fixture service unavailable"));
+    mount(<Component />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fixture service unavailable");
+  },
+);
