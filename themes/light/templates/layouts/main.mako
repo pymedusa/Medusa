@@ -28,11 +28,6 @@
         <link rel="apple-touch-icon" sizes="76x76" href="images/ico/favicon-76.png">
         <link rel="apple-touch-icon" sizes="72x72" href="images/ico/favicon-72.png">
         <link rel="apple-touch-icon" href="images/ico/favicon-57.png">
-        <style>
-        [v-cloak] {
-            display: none !important;
-        }
-        </style>
 
         ## Webpack-imported CSS files
         <link rel="stylesheet" type="text/css" href="css/vendors.css?${sbPID}"/>
@@ -51,53 +46,17 @@
     </head>
 
 <body>
-    <div id="vue-wrap" class="container-fluid">
-        <load-progress-bar v-if="showsLoading" v-bind="{display: showsLoading.display, current: showsLoading.current, total: showsLoading.total}"></load-progress-bar>
-
-        <div v-if="globalLoading" class="text-center">
-            <h3>Loading&hellip;</h3>
-            If this is taking too long,<br>
-            <i style="cursor: pointer;" @click="globalLoading = false;">click here</i> to show the page.
+    <nav class="navbar navbar-default">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="home/">Medusa</a>
+            <a class="navbar-text" href="home/">Shows</a>
+            <a class="navbar-text" href="schedule">Schedule</a>
+            <a class="navbar-text" href="history">History</a>
         </div>
-
-        <div v-cloak :style="globalLoading ? { opacity: '0 !important' } : undefined">
-            <%block name="content" />
-        </div><!-- /globalLoading wrapper -->
-
-    </div>
-
-    ## These contain all the Webpack-imported modules
-    ## When adding/removing JS files, don't forget to update `apiBuilder.mako`
-    <script type="text/javascript" src="js/vendors.js?${sbPID}"></script>
-    <script type="text/javascript" src="js/vendors~date-fns.js?${sbPID}"></script>
-    <script type="text/javascript" src="js/medusa-runtime.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/index.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/vender${('.min', '')[app.DEVELOPER]}.js?${sbPID}"></script>
-    <script type="text/javascript" src="js/lib/bootstrap-formhelpers.min.js?${sbPID}"></script>
-    <script type="text/javascript" src="js/lib/formwizard.js?${sbPID}"></script>
-    <script type="text/javascript" src="js/lib/lazyload.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/parsers.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/config/init.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/common/init.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/browser.js?${sbPID}"></script>
-
-    <script type="text/javascript" src="js/notifications.js?${sbPID}"></script>
-
-    <!-- Moved to main, as I can't add it to display-show.vue, because vue templates don't allow script tags. -->
-    <!-- <script type="text/javascript" src="js/ajax-episode-search.js?${sbPID}"></script> -->
-    <!-- <script type="text/javascript" src="js/ajax-episode-subtitles.js?${sbPID}"></script> -->
-    <script>
-        if ('${bool(app.DEVELOPER)}' === 'True') {
-            Vue.config.devtools = true;
-            Vue.config.performance = true;
-        }
-    </script>
+    </nav>
+    <main class="container-fluid">
+        <%block name="content" />
+    </main>
     <%block name="scripts" />
 </body>
 </html>

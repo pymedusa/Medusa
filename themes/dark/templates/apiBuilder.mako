@@ -37,7 +37,7 @@
         <link rel="stylesheet" type="text/css" href="css/style.css?${sbPID}"/>
         <link rel="stylesheet" type="text/css" href="css/themed.css?${sbPID}" />
     </head>
-    <body web-root="${app.WEB_ROOT}" style="display: none;">
+    <body web-root="${app.WEB_ROOT}">
         <nav class="navbar navbar-default navbar-fixed-top hidden-print" role="navigation">
             <div class="container-fluid">
                 <div class="navbar-header">
@@ -136,15 +136,6 @@
         var commands = ${sorted([text_type(_) for _ in commands])};
         var episodes = ${episodes};
         </script>
-
-        ## These contain all the Webpack-imported modules
-        <script src="js/vendors.js?${sbPID}"></script>
-        <script src="js/vendors~date-fns.js?${sbPID}"></script>
-        <script src="js/medusa-runtime.js?${sbPID}"></script>
-
-        <script src="js/index.js?${sbPID}"></script>
-
-        <script src="js/vender.min.js?${sbPID}"></script>
 
         <script src="js/apibuilder.js?${sbPID}"></script>
     </body>
