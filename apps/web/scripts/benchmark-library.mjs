@@ -4,7 +4,12 @@
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const cards = () => [...document.querySelectorAll(".legacy-show-poster")];
-  const rows = () => [...document.querySelectorAll(".legacy-library-table tbody tr")];
+  const rows = () => [...document.querySelectorAll(".legacy-library-table tbody tr[data-index]")];
+  const total = () =>
+    [...document.querySelectorAll("[data-library-show-count]")].reduce(
+      (sum, element) => sum + Number(element.dataset.libraryShowCount),
+      0,
+    );
   const control = (label) => document.querySelector(`[aria-label="${label}"]`);
   const setValue = (element, value) => {
     const prototype =
@@ -42,20 +47,15 @@
     throw new Error("Run on the isolated Medusa benchmark only");
   }
   if (!cards().length) throw new Error("Start with the benchmark library in Poster layout");
-  const titles = cards().map((card) => card.querySelector(".show-title").textContent);
-  if (
-    titles.filter((title) => title.startsWith("Benchmark Show ")).length !== 1000 ||
-    titles.some((title) => !title.startsWith("Benchmark Show ") && title !== "The Simpsons")
-  ) {
-    throw new Error("Expected 1000 synthetic Benchmark Show records and optional Simpsons fixture");
-  }
+  const showCount = total();
+  if (showCount < 1000) throw new Error("Expected the isolated 1000-show benchmark library");
   const resources = performance
     .getEntriesByType("resource")
     .filter((entry) => entry.name.includes("/api/v2/"));
   const result = {
     userAgent: navigator.userAgent,
     viewport: { width: innerWidth, height: innerHeight, devicePixelRatio },
-    shows: titles.length,
+    shows: showCount,
     initial: {
       paint: performance
         .getEntriesByType("paint")
@@ -71,20 +71,25 @@
       })),
       domElements: document.querySelectorAll("*").length,
       heapBytes: performance.memory?.usedJSHeapSize,
+      mountedCards: cards().length,
     },
   };
-  const filter = "099";
-  const expected = titles.filter((title) => title.includes(filter)).length;
+  const filter = cards()[0].querySelector(".show-title").textContent;
+  result.filterTerm = filter;
   const clearSamples = [];
   result.filter = await repeated(async () => {
     const ms = await measure(
       () => setValue(control("Filter Show Name"), filter),
-      () => cards().length === expected,
+      () =>
+        total() < showCount &&
+        cards().length > 0 &&
+        cards().every((card) => card.querySelector(".show-title").textContent.includes(filter)),
     );
+    result.filteredShows = total();
     clearSamples.push(
       await measure(
         () => setValue(control("Filter Show Name"), ""),
-        () => cards().length === titles.length,
+        () => total() === showCount && cards().length > 0,
       ),
     );
     return ms;
@@ -116,6 +121,7 @@
   }
   observer.disconnect();
   window.scrollTo(0, 0);
+  await pause(100);
   const ordered = [...intervals].sort((a, b) => a - b);
   result.scroll = {
     frames: intervals.length,
@@ -127,10 +133,11 @@
   };
   result.switchToTableMs = await measure(
     () => setValue(control("Layout"), "simple"),
-    () => rows().length === titles.length,
+    () => total() === showCount && rows().length > 0,
   );
   await pause(500);
   result.tableDomElements = document.querySelectorAll("*").length;
+  result.mountedTableRows = rows().length;
   result.tableSort = await repeated(async () => {
     const first = rows()[0].textContent;
     const button = [...document.querySelectorAll(".legacy-library-table th button")].find(
@@ -143,7 +150,7 @@
   });
   result.switchToPosterMs = await measure(
     () => setValue(control("Layout"), "poster"),
-    () => cards().length === titles.length,
+    () => total() === showCount && cards().length > 0,
   );
   setValue(control("Sort direction"), "ascending");
   window.medusaBenchmarkResult = result;

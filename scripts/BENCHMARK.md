@@ -19,9 +19,10 @@ Posters are local copies of the existing placeholder JPEG, not real artwork.
 With the library in Poster layout, evaluate the complete contents of
 `apps/web/scripts/benchmark-library.mjs` in the browser console or browser
 automation's evaluate tool. The expression returns JSON and also saves it as
-`window.medusaBenchmarkResult`. It verifies the 1,000 synthetic titles before
-interacting. Stop the backend with Ctrl-C; the same command can reuse its marked
-directory. `--shows`, `--episodes-per-show`, `--data-dir`, and `--port` are available.
+`window.medusaBenchmarkResult`. It checks the full library count separately from
+mounted cards/rows, and works with either synthetic or real show names. The
+filter trial uses the first mounted show title and records its matching count.
+Stop the backend with Ctrl-C; the same command can reuse its marked directory. `--shows`, `--episodes-per-show`, `--data-dir`, and `--port` are available.
 
 ## Observed baseline — 2026-11-28
 
@@ -141,8 +142,8 @@ poster sorting 149.7 ms, and table sorting 265.6 ms. Its 120-frame scrolling
 sample had no long tasks or frame intervals above 34 ms. This is a diagnostic
 sample, not a controlled estimate of the image-only performance difference.
 
-Evaluating `apps/web/scripts/benchmark-images.mjs` deliberately changes every
-poster in that document to eager loading and awaits image decoding. In this run,
+The historical image stress run changed every poster in that document to eager
+loading and awaited decoding. In that run,
 85 images had already loaded through earlier scrolling/interactions; the
 remaining images plus decoding completed in 6,145.6 ms locally. All 1,001 decoded
 successfully. There was one frame interval above 34 ms (66.7 ms maximum), and no
@@ -236,3 +237,47 @@ show remains paused, every real episode is skipped, and all network, scheduler,
 queue and HTTP action guards remain active. Use the same command for subsequent
 restarts. The previous 1,000-synthetic-show timings are not measurements of this
 larger real-episode dataset.
+
+## Homepage layout switching and viewport rendering
+
+`apps/web/scripts/benchmark-layouts.mjs` measures three cycles of Poster → Banner
+→ Small Poster → Simple → Poster, at the top of the page. Each sample runs from
+event dispatch until the target layout has rendered plus two animation frames,
+with a 250 ms pause between switches. Image decoding is not included. Keep the
+same dataset, viewport and dev/production mode for before/after comparisons.
+
+Before viewport rendering, the **development** preview at 1280 × 800 with 1,001
+shows measured median switches of 768 ms to Banner, 711 ms to Small Poster,
+581 ms to Simple, and 332 ms to Poster (three trials per destination). Table
+layouts mounted about 25,354 DOM elements; Poster mounted 10,265. The raw sample
+is `ui-layout-dev-before.json` in the original benchmark directory. These dev
+measurements include Vite/devtools overhead and cannot be directly compared to
+the production measurements above.
+
+With windowing enabled, `benchmark-images.mjs` measures only mounted images
+(the viewport plus overscan), and reports both catalogue size and mounted image
+count. It does not claim to decode the entire catalogue. The historical eager
+1,001-image sample above deliberately tested a different, much larger workload.
+
+With TanStack Virtual on the **same 1,001-show dev fixture**, the corresponding
+medians were **71 ms Banner, 76 ms Small Poster, 74 ms Simple, and 49 ms Poster**.
+The top-of-page document contained 627 elements for image tables, 711 for Simple,
+and 459 for Poster. These are three-trial diagnostic samples, not hard latency
+guarantees; image decoding is still excluded. The raw after sample is
+`ui-layout-dev-windowed.json`. First-card and first-row positions, widths, heights
+and backgrounds matched the pre-windowing measurements in all four layouts.
+
+Groups above 100 shows render nearby rows using TanStack Virtual and window
+scrolling; smaller groups render normally. Table sorting/filtering still uses
+TanStack Table over all records. There is no new library pagination. Each table
+reports the full row count and actual row indices; poster articles carry their
+position in the full set. Browser checks cover all layouts reaching the last
+show, filtering/restoring, table sorting, responsive poster sizes, and native Tab
+navigation across a rendered boundary.
+
+The completed real catalogue contains **1,000 shows and 164,054 real episodes**,
+with 1,000 matching posters and 409 genuine banners. All shows are paused and all
+episodes skipped; missing banners display the show's full title. Source episode
+IDs were checked against SQLite. The old synthetic directory remains available
+for reproducible comparisons. Import-only metadata is released before serving
+so it does not remain in the benchmark process alongside the application data.

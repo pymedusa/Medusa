@@ -1,9 +1,14 @@
 // Evaluate on the isolated benchmark Poster library. This deliberately disables
-// lazy loading for this document only to measure full-image loading and decoding.
+// lazy loading for mounted images only. Windowed libraries deliberately do not
+// mount the entire catalogue; this measures the viewport and its overscan buffer.
 (async () => {
   const cards = [...document.querySelectorAll(".legacy-show-poster")];
-  if (cards.filter((card) => card.textContent.includes("Benchmark Show ")).length !== 1000)
-    throw new Error("Expected the isolated 1000-show benchmark library");
+  const catalogueSize = [...document.querySelectorAll("[data-library-show-count]")].reduce(
+    (sum, element) => sum + Number(element.dataset.libraryShowCount),
+    0,
+  );
+  if (catalogueSize < 1000 || !cards.length)
+    throw new Error("Expected the isolated 1000-show benchmark in Poster layout");
   const images = [...document.querySelectorAll("img.show-poster")];
   const loadedBefore = images.filter((image) => image.complete && image.naturalWidth).length;
   const frames = [];
@@ -36,6 +41,8 @@
     ]);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const result = {
+      catalogueSize,
+      scope: "mounted viewport and overscan images",
       images: images.length,
       loadedBefore,
       loadAndDecodeMs: performance.now() - start,
