@@ -239,3 +239,37 @@ def test_manual_scene_context_does_not_refresh_when_every_mapping_is_local(episo
     assert context.relative(0, 1) == (0, 2)
     assert len(library.queries) == 1
     refresh.assert_not_called()
+
+
+def test_worker_load_reuses_rows_and_preserves_pending_changes(episode_library, monkeypatch):
+    """Cold worker loads need one query and must not overwrite dirty cached episodes."""
+    library = episode_library
+    library.connection.execute('CREATE TABLE tv_shows (indexer, indexer_id, show_name)')
+    library.connection.execute("INSERT INTO tv_shows VALUES (3, 83, 'Example')")
+    monkeypatch.setattr(type(library.show), 'indexer_api', property(lambda self: {83: {0: {}, 1: {}}}))
+    assert library.show.load_episodes_from_db() == {1: {1: True, 2: True, 3: True, 4: True}, 0: {1: True}}
+    assert len(library.queries) == 1
+    episode = library.show.episodes[1][2]
+    episode.name = 'Pending worker change'
+    library.queries.clear()
+    library.show.load_episodes_from_db()
+    assert library.show.episodes[1][2] is episode
+    assert episode.name == 'Pending worker change'
+    assert episode.dirty
+    assert len(library.queries) == 1
+
+
+def test_backlog_hydrates_only_sql_eligible_rows(episode_library, monkeypatch):
+    """Manual/final statuses stay excluded; quality upgrades still use the domain rules."""
+    from medusa.common import DOWNLOADED, Quality, SKIPPED, WANTED
+    library = episode_library
+    library.show.paused = False
+    monkeypatch.setattr(type(library.show), 'current_qualities', property(lambda self: ([Quality.SDTV], [Quality.HDTV])))
+    library.connection.execute('UPDATE tv_episodes SET status = ?', [SKIPPED])
+    library.connection.execute('UPDATE tv_episodes SET status = ? WHERE season = 1 AND episode IN (2, 3)', [WANTED])
+    library.connection.execute('UPDATE tv_episodes SET manually_searched = 1 WHERE episode = 3')
+    library.connection.execute('UPDATE tv_episodes SET status = ?, quality = ? WHERE episode = 4', [DOWNLOADED, Quality.SDTV])
+    wanted = library.show.get_wanted_segments()
+    assert [episode.episode for episode in wanted[1]] == [2, 4]
+    assert len(library.queries) == 1
+    assert set(library.show.episodes[1]) == {2, 4}

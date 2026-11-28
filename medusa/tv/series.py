@@ -1206,7 +1206,7 @@ class Series(TV):
         try:
             main_db_con = db.DBConnection()
             sql = ('SELECT '
-                   '  season, episode, showid, show_name, tv_shows.show_id, tv_shows.indexer '
+                   '  tv_episodes.*, tv_shows.show_name '
                    'FROM '
                    '  tv_episodes '
                    'JOIN '
@@ -1234,6 +1234,7 @@ class Series(TV):
         cached_seasons = {}
         cur_show_name = ''
         cur_show_id = ''
+        numbering = SceneNumberingContext(self)
 
         for cur_result in sql_results:
 
@@ -1284,7 +1285,8 @@ class Series(TV):
                 continue
 
             try:
-                cur_ep = self.get_episode(cur_season, cur_episode)
+                cached = self.episodes.get(cur_season, {}).get(cur_episode)
+                cur_ep = self.get_episode(cur_season, cur_episode, db_row=cur_result, numbering=numbering)
                 if not cur_ep:
                     raise EpisodeNotFoundException
 
@@ -1292,7 +1294,8 @@ class Series(TV):
                 if delete_ep:
                     cur_ep.delete_episode()
 
-                cur_ep.load_from_db(cur_season, cur_episode)
+                if cached is not None and not cached.dirty:
+                    cached._load_db_row(cur_result, numbering=numbering)
                 scanned_eps[cur_season][cur_episode] = True
             except EpisodeDeletedException:
                 log.debug(
@@ -2889,15 +2892,18 @@ class Series(TV):
 
         con = db.DBConnection()
         sql_results = con.select(
-            'SELECT status, quality, season, episode, manually_searched '
+            'SELECT * '
             'FROM tv_episodes '
             'WHERE airdate > ?'
             ' AND indexer = ? '
-            ' AND showid = ?',
-            [from_date.toordinal(), self.indexer, self.series_id]
+            ' AND showid = ? AND COALESCE(manually_searched, 0) = 0 '
+            ' AND status IN (?, ?, ?, ?, ?)',
+            [from_date.toordinal(), self.indexer, self.series_id,
+             WANTED, DOWNLOADED, SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
         )
 
-        # check through the list of statuses to see if we want any
+        numbering = SceneNumberingContext(self)
+        # Retain quality upgrade decisions in Python after SQL eligibility filtering.
         for episode in sql_results:
             cur_status, cur_quality = int(episode['status'] or UNSET), int(episode['quality'] or Quality.NA)
             should_search, should_search_reason = Quality.should_search(
@@ -2912,7 +2918,7 @@ class Series(TV):
                     'reason': should_search_reason,
                 }
             )
-            ep_obj = self.get_episode(episode['season'], episode['episode'])
+            ep_obj = self.get_episode(episode['season'], episode['episode'], db_row=episode, numbering=numbering)
 
             if ep_obj.season not in wanted:
                 wanted[ep_obj.season] = [ep_obj]
