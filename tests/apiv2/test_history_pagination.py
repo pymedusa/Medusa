@@ -120,3 +120,12 @@ async def test_history_show_filter_empty_and_last_contract(history_database, htt
     response = await http_client.get(create_url('/history', last='true'), **auth_headers)
     assert response.status_code == 200
     assert response.json()['date'] == 20261128000089
+
+
+@pytest.mark.parametrize('key', ['indexer_id', 'showid', 'season', 'episode'])
+def test_compact_history_excludes_empty_identity_fields(history_database, key):
+    """SQLite numeric affinity can still contain empty strings; skip them before paging."""
+    history_database.connection.execute(f"UPDATE history SET {key} = '' WHERE rowid = 2")
+    expected = reference_page(history_database, ' FROM history', [], 'rowid ASC', 1, 1, True, None)
+    actual = read_history_page(history_database, ' FROM history', [], 'rowid ASC', 1, 1, True)
+    assert actual == expected

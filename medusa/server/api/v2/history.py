@@ -365,7 +365,7 @@ def read_history_page(database, sql_from, params, order_by, page, limit, compact
     if cap >= 0:
         source += f' ORDER BY {order_by} LIMIT ?'
         source_params.append(cap)
-    valid = ' AND '.join(f'COALESCE({key}, 0) != 0' for key in keys[:-1])
+    valid = ' AND '.join(f"(COALESCE({key}, 0) != 0 AND {key} != '')" for key in keys[:-1])
     count = database.select(
         f'WITH source AS ({source}) SELECT COUNT(*) AS total FROM '
         f'(SELECT {key_sql} FROM source WHERE {valid} GROUP BY {key_sql})',
