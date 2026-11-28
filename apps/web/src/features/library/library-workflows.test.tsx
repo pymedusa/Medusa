@@ -86,6 +86,7 @@ describe("library workflow contracts", () => {
     const user = userEvent.setup();
     renderFeature(<EpisodesPanel slug="tvdb123" />);
     await user.click(await screen.findByLabelText("Select s01e01 Pilot"));
+    await user.selectOptions(screen.getByLabelText("Change status to:"), "3");
     await user.click(screen.getByRole("button", { name: "Apply status" }));
     await screen.findByText("Episode operation completed.");
     const request = apiMock.mock.calls.find(([, options]) => options?.method === "PATCH");

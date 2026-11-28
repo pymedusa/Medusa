@@ -2,7 +2,13 @@ import { queryKeys } from "../../lib/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { getEpisodes, errorText } from "./library-data";
 import { useShowSpecials } from "./use-show-specials";
-export function SeasonNavigation({ slug }: { slug: string }) {
+export function SeasonNavigation({
+  slug,
+  onJump,
+}: {
+  slug: string;
+  onJump?: (season: number) => void;
+}) {
   const episodes = useQuery({
     queryKey: queryKeys.episodes({ slug }),
     queryFn: () => getEpisodes(slug),
@@ -12,8 +18,10 @@ export function SeasonNavigation({ slug }: { slug: string }) {
     (a, b) => b - a,
   );
   const seasons = allSeasons.filter((season) => showSpecials || season !== 0);
-  const jump = (season: string) =>
-    document.getElementById(`season-${season}`)?.scrollIntoView({ behavior: "smooth" });
+  const jump = (season: string) => {
+    if (onJump) onJump(Number(season));
+    else document.getElementById(`season-${season}`)?.scrollIntoView({ behavior: "smooth" });
+  };
   return (
     <div className="show-season-navigation">
       {allSeasons.includes(0) && (
@@ -42,7 +50,16 @@ export function SeasonNavigation({ slug }: { slug: string }) {
           <nav aria-label="Jump to season">
             Season:{" "}
             {seasons.map((season) => (
-              <a key={season} href={`#season-${season}`}>
+              <a
+                key={season}
+                href={`#season-${season}`}
+                onClick={(event) => {
+                  if (onJump) {
+                    event.preventDefault();
+                    jump(String(season));
+                  }
+                }}
+              >
                 {season === 0 ? "Specials" : season}
               </a>
             ))}

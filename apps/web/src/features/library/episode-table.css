@@ -1,0 +1,230 @@
+.show-episode-tables {
+    margin-top: 15px;
+}
+.episode-controls {
+    padding: 10px;
+    background: var(--surface, #333);
+    box-shadow: 0 2px 5px rgb(0 0 0 / 25%);
+}
+.episode-status-filters,
+.episode-bulk-actions,
+.episode-table-tools,
+.episode-pagination {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.episode-status-filters {
+    margin-bottom: 8px;
+}
+.episode-status-filters label {
+    padding: 3px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+}
+.episode-status-filters input {
+    margin-right: 4px;
+}
+.episode-bulk-actions {
+    font-size: 12px;
+}
+.episode-bulk-actions label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.episode-bulk-actions select,
+.episode-pagination select {
+    min-height: 28px;
+    padding: 3px 6px;
+}
+.episode-bulk-actions .button {
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 12px;
+}
+.episode-table-tools {
+    justify-content: space-between;
+    padding: 10px 0 6px;
+}
+.episode-table-tools > label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+.episode-table-tools input {
+    min-height: 28px;
+    padding: 4px 7px;
+}
+.episode-columns {
+    position: relative;
+    font-size: 12px;
+}
+.episode-columns > div {
+    position: absolute;
+    right: 0;
+    z-index: 5;
+    background: var(--surface, #333);
+    border: 1px solid var(--line, #555);
+    padding: 10px;
+    min-width: 150px;
+}
+.episode-columns label {
+    display: block;
+    white-space: nowrap;
+    padding: 2px;
+}
+.episode-columns input {
+    margin-right: 6px;
+}
+.episode-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+.episode-table th,
+.episode-table td {
+    padding: 5px;
+    border: 1px solid var(--line, #555);
+    vertical-align: middle;
+}
+.episode-table thead th {
+    background: var(--surface, #333);
+    white-space: nowrap;
+}
+.episode-table thead .plain-button {
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+}
+.episode-table .episode-column-filters input {
+    width: 100%;
+    min-width: 35px;
+    min-height: 22px;
+    font-size: 11px;
+    padding: 1px 3px;
+}
+.episode-table .episode-season-heading th {
+    padding: 7px 5px;
+    text-align: left;
+    background: #333;
+    color: #fff;
+    font-size: 24px;
+    font-weight: 400;
+}
+.episode-season-heading input,
+.episode-season-heading span {
+    margin-right: 10px;
+}
+.episode-season-heading img {
+    display: inline-block;
+    vertical-align: baseline;
+}
+.episode-table .episode-season-footer td {
+    background: var(--surface, #333);
+    padding: 6px;
+    font-weight: 600;
+}
+.episode-table tbody + tbody {
+    border-top: 25px solid transparent;
+}
+.episode-state-unaired {
+    background: #f5f1e4;
+    color: #584b20;
+}
+.episode-state-skipped {
+    background: #bedeed;
+    color: #1d5068;
+}
+.episode-state-preferred,
+.episode-state-downloaded {
+    background: #c3e3c8;
+    color: #295730;
+}
+.episode-state-allowed {
+    background: #ffda8a;
+    color: #765100;
+}
+.episode-state-wanted {
+    background: #ffb0b0;
+    color: #890000;
+}
+.episode-state-snatched {
+    background: #ebc1ea;
+    color: #653364;
+}
+.episode-table .plain-button {
+    min-height: 18px;
+    padding: 0 2px;
+    color: inherit;
+}
+.episode-status-cell,
+.episode-search-actions,
+.episode-title-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.episode-status-cell {
+    flex-wrap: wrap;
+}
+.episode-search-actions {
+    white-space: nowrap;
+}
+.episode-plot,
+.episode-scene,
+.episode-subtitle-tools {
+    position: relative;
+}
+.episode-plot summary,
+.episode-scene summary,
+.episode-subtitle-tools summary {
+    cursor: pointer;
+}
+.episode-plot p,
+.episode-scene > form,
+.episode-subtitle-tools > div {
+    min-width: 260px;
+    max-width: 440px;
+    padding: 12px;
+    color: var(--text, #eee);
+    background: var(--surface, #333);
+    border: 1px solid var(--line, #555);
+}
+.episode-plot p {
+    position: absolute;
+    z-index: 3;
+}
+.episode-subtitle-tools summary img {
+    display: inline-block;
+    margin-right: 3px;
+}
+.episode-pagination {
+    justify-content: flex-end;
+    padding: 8px 0;
+    font-size: 12px;
+}
+.episode-pagination label {
+    margin-right: auto;
+}
+.episode-pagination select {
+    margin-left: 6px;
+}
+@media (max-width: 767px) {
+    .episode-bulk-actions {
+        align-items: flex-start;
+    }
+    .episode-table {
+        min-width: 720px;
+    }
+}
+
+.episode-table tbody tr[class*="episode-state-"] {
+    color: #000;
+}
+.episode-table .episode-season-footer td {
+    background: #333;
+    color: #fff;
+}

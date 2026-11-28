@@ -1,5 +1,6 @@
 import { queryKeys } from "../../lib/query-keys";
 import { SeasonNavigation } from "./SeasonNavigation";
+import { useSeasonJump } from "./useSeasonJump";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -16,6 +17,7 @@ import { errorText, json, showPath, type LibraryShow } from "./library-data";
 import "./library.css";
 
 export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
+  const seasonJump = useSeasonJump(slug);
   const client = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState("Main");
@@ -90,7 +92,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
         <AppLink href={showPath(slug, "testRename")}>Preview Rename</AppLink>
       </nav>
       <h1>{mode === "edit" ? `Edit ${current.title}` : current.title}</h1>
-      {mode !== "edit" && <SeasonNavigation slug={slug} />}
+      {mode !== "edit" && <SeasonNavigation slug={slug} onJump={seasonJump.jump} />}
       {action.error && (
         <p className="error" role="alert">
           {errorText(action.error)}
@@ -135,6 +137,8 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
           <ShowSummary show={current} />
           <EpisodesPanel
             slug={slug}
+            seasonJump={seasonJump.request}
+            qualities={current.config.qualities}
             scene={current.config.scene}
             anime={current.config.anime}
             subtitles={current.config.subtitlesEnabled}

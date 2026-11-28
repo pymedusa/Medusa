@@ -1,136 +1,83 @@
-import { queryKeys } from "../../lib/query-keys";
-import { useShowSpecials } from "./use-show-specials";
-import { EpisodeSubtitles } from "./EpisodeSubtitles";
-import { SceneNumberingForm } from "./SceneNumberingForm";
-import { AppLink } from "../../components/AppLink";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { RowSelectionState } from "@tanstack/react-table";
 import { api } from "../../lib/api";
-import { errorText, getEpisodes, json, showPath } from "./library-data";
-
+import { queryKeys } from "../../lib/query-keys";
+import { getEpisodes, errorText } from "./library-data";
+import { useShowSpecials } from "./use-show-specials";
+import { EpisodeTable } from "./EpisodeTable";
+import { EpisodeStatusFilters } from "./EpisodeStatusFilters";
+import { EpisodeBulkActions } from "./EpisodeBulkActions";
+import { overviewStatus, type QualityProfile } from "./episode-table-features";
+import "./episode-table.css";
+import type { SeasonJump } from "./useSeasonJump";
 export function EpisodesPanel({
   slug,
   scene,
   anime,
   subtitles,
+  qualities,
+  seasonJump,
 }: {
   slug: string;
   scene?: boolean;
   anime?: boolean;
   subtitles?: boolean;
+  qualities?: QualityProfile;
+  seasonJump?: SeasonJump | null;
 }) {
   const { showSpecials } = useShowSpecials();
-  const client = useQueryClient();
   const episodes = useQuery({
     queryKey: queryKeys.episodes({ slug }),
     queryFn: () => getEpisodes(slug),
   });
-  const [season, setSeason] = useState("all");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [status, setStatus] = useState("wanted");
-  const mutation = useMutation({
-    mutationFn: ({ action }: { action: "status" | "search" | "delete" }) => {
-      if (action === "search")
-        return api("search/backlog", json("PUT", { showSlug: slug, episodes: selected }));
-      if (action === "delete")
-        return Promise.all(
-          selected.map((episode) =>
-            api(`series/${slug}/episodes/${episode}`, { method: "DELETE" }),
-          ),
-        );
-      return api(
-        `series/${slug}/episodes`,
-        json(
-          "PATCH",
-          Object.fromEntries(
-            selected.map((episode) => [
-              episode,
-              {
-                status: { wanted: 3, skipped: 5, ignored: 7, archived: 6, downloaded: 4 }[
-                  status as "wanted" | "skipped" | "ignored" | "archived" | "downloaded"
-                ],
-              },
-            ]),
-          ),
-        ),
-      );
-    },
-    onSuccess: async () => {
-      setSelected([]);
-      await client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) });
-    },
+  const constants = useQuery({
+    queryKey: ["quality-constants"],
+    queryFn: () =>
+      api<{ qualities: { values: { value: number; name: string }[] } }>("config/consts"),
   });
-  const visible = (episodes.data ?? []).filter(
-    (episode) =>
-      (showSpecials || episode.season !== 0) &&
-      (season === "all" || episode.season === Number(season)),
+  const layout = useQuery({
+    queryKey: ["library-layout"],
+    queryFn: () => api<{ show?: { pagination?: { enable?: boolean } } }>("config/layout"),
+  });
+  const qualityNames = useMemo(
+    () =>
+      new Map(
+        constants.data?.qualities?.values.map((quality) => [quality.value, quality.name]) ?? [],
+      ),
+    [constants.data],
   );
-  const seasons = [...new Set(episodes.data?.map((episode) => episode.season))].sort(
-    (a, b) => b - a,
+  const [selection, setSelection] = useState<RowSelectionState>({});
+  const [hidden, setHidden] = useState<string[]>([]);
+  const allEpisodes = episodes.data ?? [];
+  const visible = useMemo(
+    () =>
+      (episodes.data ?? []).filter(
+        (episode) => !hidden.includes(overviewStatus(episode, qualities)),
+      ),
+    [episodes.data, hidden, qualities],
   );
+  const regular = useMemo(() => visible.filter((episode) => episode.season !== 0), [visible]);
+  const specials = useMemo(() => visible.filter((episode) => episode.season === 0), [visible]);
+  const options = { slug, scene, anime, subtitles, qualities: qualityNames };
+  const selected = allEpisodes
+    .filter((episode) => selection[episode.slug])
+    .map((episode) => episode.slug);
   return (
-    <section className="panel">
-      <div className="page-heading">
-        <h2>Episodes</h2>
-        <AppLink
-          href={showPath(slug, "snatchSelection", { season: "1", manual_search_type: "season" })}
-        >
-          Manual search
-        </AppLink>
-      </div>
-      <div className="toolbar">
-        <label className="field">
-          Season
-          <select value={season} onChange={(event) => setSeason(event.target.value)}>
-            <option value="all">All seasons</option>
-            {seasons.map((value) => (
-              <option key={value} value={value}>
-                {value === 0 ? "Specials" : `Season ${value}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Set selected status
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            {["wanted", "skipped", "ignored", "archived", "downloaded"].map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="button"
-          type="button"
-          disabled={!selected.length || mutation.isPending}
-          onClick={() => mutation.mutate({ action: "status" })}
-        >
-          Apply status
-        </button>
-        <button
-          className="button secondary"
-          type="button"
-          disabled={!selected.length || mutation.isPending}
-          onClick={() => mutation.mutate({ action: "search" })}
-        >
-          Search selected
-        </button>
-        <button
-          className="button secondary"
-          type="button"
-          disabled={!selected.length || mutation.isPending}
-          onClick={() => {
-            if (
-              window.confirm(
-                `Remove ${selected.length} selected episodes from the database? Files will stay on disk.`,
-              )
-            )
-              mutation.mutate({ action: "delete" });
-          }}
-        >
-          Remove episode records
-        </button>
+    <section className="show-episode-tables">
+      <div className="episode-controls">
+        <EpisodeStatusFilters
+          episodes={allEpisodes}
+          hidden={hidden}
+          setHidden={setHidden}
+          qualities={qualities}
+        />
+        <EpisodeBulkActions
+          slug={slug}
+          selected={selected}
+          clear={() => setSelection({})}
+          qualities={qualityNames}
+        />
       </div>
       {episodes.isPending && <output>Loading episodes…</output>}
       {episodes.error && (
@@ -138,91 +85,27 @@ export function EpisodesPanel({
           {errorText(episodes.error)}
         </p>
       )}
-      {mutation.error && (
-        <p className="error" role="alert">
-          {errorText(mutation.error)}
-        </p>
+      {!episodes.isPending && (
+        <EpisodeTable
+          data={regular}
+          seasonJump={seasonJump}
+          options={options}
+          selection={selection}
+          setSelection={setSelection}
+          qualities={qualities}
+          paginate={layout.data?.show?.pagination?.enable ?? true}
+        />
       )}
-      {mutation.isSuccess && <output className="success">Episode operation completed.</output>}
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>
-                <input
-                  aria-label="Select visible episodes"
-                  type="checkbox"
-                  checked={
-                    visible.length > 0 &&
-                    visible.every((episode) => selected.includes(episode.slug))
-                  }
-                  onChange={(event) =>
-                    setSelected(event.target.checked ? visible.map((episode) => episode.slug) : [])
-                  }
-                />
-              </th>
-              <th>Episode</th>
-              <th>Title</th>
-              <th>Air date</th>
-              <th>Status</th>
-              <th>Quality</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((episode, index) => (
-              <tr
-                key={episode.slug}
-                id={
-                  visible.findIndex((item) => item.season === episode.season) === index
-                    ? `season-${episode.season}`
-                    : undefined
-                }
-              >
-                <td>
-                  <input
-                    aria-label={`Select ${episode.slug} ${episode.title}`}
-                    type="checkbox"
-                    checked={selected.includes(episode.slug)}
-                    onChange={(event) =>
-                      setSelected((values) =>
-                        event.target.checked
-                          ? [...values, episode.slug]
-                          : values.filter((value) => value !== episode.slug),
-                      )
-                    }
-                  />
-                </td>
-                <td>{episode.slug}</td>
-                <td>
-                  <details>
-                    <summary>{episode.title || "Untitled episode"}</summary>
-                    <p>{episode.description || "No description available."}</p>
-                    {episode.file?.location && <p className="muted">{episode.file.location}</p>}
-                    <AppLink
-                      href={showPath(slug, "snatchSelection", {
-                        season: String(episode.season),
-                        episode: String(episode.episode),
-                        manual_search_type: "episode",
-                      })}
-                    >
-                      Search releases
-                    </AppLink>
-                    {scene && <SceneNumberingForm slug={slug} episode={episode} anime={anime} />}
-                    {subtitles && episode.file?.location && (
-                      <EpisodeSubtitles slug={slug} episode={episode} />
-                    )}
-                  </details>
-                </td>
-                <td>{episode.airDate ?? "Unknown"}</td>
-                <td>{episode.status}</td>
-                <td>{episode.quality ?? "Unknown"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!episodes.isPending && !visible.length && (
-        <p className="muted">No episodes in this season.</p>
+      {showSpecials && allEpisodes.some((episode) => episode.season === 0) && (
+        <EpisodeTable
+          data={specials}
+          seasonJump={seasonJump}
+          options={options}
+          selection={selection}
+          setSelection={setSelection}
+          qualities={qualities}
+          specials
+        />
       )}
     </section>
   );

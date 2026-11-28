@@ -9,9 +9,12 @@ export interface Episode {
   airDate?: string;
   status: string;
   quality?: number;
+  watched?: boolean;
+  subtitles?: string[];
+  content?: { hasNfo?: boolean; hasTbn?: boolean };
   absoluteNumber?: number;
   scene?: { season?: number; episode?: number; absoluteNumber?: number };
-  file?: { location?: string; properPath?: string; size?: number };
+  file?: { location?: string; name?: string; properPath?: string; size?: number };
 }
 export interface SearchTemplate {
   id: number | null;
