@@ -1856,7 +1856,10 @@ class Series(TV):
         today = datetime.date.today().toordinal()
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select(
-            'SELECT DISTINCT airdate '
+            'SELECT '
+            '  airdate,'
+            '  season,'
+            '  episode '
             'FROM '
             '  tv_episodes '
             'WHERE '
@@ -1894,10 +1897,7 @@ class Series(TV):
         today = datetime.date.today().toordinal()
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select(
-            'SELECT '
-            '  airdate,'
-            '  season,'
-            '  episode '
+            'SELECT DISTINCT airdate '
             'FROM '
             '  tv_episodes '
             'WHERE '
