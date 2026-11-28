@@ -19,10 +19,11 @@ jobs:
     strategy:
       matrix:
         python-version: ['3.11']
-        node-version: [22.x]
+        node-version: [24.22.2]
 
     steps:
     - uses: actions/checkout@v2
+    - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
     - name: Set up Node.js ${{ matrix.node-version }}
       uses: actions/setup-node@v2
       with:
@@ -37,6 +38,6 @@ jobs:
         pip install 'PyYAML>=5.1'
         pip install 'six>=1.13.0'
     - name: Install Node.js dependencies
-      run: yarn install --ignore-scripts
+      run: pnpm install --frozen-lockfile --ignore-scripts
     - name: Test with Dredd
-      run: yarn test-api
+      run: pnpm test-api

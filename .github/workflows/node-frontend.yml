@@ -1,45 +1,67 @@
 name: Frontend tests
-
 permissions:
   contents: read
-
 on:
   push:
-    branches: [ master, develop ]
+    branches: [master, develop]
   pull_request:
-    branches: [ master, develop ]
-
+    branches: [master, develop]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        node-version: [22.x, 24.x, 25.x]
-        os: [ubuntu-latest, macos-latest, windows-latest]
-
+  check:
+    runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v2
-      with:
-        node-version: ${{ matrix.node-version }}
-    - name: Install themes dependencies
-      working-directory: ./themes-default/slim
-      run: yarn install --ignore-scripts
-    - name: Check themes builds
-      run: |
-        mv ./.github/build-themes-check.sh ./themes-default/slim
-        cd ./themes-default/slim
-        bash build-themes-check.sh
-    - name: Test lint
-      working-directory: ./themes-default/slim
-      run: yarn lint && yarn lint-css
-    - name: Test build
-      working-directory: ./themes-default/slim
-      run: yarn test
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.2
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Verify packaged frontend is current
+        run: git diff --exit-code -- static/web
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: pnpm --filter @medusa/web exec playwright install --with-deps chromium
+      - name: Start isolated Medusa instance
+        run: |
+          mkdir -p "$RUNNER_TEMP/medusa-web"
+          printf '[General]\nweb_host = 127.0.0.1\nlaunch_browser = 0\n' > "$RUNNER_TEMP/medusa-web/config.ini"
+          python start.py --daemon --datadir="$RUNNER_TEMP/medusa-web" --pidfile="$RUNNER_TEMP/medusa-web/medusa.pid" --port=8081
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8081/home/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Start light-theme instance under a URL prefix
+        run: |
+          mkdir -p "$RUNNER_TEMP/medusa-prefix"
+          printf '[General]\nweb_host = 127.0.0.1\nweb_root = /medusa\nlaunch_browser = 0\n[GUI]\ntheme_name = light\n' > "$RUNNER_TEMP/medusa-prefix/config.ini"
+          python start.py --daemon --datadir="$RUNNER_TEMP/medusa-prefix" --pidfile="$RUNNER_TEMP/medusa-prefix/medusa.pid" --port=8082
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8082/medusa/home/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Start frontend development server
+        run: |
+          pnpm --filter @medusa/web dev --port 5173 --strictPort > "$RUNNER_TEMP/medusa-vite.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5173/home/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: pnpm --filter @medusa/web test:e2e
+        env:
+          MEDUSA_PREFIX_TEST_URL: http://127.0.0.1:8082
+          MEDUSA_DEV_TEST_URL: http://127.0.0.1:5173
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: frontend-test-evidence
+          path: apps/web/test-results

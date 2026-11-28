@@ -1,5 +1,5 @@
 export interface Show {
-  id: {slug: string; [key: string]: string | number};
+  id: { slug: string; [key: string]: string | number };
   title: string;
   overview?: string;
   network?: string;

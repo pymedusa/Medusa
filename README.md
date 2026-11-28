@@ -302,7 +302,7 @@ Please report security vulnerabilities through [GitHub's private vulnerability r
 
 Contributions are welcome. Create a focused branch from the appropriate upstream branch and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Please follow the [Code of Conduct](code-of-conduct.md).
 
-Developer resources include the source-controlled [API v2 contract](dredd/api-description.yml).
+Developer resources include the source-controlled [API v2 contract](dredd/api-description.yml) and [React frontend development guide](apps/web/README.md).
 
 ## License
 

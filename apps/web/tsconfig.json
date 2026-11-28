@@ -1,1 +1,17 @@
-{"compilerOptions":{"target":"ES2022","lib":["ES2022","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"bundler","jsx":"react-jsx","strict":true,"noEmit":true,"skipLibCheck":true,"allowImportingTsExtensions":true,"esModuleInterop":true,"resolveJsonModule":true,"types":["vite/client","vitest/globals","@testing-library/jest-dom"]},"include":["src","vite.config.ts","e2e","playwright.config.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "allowImportingTsExtensions": true,
+        "esModuleInterop": true,
+        "resolveJsonModule": true,
+        "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]
+    },
+    "include": ["src", "vite.config.ts", "e2e", "playwright.config.ts"]
+}

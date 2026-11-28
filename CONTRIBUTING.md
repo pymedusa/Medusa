@@ -47,5 +47,6 @@ please use the str.format() method. The following formats are allowed:
 'Did not find any results for show {show} on provider {provider}'.format(show=show, provider=provider)
 ```
 
-## Javascript guidelines
-We follow Google's Javascript guide: https://google.github.io/styleguide/javascriptguide.xml
+## Frontend development
+
+The frontend uses React, TypeScript and TanStack in `apps/web`. See its [development guide](apps/web/README.md) for installation, build and test commands. Use the pinned pnpm version, keep one component per file, preserve existing visual layouts and URL contracts, and commit rebuilt `static/web` assets with changes. Run `pnpm check` and the browser regression tests before submitting frontend changes. Use Conventional Commits for focused changes.

@@ -1,0 +1,9 @@
+{
+    "ignorePatterns": [
+        "src/generated/**",
+        "openapi.json",
+        "test-results/**",
+        "playwright-report/**",
+        "coverage/**"
+    ]
+}
