@@ -53,6 +53,7 @@ from medusa.indexers.utils import indexer_id_to_slug
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_cache import build_name_cache
 from medusa.queues import generic_queue
+from medusa.tv.episode_cache import retain_episode_cache
 from medusa.tv.series import ChangeIndexerException, SaveSeriesException, Series, SeriesIdentifier
 
 from requests.exceptions import RequestException
@@ -901,6 +902,7 @@ class QueueItemUpdate(ShowQueueItem):
         ShowQueueItem.__init__(self, ShowQueueActions.UPDATE, show)
         self.priority = generic_queue.QueuePriorities.HIGH
 
+    @retain_episode_cache
     def run(self):
 
         ShowQueueItem.run(self)
@@ -1076,6 +1078,7 @@ class QueueItemSeasonUpdate(ShowQueueItem):
         self.priority = generic_queue.QueuePriorities.HIGH
         self.seasons = [season] if not isinstance(season, list) else season
 
+    @retain_episode_cache
     def run(self):
 
         ShowQueueItem.run(self)

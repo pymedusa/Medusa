@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from medusa import db
 from medusa.queues.generic_queue import GenericQueue, QueueItem
+from medusa.tv.episode_cache import retain_episode_cache
 
 import pytest
 
@@ -96,3 +97,31 @@ def test_request_copy_does_not_replace_or_pin_worker_episode(create_tvshow):
     gc.collect()
     assert reference() is None
     assert copied.name == 'Request-local title'
+
+
+@pytest.mark.parametrize('fail', [False, True])
+def test_update_context_reuses_clean_objects_then_releases_them(create_tvshow, fail):
+    """A job can reuse its first pass without retaining its objects after success/failure."""
+    show = create_tvshow(indexer=3, indexerid=83)
+    references = []
+
+    @retain_episode_cache
+    def update():
+        for number in range(1, 4):
+            episode = show.get_episode(1, number, initialize=False)
+            episode.reset_dirty()
+            references.append(weakref.ref(episode))
+        del episode
+        gc.collect()
+        assert all(reference() is show.get_episode(1, number)
+                   for number, reference in enumerate(references, 1))
+        if fail:
+            raise RuntimeError('isolated job failure')
+
+    if fail:
+        with pytest.raises(RuntimeError, match='isolated job failure'):
+            update()
+    else:
+        update()
+    gc.collect()
+    assert all(reference() is None for reference in references)
