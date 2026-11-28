@@ -27,11 +27,14 @@ from os.path import join
 from medusa import app, db, helpers
 from medusa.cache import recommended_series_cache
 from medusa.helpers import ensure_list
-from medusa.helpers.externals import get_externals_sql, load_externals_from_db, show_in_library
+from medusa.helpers.externals import get_externals_sql, show_in_library
 from medusa.imdb import Imdb
 from medusa.indexers.config import EXTERNAL_ANIDB, EXTERNAL_ANILIST, EXTERNAL_IMDB, EXTERNAL_TRAKT
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
+from medusa.show.recommendations.library_lookup import (
+    RecommendationLibraryLookup, deferred_library_lookup, refresh_library_matches,
+)
 
 from simpleanidb import Anidb
 
@@ -143,7 +146,9 @@ class RecommendedShow(BasePopular):
         self.plot = show_attr.get('plot', '')
 
         self.show_in_list = None
-        show_obj = show_in_library(self.source, self.series_id)
+        lookup = show_attr.get('library_lookup')
+        show_obj = (lookup.find(self.source, self.series_id) if lookup is not None else
+                    None if deferred_library_lookup.get() else show_in_library(self.source, self.series_id))
         if show_obj:
             self.show_in_list = show_obj.identifier.slug
 
@@ -318,9 +323,9 @@ def get_recommended_shows(source=None, series_id=None):
         EXTERNAL_ANILIST: AniListPopular
     }
 
+    lookup = RecommendationLibraryLookup((show['source'], show['series_id']) for show in shows)
     for show in shows:
-        # Get the external id's
-        externals = load_externals_from_db(show['source'], show['series_id'])
+        externals = lookup.externals[(show['source'], show['series_id'])]
 
         recommended_shows.append(
             RecommendedShow(
@@ -337,6 +342,7 @@ def get_recommended_shows(source=None, series_id=None):
                     'image_href': show['image_href'],
                     'image_src': show['image_src'],
                     'ids': externals,
+                    'library_lookup': lookup,
                     'subcat': show['subcat'],
                     'mapped_indexer': show['mapped_indexer'],
                     'mapped_series_id': show['mapped_series_id'],
@@ -455,4 +461,5 @@ def get_all_recommended_series_from_cache(indexers):
             if series:
                 all_series.append(series)
 
+    refresh_library_matches(all_series)
     return all_series

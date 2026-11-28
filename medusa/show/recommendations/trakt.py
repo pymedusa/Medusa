@@ -15,6 +15,7 @@ from medusa.indexers.api import indexerApi
 from medusa.indexers.config import EXTERNAL_TRAKT, INDEXER_TVDBV2, TRAKT_INDEXERS
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.show.recommendations import ExpiringList
+from medusa.show.recommendations.library_lookup import batch_library_matches
 from medusa.show.recommendations.recommended import (
     BasePopular,
     RecommendedShow,
@@ -129,6 +130,7 @@ class TraktPopular(BasePopular):
         medusa_shows = [show.externals.get('tvdb_id', show.series_id) for show in app.showList if show.series_id]
         return [lshow.tvdb for lshow in library_shows if lshow.tvdb not in medusa_shows]
 
+    @batch_library_matches
     def fetch_popular_shows(self, trakt_list=None):
         """Get a list of popular shows from different Trakt lists based on a provided trakt_list.
 

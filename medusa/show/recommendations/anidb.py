@@ -10,6 +10,7 @@ from medusa import app
 from medusa.cache import recommended_series_cache
 from medusa.indexers.config import EXTERNAL_ANIDB
 from medusa.logger.adapters.style import BraceAdapter
+from medusa.show.recommendations.library_lookup import batch_library_matches
 from medusa.show.recommendations.recommended import (
     BasePopular,
     MissingTvdbMapping,
@@ -80,6 +81,7 @@ class AnidbPopular(BasePopular):  # pylint: disable=too-few-public-methods
 
         return rec_show
 
+    @batch_library_matches
     def fetch_popular_shows(self, list_type=REQUEST_HOT):
         """Get popular show information from IMDB."""
         series = []
