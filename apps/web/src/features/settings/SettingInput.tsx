@@ -1,4 +1,6 @@
-import { numericSettingLimits } from "./setting-limits";
+import { hasSettingListOptions } from "./setting-list-options";
+import { SettingMultiSelect } from "./SettingMultiSelect";
+import { SettingTextInput } from "./SettingTextInput";
 import { SettingSelect } from "./SettingSelect";
 import { ServerPathInput } from "../../components/ServerPathInput";
 import { ThemeSelect } from "./ThemeSelect";
@@ -99,6 +101,16 @@ export function SettingInput({ id, spec, value, onChange, onBlur, optionContext 
         options={options}
       />
     );
+  if (hasSettingListOptions(spec.path))
+    return (
+      <SettingMultiSelect
+        id={id}
+        spec={spec}
+        value={String(value)}
+        onChange={onChange}
+        onBlur={onBlur}
+      />
+    );
   if (spec.type === "list")
     return (
       <textarea
@@ -111,22 +123,5 @@ export function SettingInput({ id, spec, value, onChange, onBlur, optionContext 
         aria-describedby={`${id}-hint`}
       />
     );
-  const limits = numericSettingLimits(spec);
-  const secret = /password|api.?key|token|secret|passkey|\.pass$|\.pin$/i.test(spec.path);
-  const type = secret ? "password" : ["integer", "number"].includes(spec.type) ? "number" : "text";
-  return (
-    <input
-      id={id}
-      type={type}
-      aria-label={spec.label}
-      min={limits.min}
-      max={limits.max}
-      step={limits.step ?? (spec.type === "integer" ? 1 : "any")}
-      value={String(value)}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onBlur}
-      autoComplete={secret ? "new-password" : "off"}
-      aria-describedby={`${id}-hint`}
-    />
-  );
+  return <SettingTextInput id={id} spec={spec} value={value} onChange={onChange} onBlur={onBlur} />;
 }

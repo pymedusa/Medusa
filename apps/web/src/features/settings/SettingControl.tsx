@@ -1,3 +1,4 @@
+import { hasSettingListOptions } from "./setting-list-options";
 import type { SettingOptionContext } from "./setting-options";
 import { fieldKey, type FieldSpec } from "./configuration";
 import { SettingInput } from "./SettingInput";
@@ -35,7 +36,10 @@ export function SettingControl({
           optionContext={optionContext}
         />
         <p id={`${id}-hint`} className="setting-explanation">
-          {spec.hint || (spec.type === "list" ? "One item per line, in priority order." : "")}
+          {spec.hint ||
+            (spec.type === "list" && !hasSettingListOptions(spec.path)
+              ? "One item per line, in priority order."
+              : "")}
         </p>
       </div>
     </div>

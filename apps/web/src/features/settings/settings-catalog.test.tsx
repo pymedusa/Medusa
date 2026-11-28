@@ -42,6 +42,9 @@ const bespoke = new Set([
   "layout.themeName",
   "subtitles.services",
   "logs.custom",
+  "subtitles.languages",
+  "recommended.trakt.selectedLists",
+  "anime.showlistDefaultAnime",
 ]);
 const sections = [...new Set(fields.map((field) => field.section))];
 function baseline(spec: FieldSpec): unknown {
