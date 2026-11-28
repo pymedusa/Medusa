@@ -79,6 +79,7 @@ export function SettingInput({ id, spec, value, onChange, onBlur, optionContext 
         className="medusa-toggle"
         id={id}
         type="checkbox"
+        disabled={spec.disabled}
         aria-label={spec.label}
         checked={Boolean(value)}
         onChange={(event) => onChange(event.target.checked)}

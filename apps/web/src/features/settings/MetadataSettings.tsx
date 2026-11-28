@@ -27,7 +27,8 @@ export function MetadataSettings({ metadata }: { metadata: unknown }) {
           section: "metadata",
           group: String(provider.name),
           label: displayName(name),
-          hint: "",
+          hint: String(object(provider.example)[name] ?? "").replace(/<[^>]*>/g, ""),
+          disabled: String(object(provider.example)[name] ?? "").includes("not supported"),
         });
   }
   return (

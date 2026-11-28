@@ -158,3 +158,34 @@ it.each(["GitHub", "AniDB", "pyTivo"])(
     expect(screen.getByRole("group", { name: group })).toBeInTheDocument();
   },
 );
+
+it("disables unsupported metadata capabilities and preserves their saved values", async () => {
+  render(
+    <QueryClientProvider client={client()}>
+      <MetadataSettings
+        metadata={{
+          metadataProviders: {
+            tivo: {
+              id: "tivo",
+              name: "TiVo",
+              poster: false,
+              showMetadata: false,
+              example: { poster: "not supported", showMetadata: "series.txt" },
+            },
+          },
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByLabelText("poster")).toBeDisabled();
+  expect(screen.getByLabelText("poster")).toHaveAccessibleDescription("not supported");
+  expect(screen.getByText("series.txt")).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("show Metadata"));
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() => expect(api).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(vi.mocked(api).mock.calls[0]?.[1]?.body))).toEqual({
+    metadata: {
+      metadataProviders: { tivo: { id: "tivo", name: "TiVo", poster: false, showMetadata: true } },
+    },
+  });
+});
