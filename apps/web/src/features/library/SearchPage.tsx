@@ -3,12 +3,14 @@ import { ShowHistory } from "./ShowHistory";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useShowDocument } from "../../lib/use-show-document";
 import { api } from "../../lib/api";
 import { SearchResultsTable } from "./SearchResultsTable";
 import { errorText, json, showPath } from "./library-data";
 import { getSearchResults } from "./search-data";
 
 export function SearchPage({ slug }: { slug: string }) {
+  const show = useShowDocument(slug);
   const params = new URLSearchParams(window.location.search);
   const initial = `s${(params.get("season") ?? "1").padStart(2, "0")}${params.get("manual_search_type") === "season" || !params.has("episode") ? "" : "e" + (params.get("episode") ?? "").padStart(2, "0")}`;
   const [selection, setSelection] = useState(initial);
@@ -86,7 +88,10 @@ export function SearchPage({ slug }: { slug: string }) {
           episode={match[2] ? Number(match[2]) : undefined}
         />
       )}
-      <SearchResultsTable results={results.data ?? []} />
+      <SearchResultsTable
+        results={results.data ?? []}
+        show={show.data?.id ? show.data : undefined}
+      />
     </section>
   );
 }

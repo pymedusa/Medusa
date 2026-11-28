@@ -1,0 +1,24 @@
+.search-results-panel .release-warning {
+    color: var(--danger, #b94a48);
+}
+.search-release-group {
+    position: relative;
+}
+.search-group-controls {
+    position: absolute;
+    z-index: 10;
+    top: 25px;
+    left: 0;
+    background: var(--surface);
+    padding: 10px 12px;
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 200px;
+    box-shadow: 0 2px 8px #0005;
+}
+.search-results-panel th .plain-button {
+    color: inherit;
+    font-weight: inherit;
+}

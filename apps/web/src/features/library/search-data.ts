@@ -2,12 +2,15 @@ import { api, ApiError } from "../../lib/api";
 export interface SearchResult {
   identifier: string;
   release: string;
-  provider: { id: string; name: string };
+  provider: { id: string; name: string; imageName?: string };
   quality: number;
   size: number;
   seeders: number;
   leechers?: number;
   pubdate?: string;
+  dateAdded?: string;
+  time?: string;
+  releaseGroup?: string;
 }
 export async function getSearchResults(
   slug: string,
