@@ -55,6 +55,8 @@ from medusa.ws.handler import websocket_ui
 from fastapi import Depends, FastAPI, Request
 from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.middleware.cors import CORSMiddleware
+from starlette.datastructures import MutableHeaders
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.staticfiles import StaticFiles
 import uvicorn
@@ -143,6 +145,35 @@ def clean_url_path(*args, **kwargs):
         build_path += '/'
 
     return build_path
+
+
+class ApiServerHeaderMiddleware:
+    """Attach version metadata to API success, validation, and auth responses."""
+
+    def __init__(self, app, api_prefix):
+        self.application = app
+        self.api_prefix = api_prefix
+
+    async def __call__(self, scope, receive, send):
+        async def send_response(message):
+            if (message['type'] == 'http.response.start' and app.APP_VERSION
+                    and scope.get('path', '').startswith(self.api_prefix)):
+                MutableHeaders(scope=message)['X-Medusa-Server'] = str(app.APP_VERSION)
+            await send(message)
+        await self.application(scope, receive, send_response)
+
+
+def configure_api_middleware(application, api_prefix='/api/v2'):
+    """Use standard ASGI middleware for cross-origin API clients."""
+    application.add_middleware(
+        CORSMiddleware, allow_origins=['*'],
+        allow_methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allow_headers=['Origin', 'Accept', 'Authorization', 'Content-Type',
+                       'X-Requested-With', 'X-CSRF-Token', 'X-Api-Key', 'X-Auth', 'X-Medusa-Server'],
+        expose_headers=['X-Medusa-Server', 'X-Pagination-Page', 'X-Pagination-Limit',
+                        'X-Pagination-Count', 'X-Pagination-Total', 'Link'],
+    )
+    application.add_middleware(ApiServerHeaderMiddleware, api_prefix=api_prefix)
 
 
 def configure_api_errors(application):
@@ -263,6 +294,7 @@ class AppWebServer(threading.Thread):
             self.app.add_middleware(GZipMiddleware, minimum_size=1024)
 
         configure_api_errors(self.app)
+        configure_api_middleware(self.app, root + '/api/v2')
 
         self.app.include_router(build_api_router(get_api_controllers(), root + '/api/v2'))
         async def api_builder():
@@ -343,7 +375,7 @@ class AppWebServer(threading.Thread):
                 })
             config = uvicorn.Config(
                 self.app, host=self.options['host'], port=self.options['port'],
-                loop='asyncio', lifespan='on', access_log=False,
+                loop='asyncio', lifespan='on', access_log=bool(app.WEB_LOG),
                 proxy_headers=bool(app.HANDLE_REVERSE_PROXY),
                 forwarded_allow_ips='127.0.0.1,::1',
                 ssl_certfile=self.https_cert if self.enable_https else None,

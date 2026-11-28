@@ -194,3 +194,25 @@ def test_fastapi_unix_socket_lifecycle(asgi_server_options, unix_socket_path):
         server.shutDown()
     assert not server.is_alive()
     assert not os.path.exists(unix_socket_path)
+
+
+def test_native_cors_preflight_and_auth_error_headers(asgi_server_options, monkeypatch):
+    from fastapi.testclient import TestClient
+    from medusa import app
+    monkeypatch.setattr(app, 'APP_VERSION', 'test-version')
+    server = core.AppWebServer(asgi_server_options)
+    with TestClient(server.app) as client:
+        preflight = client.options('/api/v2/series', headers={
+            'Origin': 'https://client.example',
+            'Access-Control-Request-Method': 'PATCH',
+            'Access-Control-Request-Headers': 'X-Auth,Content-Type',
+        })
+        assert preflight.status_code == 200
+        assert preflight.headers['Access-Control-Allow-Origin'] == '*'
+        assert 'PATCH' in preflight.headers['Access-Control-Allow-Methods']
+        assert preflight.headers['X-Medusa-Server'] == 'test-version'
+        unauthorized = client.get('/api/v2/series', headers={'Origin': 'https://client.example'})
+        assert unauthorized.status_code == 401
+        assert unauthorized.headers['Access-Control-Allow-Origin'] == '*'
+        assert 'Link' in unauthorized.headers['Access-Control-Expose-Headers']
+        assert unauthorized.headers['X-Medusa-Server'] == 'test-version'
