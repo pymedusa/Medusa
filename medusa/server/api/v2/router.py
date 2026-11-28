@@ -1,0 +1,76 @@
+"""Native FastAPI routes for Medusa's resource controllers."""
+import inspect
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, Path, Request, Response
+from pydantic import BaseModel
+
+from medusa.server.api.v2.base import require_api_auth
+from medusa.server.api.v2.models import BODY_MODELS
+
+
+def _endpoint(controller, method, parameters):
+    """Expose each operation as a synchronous endpoint (FastAPI runs its pool)."""
+    def endpoint(request: Request, response: Response, **values):
+        body = values.pop('body', None)
+        if isinstance(body, BaseModel):
+            body = body.model_dump()
+        operation = controller(request, response, body)
+        arguments = {name: None for name, _ in parameters}
+        arguments.update(values)
+        result = getattr(operation, method.lower())(**arguments)
+        return result if isinstance(result, Response) else operation._ok(data=result)
+
+    endpoint.__name__ = '{}_{}'.format(controller.name.replace('-', '_'), method.lower())
+    endpoint.__doc__ = inspect.getdoc(getattr(controller, method.lower()))
+    return endpoint
+
+
+def build_api_router(controllers, prefix='/api/v2'):
+    router = APIRouter(prefix=prefix)
+    for controller in controllers:
+        parent = controller.parent_handler
+        base = ''
+        required = []
+        if parent:
+            key, pattern = parent.identifier
+            base = '/{}/{{{}}}'.format(parent.name, key)
+            required.append((key, pattern))
+        base += '/' + controller.name
+        optional = [item for item in (controller.identifier, controller.path_param) if item]
+        all_params = required + optional
+        for count in range(len(optional) + 1):
+            path_params = required + optional[:count]
+            path = base + ''.join('/{{{}}}'.format(name) for name, _ in optional[:count])
+            for method in ('GET', 'POST', 'PUT', 'PATCH', 'DELETE'):
+                if not hasattr(controller, method.lower()):
+                    continue
+                endpoint = _endpoint(controller, method, all_params)
+                parameters = [
+                    inspect.Parameter('request', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Request),
+                    inspect.Parameter('response', inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Response),
+                ]
+                for name, pattern in path_params:
+                    parameters.append(inspect.Parameter(
+                        name, inspect.Parameter.KEYWORD_ONLY, annotation=str,
+                        default=Path(pattern='^(?:{})$'.format(pattern)),
+                    ))
+                if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+                    body_type = dict[str, Any] | list[Any] | None
+                    model = BODY_MODELS.get((controller.__name__, method.lower()))
+                    if model:
+                        body_type = model | None
+                    parameters.append(inspect.Parameter(
+                        'body', inspect.Parameter.KEYWORD_ONLY, annotation=body_type,
+                        default=Body(default=None),
+                    ))
+                endpoint.__signature__ = inspect.Signature(parameters)
+                dependencies = [] if controller.name == 'authenticate' else [Depends(require_api_auth)]
+                route_name = '{}_{}_{}'.format(controller.__name__, method.lower(), count)
+                router.add_api_route(path, endpoint, methods=[method], dependencies=dependencies,
+                                     tags=[parent.name if parent else controller.name],
+                                     operation_id=route_name, response_class=Response, response_model=None)
+                # Preserve URLs with trailing slashes without redirecting POST bodies.
+                router.add_api_route(path + '/', endpoint, methods=[method], dependencies=dependencies,
+                                     include_in_schema=False, response_class=Response, response_model=None)
+    return router

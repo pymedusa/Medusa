@@ -129,3 +129,68 @@ def test_remove_stale_unix_socket_preserves_real_active_socket(unix_socket_path)
         active_socket.close()
         if os.path.exists(path):
             os.unlink(path)
+
+
+@pytest.fixture
+def asgi_server_options(tmp_path, monkeypatch):
+    """Minimal server configuration without starting background media jobs."""
+    from medusa import app
+    monkeypatch.setattr(app, 'THEME_NAME', 'dark')
+    monkeypatch.setattr(app, 'WEB_ROOT', '')
+    monkeypatch.setattr(app, 'ROOT_DIRS', [])
+    monkeypatch.setattr(app, 'CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.setattr(app, 'WEB_COOKIE_SECRET', 'test-cookie-secret')
+    monkeypatch.setattr(app, 'API_KEY', 'test-api-key')
+    monkeypatch.setattr(app, 'WEB_USE_GZIP', True)
+    monkeypatch.setattr(app, 'HANDLE_REVERSE_PROXY', False)
+    return {'data_root': str(tmp_path), 'port': 0, 'host': '127.0.0.1',
+            'enable_https': False, 'https_cert': '', 'https_key': ''}
+
+
+def _wait_for_server(server):
+    import time
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if server.server is not None and server.server.started:
+            return
+        if not server.is_alive():
+            pytest.fail('Server stopped before accepting connections')
+        time.sleep(0.01)
+    pytest.fail('Server did not start within five seconds')
+
+
+def test_fastapi_tcp_startup_and_graceful_shutdown(asgi_server_options):
+    import httpx
+    with socket.socket() as available:
+        available.bind(('127.0.0.1', 0))
+        asgi_server_options['port'] = available.getsockname()[1]
+    server = core.AppWebServer(asgi_server_options)
+    server.start()
+    try:
+        _wait_for_server(server)
+        response = httpx.get('http://127.0.0.1:{}/openapi.json'.format(
+            asgi_server_options['port']), trust_env=False)
+        assert response.status_code == 200
+        assert '/api/v2/series/{series_slug}' in response.json()['paths']
+        assert response.headers['server'] == 'uvicorn'
+    finally:
+        server.shutDown()
+    assert not server.is_alive()
+
+
+@pytest.mark.skipif(not hasattr(socket, 'AF_UNIX'), reason='Unix sockets are not supported')
+def test_fastapi_unix_socket_lifecycle(asgi_server_options, unix_socket_path):
+    import httpx
+    asgi_server_options['unix_socket'] = unix_socket_path
+    server = core.AppWebServer(asgi_server_options)
+    server.start()
+    try:
+        _wait_for_server(server)
+        with httpx.Client(transport=httpx.HTTPTransport(uds=unix_socket_path),
+                          base_url='http://localhost') as client:
+            assert client.get('/openapi.json').status_code == 200
+        assert stat.S_IMODE(os.stat(unix_socket_path).st_mode) == 0o660
+    finally:
+        server.shutDown()
+    assert not server.is_alive()
+    assert not os.path.exists(unix_socket_path)
