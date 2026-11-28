@@ -196,7 +196,7 @@ def select_schedule_candidates(database, categories, group, paused, today, next_
     base = ('SELECT ' + fields + ' FROM tv_episodes e JOIN tv_shows s '
             'ON s.indexer = e.indexer AND s.indexer_id = e.showid WHERE e.season != 0 ')
     if group and not paused:
-        base += 'AND s.paused = 0 '
+        base += 'AND NOT COALESCE(s.paused, 0) '
     placeholders = ','.join('?' for _ in excluded)
     results = []
     condition, params = candidates(today, next_week)
