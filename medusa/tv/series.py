@@ -14,7 +14,6 @@ import shutil
 import stat
 import traceback
 import warnings
-from builtins import map
 from builtins import str
 from collections import (
     OrderedDict, namedtuple
