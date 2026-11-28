@@ -15,7 +15,8 @@ export function SettingTextInput({
   onBlur: () => void;
 }) {
   const limits = numericSettingLimits(spec);
-  const secret = /password|api.?key|token|secret|passkey|\.pass$|\.pin$/i.test(spec.path);
+  const secret =
+    spec.secret ?? /password|api.?key|token|secret|passkey|\.pass$|\.pin$/i.test(spec.path);
   const type = secret ? "password" : ["integer", "number"].includes(spec.type) ? "number" : "text";
   return (
     <input

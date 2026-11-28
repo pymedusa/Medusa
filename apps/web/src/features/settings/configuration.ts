@@ -16,6 +16,9 @@ export type FieldSpec = {
   groupOrder?: number;
   id?: string;
   disabled?: boolean;
+  secret?: boolean;
+  scale?: number;
+  optionLabels?: Record<string, string>;
   min?: number;
   max?: number;
   step?: number;
@@ -79,7 +82,9 @@ export function initialValues(specs: FieldSpec[], data: ConfigObject): FormValue
               ? Boolean(value)
               : Array.isArray(value)
                 ? value.map(String).join("\n")
-                : String(value ?? ""),
+                : typeof value === "number" && spec.scale
+                  ? String(value / spec.scale)
+                  : String(value ?? ""),
         ];
       }),
     ),
@@ -109,7 +114,7 @@ export function changedPatch(
         throw new Error(`${spec.label} must be at least ${limits.min}.`);
       if (limits.max !== undefined && checked.data > limits.max)
         throw new Error(`${spec.label} must be at most ${limits.max}.`);
-      value = checked.data;
+      value = checked.data * (spec.scale ?? 1);
     }
     if (spec.path === "logs.custom") {
       const levels = z

@@ -169,7 +169,10 @@ export function staticSettingOptions(spec: FieldSpec): SettingOption[] | undefin
   return (
     staticOptions[spec.path] ??
     choices[spec.path] ??
-    spec.options?.map((value) => ({ value, label: displayName(value) }))
+    spec.options?.map((value) => ({
+      value,
+      label: spec.optionLabels?.[value] ?? displayName(value),
+    }))
   );
 }
 export function settingOptions(

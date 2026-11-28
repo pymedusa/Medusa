@@ -1,12 +1,7 @@
+import { providerField } from "./provider-fields";
 import { api } from "../../lib/api";
 import { ConfigurationForm } from "./ConfigurationForm";
-import {
-  displayName,
-  mergePatch,
-  object,
-  type ConfigObject,
-  type FieldSpec,
-} from "./configuration";
+import { mergePatch, object, type ConfigObject, type FieldSpec } from "./configuration";
 
 const writable = new Set([
   "url",
@@ -45,22 +40,7 @@ export function ProviderEditor({ provider }: { provider: ConfigObject }) {
       const path = prefix ? `${prefix}.${name}` : name;
       if (value !== null && typeof value === "object" && !Array.isArray(value))
         visit(object(value), path);
-      else if (writable.has(path))
-        specs.push({
-          path,
-          section: "provider",
-          group: path.includes(".") ? displayName(path.split(".")[0] ?? "") : "Connection",
-          label: displayName(name),
-          hint: "",
-          type:
-            typeof value === "boolean"
-              ? "boolean"
-              : typeof value === "number"
-                ? "number"
-                : Array.isArray(value)
-                  ? "list"
-                  : "string",
-        });
+      else if (writable.has(path)) specs.push(providerField(path, value, provider.type));
     }
   };
   visit(config);
