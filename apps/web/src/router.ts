@@ -5,6 +5,7 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { RouteError } from "./components/RouteError";
 import { webRoot } from "./lib/api";
 import { queryClient } from "./lib/query-client";
+import { loadDefaultPage } from "./lib/load-default-page";
 import { loadShowDocument } from "./lib/load-show-document";
 const root = createRootRoute({
   component: RootLayout,
@@ -37,7 +38,10 @@ const routes = paths.map((path) =>
     getParentRoute: () => root,
     path,
     component: FeaturePage,
-    beforeLoad: ({ location }) => loadShowDocument(location, queryClient),
+    beforeLoad: async ({ location }) => {
+      await loadDefaultPage(location.pathname, queryClient);
+      await loadShowDocument(location, queryClient);
+    },
   }),
 );
 export const router = createRouter({

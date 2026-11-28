@@ -67,6 +67,7 @@ export interface LibraryShow {
   };
 }
 export interface IndexerResult {
+  language?: string;
   indexer: string;
   indexerId: number;
   id: number;

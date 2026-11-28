@@ -1,3 +1,4 @@
+import type { AddShowSettings } from "./add-show-defaults";
 import { queryKeys } from "../../lib/query-keys";
 import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
@@ -14,6 +15,10 @@ export function ShowSearchForm({
   initialQuery?: string;
   onSelect: (show: IndexerResult) => void;
 }) {
+  const settings = useQuery({
+    queryKey: ["root-dirs"],
+    queryFn: () => api<AddShowSettings>("config/main"),
+  });
   const [submitted, setSubmitted] = useState<{
     query: string;
     indexer: string;
@@ -28,7 +33,11 @@ export function ShowSearchForm({
       ),
   });
   const form = useForm({
-    defaultValues: { query: initialQuery, indexer: "0", language: "en" },
+    defaultValues: {
+      query: initialQuery,
+      indexer: String(settings.data?.indexerDefault ?? 0),
+      language: settings.data?.indexerDefaultLanguage ?? "en",
+    },
     validators: {
       onChange: z.object({
         query: z.string().min(1, "Enter a show name"),
@@ -91,10 +100,19 @@ export function ShowSearchForm({
             </label>
           )}
         </form.Field>
-        <button className="button" type="submit" disabled={search.isFetching}>
+        <button
+          className="button"
+          type="submit"
+          disabled={search.isFetching || !settings.isSuccess}
+        >
           {search.isFetching ? "Searching…" : "Search"}
         </button>
       </form>
+      {settings.error && (
+        <p role="alert" className="error">
+          {errorText(settings.error)}
+        </p>
+      )}
       {search.error && (
         <p className="error" role="alert">
           {errorText(search.error)}
@@ -125,6 +143,7 @@ export function ShowSearchForm({
                   date: row[5],
                   network: row[6],
                   added: !!row[8],
+                  language: submitted?.language,
                 })
               }
             >

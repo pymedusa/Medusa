@@ -56,7 +56,7 @@ describe("library workflow contracts", () => {
     const user = userEvent.setup();
     const added = vi.fn();
     renderFeature(<AddShowForm show={show} onAdded={added} />);
-    await user.type(screen.getByLabelText("Library root folder"), "/tv");
+    await waitFor(() => expect(screen.getByLabelText("Library root folder")).toHaveValue("/tv"));
     await user.click((await screen.findAllByLabelText("HDTV"))[0]!);
     await user.click(screen.getByRole("button", { name: "Add to library" }));
     await waitFor(() => expect(added).toHaveBeenCalledOnce());
@@ -67,6 +67,8 @@ describe("library workflow contracts", () => {
         rootDir: "/tv",
         language: "en",
         status: 5,
+        statusAfter: 5,
+        showLists: [],
         anime: false,
         scene: false,
         seasonFolders: true,
@@ -164,7 +166,7 @@ describe("library workflow contracts", () => {
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByRole("button", { name: "Already in library" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Select show" }));
-    expect(selected).toHaveBeenCalledWith(show);
+    expect(selected).toHaveBeenCalledWith({ ...show, language: "en" });
   });
 });
 

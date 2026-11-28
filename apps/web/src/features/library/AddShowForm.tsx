@@ -1,3 +1,4 @@
+import { addShowDefaults, statusValues, type AddShowSettings } from "./add-show-defaults";
 import { ServerPathInput } from "../../components/ServerPathInput";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ export function AddShowForm({
   const client = useQueryClient();
   const roots = useQuery({
     queryKey: ["root-dirs"],
-    queryFn: () => api<{ rootDirs: (string | number)[] }>("config/main"),
+    queryFn: () => api<AddShowSettings>("config/main"),
   });
   const add = useMutation({
     mutationFn: (options: object) =>
@@ -32,22 +33,14 @@ export function AddShowForm({
     },
   });
   const form = useForm({
-    defaultValues: {
-      folder: directory,
-      language: "en",
-      status: "skipped",
-      anime: false,
-      scene: false,
-      seasonFolders: true,
-      subtitles: false,
-      allowed: [] as number[],
-      preferred: [] as number[],
-    },
+    defaultValues: addShowDefaults(roots.data, directory, show.language),
     validators: {
       onChange: z.object({
         folder: z.string().min(1, "Select a library folder"),
         language: z.string().min(2),
         status: z.string(),
+        statusAfter: z.string(),
+        showLists: z.string(),
         anime: z.boolean(),
         scene: z.boolean(),
         seasonFolders: z.boolean(),
@@ -60,9 +53,12 @@ export function AddShowForm({
       await add.mutateAsync({
         [directory ? "showDir" : "rootDir"]: value.folder,
         language: value.language,
-        status: { skipped: 5, wanted: 3, ignored: 7, archived: 6 }[
-          value.status as "skipped" | "wanted" | "ignored" | "archived"
-        ],
+        status: statusValues[value.status],
+        statusAfter: statusValues[value.statusAfter],
+        showLists: value.showLists
+          .split("\n")
+          .map((item) => item.trim())
+          .filter(Boolean),
         anime: value.anime,
         scene: value.scene,
         seasonFolders: value.seasonFolders,
@@ -99,7 +95,7 @@ export function AddShowForm({
                 required
               />
               <datalist id="library-root-folders">
-                {roots.data?.rootDirs.slice(1).map((root) => (
+                {roots.data?.rootDirs?.slice(1).map((root) => (
                   <option key={String(root)} value={String(root)}>
                     {String(root)}
                   </option>
@@ -184,12 +180,43 @@ export function AddShowForm({
           />
         )}
       </form.Field>
+      <form.Field name="statusAfter">
+        {(field) => (
+          <label className="field">
+            Future episode status
+            <select
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+            >
+              <option value="skipped">Skipped</option>
+              <option value="wanted">Wanted</option>
+              <option value="ignored">Ignored</option>
+            </select>
+          </label>
+        )}
+      </form.Field>
+      <form.Field name="showLists">
+        {(field) => (
+          <label className="field">
+            Show lists (one per line)
+            <textarea
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          </label>
+        )}
+      </form.Field>
+      {roots.error && (
+        <p role="alert" className="error">
+          {errorText(roots.error)}
+        </p>
+      )}
       {add.error && (
         <p role="alert" className="error">
           {errorText(add.error)}
         </p>
       )}
-      <button type="submit" className="button" disabled={add.isPending}>
+      <button type="submit" className="button" disabled={add.isPending || !roots.isSuccess}>
         {add.isPending ? "Adding show…" : "Add to library"}
       </button>
     </form>
