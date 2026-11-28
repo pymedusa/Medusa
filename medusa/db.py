@@ -127,7 +127,7 @@ class DBConnection(object):
             else:
                 logger.log(u"Query: '{0}'. Arguments: '{1}'".format(query, args))
                 logger.log(u'DB error: {0!r}'.format(e), logger.ERROR)
-                raise
+            raise
         except Exception as e:
             logger.log(u'DB error: {0!r}'.format(e), logger.ERROR)
             raise
@@ -201,49 +201,43 @@ class DBConnection(object):
         :param fetchall: Boolean, when using a select query force returning all results
         :return: list of results
         """
-        # Remove Falsey types
-        querylist = (q for q in querylist or [] if q)
+        # Materialize once so a rolled-back attempt replays the entire batch.
+        queries = [query for query in querylist or [] if query]
 
-        sql_results = []
-        attempt = 0
+        def execute_batch():
+            results = []
+            for query in queries:
+                if logTransaction:
+                    logger.log(str(query), logger.DEBUG)
+                results.append(self._execute(query[0], query[1] if len(query) > 1 else None,
+                                             fetchall=fetchall))
+            return results
 
-        with db_locks[self.filename]:
-            self._set_row_factory()
-            while attempt < 5:
+        return self._run_transaction(execute_batch, begin=True)
+
+    def _run_transaction(self, operation, begin=False):
+        """Retry a complete operation, never a partially consumed transaction."""
+        for attempt in range(5):
+            with db_locks[self.filename]:
+                self._set_row_factory()
                 try:
-                    for qu in querylist:
-                        if len(qu) == 1:
-                            if logTransaction:
-                                logger.log(qu[0], logger.DEBUG)
-                            sql_results.append(self._execute(qu[0], fetchall=fetchall))
-                        elif len(qu) > 1:
-                            if logTransaction:
-                                logger.log(qu[0] + ' with args ' + str(qu[1]), logger.DEBUG)
-                            sql_results.append(self._execute(qu[0], qu[1], fetchall=fetchall))
+                    if begin:
+                        self.connection.execute('BEGIN')
+                    result = operation()
                     self.connection.commit()
-                    logger.log(u'Transaction with ' + str(len(sql_results)) + u' queries executed', logger.DEBUG)
-
-                    # finished
-                    break
-                except sqlite3.OperationalError as e:
-                    sql_results = []
+                    return result
+                except sqlite3.OperationalError as error:
                     self._try_rollback()
-                    if 'unable to open database file' in e.args[0] or 'database is locked' in e.args[0]:
-                        logger.log(u'DB error: ' + ex(e), logger.WARNING)
-                        attempt += 1
-                        time.sleep(1)
-                    else:
-                        logger.log(u'DB error: ' + ex(e), logger.ERROR)
+                    retryable = ('unable to open database file' in str(error)
+                                 or 'database is locked' in str(error))
+                    if not retryable or attempt == 4:
                         raise
-                except sqlite3.DatabaseError as e:
-                    sql_results = []
+                    logger.log(u'DB error: ' + ex(error), logger.WARNING)
+                except BaseException:
                     self._try_rollback()
-                    logger.log(u'Fatal error executing query: ' + ex(e), logger.ERROR)
                     raise
-
-            # time.sleep(0.02)
-
-            return sql_results
+            # Other callers can use the rolled-back connection during backoff.
+            time.sleep(1)
 
     def _try_rollback(self):
         if not self.connection:
@@ -270,38 +264,14 @@ class DBConnection(object):
         if query is None:
             return
 
-        sql_results = None
-        attempt = 0
+        def execute_query():
+            if args is None:
+                logger.log(self.filename + ': ' + query, logger.DB)
+            else:
+                logger.log(self.filename + ': ' + query + ' with args ' + str(args), logger.DB)
+            return self._execute(query, args, fetchall=fetchall, fetchone=fetchone)
 
-        with db_locks[self.filename]:
-            self._set_row_factory()
-            while attempt < 5:
-                try:
-                    if args is None:
-                        logger.log(self.filename + ': ' + query, logger.DB)
-                    else:
-                        logger.log(self.filename + ': ' + query + ' with args ' + str(args), logger.DB)
-
-                    sql_results = self._execute(query, args, fetchall=fetchall, fetchone=fetchone)
-                    self.connection.commit()
-
-                    # get out of the connection attempt loop since we were successful
-                    break
-                except sqlite3.OperationalError as e:
-                    if 'unable to open database file' in e.args[0] or 'database is locked' in e.args[0]:
-                        logger.log(u'DB error: ' + ex(e), logger.WARNING)
-                        attempt += 1
-                        time.sleep(1)
-                    else:
-                        logger.log(u'DB error: ' + ex(e), logger.ERROR)
-                        raise
-                except sqlite3.DatabaseError as e:
-                    logger.log(u'Fatal error executing query: ' + ex(e), logger.ERROR)
-                    raise
-
-            # time.sleep(0.02)
-
-            return sql_results
+        return self._run_transaction(execute_query)
 
     def select(self, query, args=None):
         """
