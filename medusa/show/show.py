@@ -146,45 +146,32 @@ class Show(object):
 
     @staticmethod
     def overall_stats():
-        db = DBConnection()
-        shows = app.showList
+        """Aggregate episode counters in SQLite without materializing episode rows."""
+        database = DBConnection()
         today = date.today().toordinal()
+        downloaded = (DOWNLOADED, ARCHIVED)
+        snatched = (SNATCHED, SNATCHED_PROPER, SNATCHED_BEST)
+        counted = downloaded + snatched
 
-        downloaded_status = [DOWNLOADED, ARCHIVED]
-        snatched_status = [SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
-        total_status = [SKIPPED, WANTED]
+        def placeholders(values):
+            return ','.join('?' for _ in values)
 
-        results = db.select(
-            'SELECT airdate, status, quality '
-            'FROM tv_episodes '
-            'WHERE season > 0 '
-            'AND episode > 0 '
-            'AND airdate > 1'
-        )
-
-        stats = {
-            'episodes': {
-                'downloaded': 0,
-                'snatched': 0,
-                'total': 0,
-            },
+        totals = database.select(
+            'SELECT '
+            f'COALESCE(SUM(status IN ({placeholders(downloaded)})), 0) AS downloaded, '
+            f'COALESCE(SUM(status IN ({placeholders(snatched)})), 0) AS snatched, '
+            f'COALESCE(SUM(status IN ({placeholders(counted)}) OR '
+            '(airdate <= ? AND status IN (?, ?))), 0) AS total '
+            'FROM tv_episodes WHERE season > 0 AND episode > 0 AND airdate > 1',
+            list(downloaded + snatched + counted) + [today, SKIPPED, WANTED],
+        )[0]
+        return {
+            'episodes': totals,
             'shows': {
-                'active': len([show for show in shows if show.paused == 0 and show.status == 'Continuing']),
-                'total': len(shows),
+                'active': sum(show.paused == 0 and show.status == 'Continuing' for show in app.showList),
+                'total': len(app.showList),
             },
         }
-
-        for result in results:
-            if result['status'] in downloaded_status:
-                stats['episodes']['downloaded'] += 1
-                stats['episodes']['total'] += 1
-            elif result['status'] in snatched_status:
-                stats['episodes']['snatched'] += 1
-                stats['episodes']['total'] += 1
-            elif result['airdate'] <= today and result['status'] in total_status:
-                stats['episodes']['total'] += 1
-
-        return stats
 
     @staticmethod
     def pause(indexer_id, series_id, pause=None):
