@@ -71,3 +71,44 @@ series records and probes another page at exactly 1,000 records.
 
 Raw JSON from this run is saved alongside the fixture as
 `ui-performance-desktop.json` and `ui-performance-phone-viewport.json`.
+
+## Optional real show fixture
+
+Fetch a reviewed TVmaze fixture separately, before starting the offline server:
+
+```sh
+.venv/bin/python scripts/benchmark_fixture.py
+.venv/bin/python scripts/benchmark_library.py \
+  --fixture /tmp/medusa-benchmark-1000/fixtures/the-simpsons/fixture.json
+```
+
+The fetch helper defaults to **The Simpsons**, verifies its exact name and TVDB
+identity (71663), and saves metadata plus actual poster and banner JPEGs outside
+the checkout. It uses TVmaze's documented single-search, episodes with
+`specials=1`, and images endpoints. The JSON records the source URLs, fetch time,
+[TVmaze attribution and metadata license](https://www.tvmaze.com/api), original
+metadata, and artwork checksums. No downloaded metadata or artwork is committed.
+`--name`, `--tvdb-id`, and `--output` can explicitly select another show; a missing
+real banner causes the fetch to fail rather than stretching a poster.
+
+The fixture adds one real show **alongside** the synthetic shows. It uses native
+TVmaze identity (`tvmaze83` for The Simpsons) and source episode IDs, retaining
+external TVDB/IMDb identities. TVmaze's unnumbered specials occupy season zero,
+ordered by source ID; regular seasons retain their source episode numbers. The
+show is paused, its default episode status is skipped, and **every episode,
+including future episodes and specials, is skipped**. The server still blocks
+outbound connections, schedulers, download queues, and write endpoints.
+
+Stop the running benchmark before starting the command above. Continue passing
+`--fixture` on subsequent restarts; omitting it refuses to overwrite the real
+show. The existing directory lock prevents concurrent reseeding. The library
+report records the added show slug and episode count. At the time of this fetch,
+TVmaze supplied 814 episodes, including three specials (20,814 total episodes
+across 1,001 shows). These counts may change on future explicit fetches. Baseline
+performance measurements above describe the original synthetic-only fixture.
+
+Run the fixture and read-only guard checks with:
+
+```sh
+.venv/bin/python -m unittest discover -s scripts -p 'test_benchmark_*.py'
+```

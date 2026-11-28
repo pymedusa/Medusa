@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import html
 import ipaddress
 import json
 import locale
@@ -95,19 +96,20 @@ def initialize(directory, port):
     return app, application
 
 
-def seed(app, directory, count, episode_count):
+def seed(app, directory, count, episode_count, fixture=None):
     """Populate real Series/episode records and verify all download work is disabled."""
     from medusa import db, image_cache, network_timezones
     from medusa.common import SKIPPED, SD
-    from medusa.indexers.config import INDEXER_TVDBV2
+    from medusa.indexers.config import INDEXER_TVDBV2, INDEXER_TVMAZE
     from medusa.tv import Series
 
     database = db.DBConnection()
-    existing = database.select('SELECT COUNT(*) AS total FROM tv_shows')[0]['total']
-    if existing > count:
-        raise RuntimeError('Existing benchmark has more shows; choose a new --data-dir')
-    if database.select("SELECT COUNT(*) AS total FROM tv_shows WHERE show_name NOT LIKE 'Benchmark Show %'")[0]['total']:
-        raise RuntimeError('Refusing to reseed non-benchmark shows')
+    allowed = {(INDEXER_TVDBV2, 900000000 + number) for number in range(1, count + 1)}
+    if fixture:
+        allowed.add((INDEXER_TVMAZE, fixture['show']['id']))
+    existing = database.select('SELECT indexer, indexer_id FROM tv_shows')
+    if any((row['indexer'], row['indexer_id']) not in allowed for row in existing):
+        raise RuntimeError('Refusing to reseed shows outside this benchmark/explicit fixture; use a new --data-dir')
     app.showList = []
     network_timezones.network_dict = {f'Benchmark Network {n}': 'UTC' for n in range(1, 9)}
     posters = Path(app.CACHE_DIR) / 'images' / 'tvdb'
@@ -141,13 +143,49 @@ def seed(app, directory, count, episode_count):
         if number % 250 == 0:
             print(f'Seeded {number}/{count} paused shows', flush=True)
 
+    synthetic_shows = list(app.showList)
+    real_show = None
+    if fixture:
+        metadata = fixture['show']
+        real_show = Series(INDEXER_TVMAZE, metadata['id'], lang='en', quality=SD)
+        real_show.name = metadata['name']
+        real_show.paused = 1
+        real_show.default_ep_status = SKIPPED
+        real_show.subtitles = 0
+        real_show.scene = 0
+        network = metadata.get('network') or metadata.get('webChannel') or {}
+        real_show.network = network.get('name', '')
+        network_timezones.network_dict[real_show.network] = (network.get('country') or {}).get('timezone', 'UTC')
+        real_show.genre = '|'.join(metadata.get('genres') or [])
+        real_show.classification = metadata.get('type', '')
+        real_show.runtime = metadata.get('runtime') or metadata.get('averageRuntime') or 0
+        real_show.status = 'Continuing' if metadata.get('status') == 'Running' else metadata.get('status', 'Unknown')
+        real_show.start_year = int((metadata.get('premiered') or '0000')[:4])
+        real_show.plot = html.unescape(re.sub(r'<[^>]+>', '', metadata.get('summary') or ''))
+        real_show.imdb_id = metadata['externals'].get('imdb') or ''
+        real_show.airs = ', '.join(metadata.get('schedule', {}).get('days', []))
+        real_show._location = str(directory / 'shows' / f'tvmaze-{metadata["id"]}')
+        Path(real_show._location).mkdir(parents=True, exist_ok=True)
+        real_show._show_lists = 'series'
+        real_show._last_update_indexer = date.today().toordinal()
+        real_show.save_to_db()
+        real_show.externals = {'tvmaze_id': metadata['id'], 'tvdb_id': metadata['externals']['thetvdb'],
+                               'imdb_id': real_show.imdb_id}
+        real_show._save_externals_to_db()
+        app.showList.append(real_show)
+        for kind in (image_cache.POSTER, image_cache.BANNER):
+            target = Path(image_cache.get_path(kind, real_show))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            label = 'poster' if kind == image_cache.POSTER else 'banner'
+            shutil.copyfile(fixture['artwork'][label]['localPath'], target)
+
     columns = ['indexer', 'showid', 'indexerid', 'season', 'episode', 'name', 'description',
                'airdate', 'status', 'quality', 'location', 'file_size', 'subtitles',
                'subtitles_searchcount', 'subtitles_lastsearch', 'hasnfo', 'hastbn',
                'release_name', 'is_proper', 'absolute_number', 'version', 'release_group',
                'manually_searched', 'watched', 'scene_season', 'scene_episode', 'scene_absolute_number']
     rows = []
-    for show in app.showList:
+    for show in synthetic_shows:
         for episode in range(1, episode_count + 1):
             rows.append((show.indexer, show.series_id, show.series_id * 100 + episode,
                          (episode - 1) // 10 + 1, (episode - 1) % 10 + 1,
@@ -155,6 +193,13 @@ def seed(app, directory, count, episode_count):
                          (date(2020, 1, 1) + timedelta(days=episode * 7)).toordinal(),
                          SKIPPED, 0, '', 0, '', 0, '0001-01-01 00:00:00', 0, 0, '', 0,
                          episode, -1, '', 0, 0, 0, 0, 0))
+    if real_show:
+        for episode, (season, number) in zip(fixture['episodes'], fixture['episodeNumbers']):
+            airdate = date.fromisoformat(episode['airdate']).toordinal() if episode.get('airdate') else 1
+            summary = html.unescape(re.sub(r'<[^>]+>', '', episode.get('summary') or ''))
+            rows.append((real_show.indexer, real_show.series_id, episode['id'], season, number,
+                         episode['name'], summary, airdate, SKIPPED, 0, '', 0, '', 0,
+                         '0001-01-01 00:00:00', 0, 0, '', 0, 0, -1, '', 0, 0, 0, 0, 0))
     with database.connection:
         database.connection.execute('DELETE FROM tv_episodes')
         database.connection.executemany(
@@ -170,7 +215,8 @@ def seed(app, directory, count, episode_count):
             'episodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes')[0]['total'],
             'skippedEpisodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status = ?', [SKIPPED])[0]['total'],
             'wantedEpisodes': 0, 'queuedJobs': queued,
-            'schedulerThreadsStarted': running, 'externalNetwork': 'blocked'}
+            'schedulerThreadsStarted': running, 'externalNetwork': 'blocked',
+            'realFixture': {'slug': real_show.slug, 'episodes': len(fixture['episodes'])} if real_show else None}
 
 
 # Only these existing, passive document routes are useful for UI inspection.
@@ -254,16 +300,21 @@ def main():
     parser.add_argument('--episodes-per-show', type=int, default=20)
     parser.add_argument('--port', type=int, default=8083)
     parser.add_argument('--seed-only', action='store_true')
+    parser.add_argument('--fixture', type=Path, help='Explicit local TVmaze fixture.json downloaded by benchmark_fixture.py')
     options = parser.parse_args()
     if options.shows < 1 or not 0 <= options.episodes_per_show <= 100:
         parser.error('Use at least one show and between 0 and 100 episodes per show')
+    fixture = None
+    if options.fixture:
+        from benchmark_fixture import load_fixture
+        fixture = load_fixture(options.fixture)
     directory = options.data_dir.resolve()
     if directory == ROOT or ROOT in directory.parents:
         parser.error('Benchmark data must live outside the repository/primary installation')
     if directory.exists() and any(directory.iterdir()) and not (directory / MARKER).exists():
         parser.error('Refusing to use an existing directory without a benchmark marker')
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / MARKER).write_text(json.dumps({'syntheticBenchmarkOnly': True, 'repository': str(ROOT)}) + '\n')
+    (directory / MARKER).write_text(json.dumps({'isolatedBenchmarkOnly': True, 'repository': str(ROOT)}) + '\n')
     with (directory / '.benchmark.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -271,7 +322,7 @@ def main():
             parser.error('This benchmark directory is already in use')
         sys.addaudithook(offline_only)
         app, _application = initialize(directory, options.port)
-        report = seed(app, directory, options.shows, options.episodes_per_show)
+        report = seed(app, directory, options.shows, options.episodes_per_show, fixture)
         if options.seed_only:
             print(json.dumps(report), flush=True)
         else:
