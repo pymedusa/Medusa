@@ -1,3 +1,4 @@
+import { ShowNetwork } from "./ShowNetwork";
 import { AppLink } from "../../components/AppLink";
 import type { Show } from "../../lib/types";
 import { ShowQuality } from "./ShowQuality";
@@ -38,7 +39,7 @@ export function ShowCard({
             {stats
               ? `${stats.epDownloaded}${stats.epSnatched ? `+${stats.epSnatched}` : ""} / ${stats.epTotal} · `
               : ""}
-            {show.network}
+            <ShowNetwork network={show.network} />
           </p>
           {quality?.allowed && <ShowQuality values={quality.allowed} />}
         </div>

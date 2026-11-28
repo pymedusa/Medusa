@@ -1,5 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLibraryTable } from "./use-library-table";
+import { LibraryColumns } from "./LibraryColumns";
+import { ShowNetwork } from "./ShowNetwork";
+import { ShowExternalLinks } from "./ShowExternalLinks";
 import { AppLink } from "../../components/AppLink";
 import { api, webRoot } from "../../lib/api";
 import type { Show } from "../../lib/types";
@@ -28,7 +31,11 @@ export function LibraryTable({
   layout?: string;
   stats: Record<string, ShowStats>;
 }) {
-  const [sort, setSort] = useState({ key: "Show", direction: 1 });
+  const { sort, sortBy, hidden, toggleColumn, filters, setFilter } = useLibraryTable(
+    layout,
+    columns,
+  );
+  const visibleColumns = columns.filter((column) => !hidden.includes(column));
   const qualities = useQuery({
     queryKey: ["quality-constants"],
     queryFn: () =>
@@ -69,33 +76,49 @@ export function LibraryTable({
         return Array.isArray(show.xemNumbering) && show.xemNumbering.length ? "yes" : "no";
     }
   }
-  const sorted = [...shows].sort(
-    (a, b) =>
-      String(value(a, sort.key)).localeCompare(String(value(b, sort.key)), undefined, {
-        numeric: true,
-      }) * sort.direction,
-  );
+  const sorted = shows
+    .filter((show) =>
+      Object.entries(filters).every(([column, filter]) =>
+        String(value(show, column)).toLowerCase().includes(filter.toLowerCase()),
+      ),
+    )
+    .sort(
+      (a, b) =>
+        String(value(a, sort.key)).localeCompare(String(value(b, sort.key)), undefined, {
+          numeric: true,
+        }) * sort.direction,
+    );
   return (
     <div className={`table-scroll legacy-library-table layout-${layout}`}>
+      <LibraryColumns columns={columns} hidden={hidden} onToggle={toggleColumn} />
       <table>
         <thead>
           <tr>
-            {columns.map((column) => (
+            {visibleColumns.map((column) => (
               <th
                 key={column}
                 aria-sort={
                   sort.key === column ? (sort.direction === 1 ? "ascending" : "descending") : "none"
                 }
               >
-                <button
-                  type="button"
-                  className="plain-button"
-                  onClick={() =>
-                    setSort({ key: column, direction: sort.key === column ? -sort.direction : 1 })
-                  }
-                >
+                <button type="button" className="plain-button" onClick={() => sortBy(column)}>
                   {column}
                 </button>
+              </th>
+            ))}
+          </tr>
+          <tr>
+            {visibleColumns.map((column) => (
+              <th key={column}>
+                {["Show", "Network", "Indexer", "Quality", "Active", "Status", "Xem"].includes(
+                  column,
+                ) && (
+                  <input
+                    aria-label={`Filter ${column}`}
+                    value={filters[column] ?? ""}
+                    onChange={(event) => setFilter(column, event.target.value)}
+                  />
+                )}
               </th>
             ))}
           </tr>
@@ -103,7 +126,7 @@ export function LibraryTable({
         <tbody>
           {sorted.map((show) => (
             <tr key={show.id.slug}>
-              {columns.map((column) => (
+              {visibleColumns.map((column) => (
                 <td key={column}>
                   {column === "Show" ? (
                     <AppLink href={showPath(show.id.slug)}>
@@ -118,6 +141,10 @@ export function LibraryTable({
                         {show.title}
                       </span>
                     </AppLink>
+                  ) : column === "Network" ? (
+                    <ShowNetwork network={show.network} />
+                  ) : column === "Indexer" ? (
+                    <ShowExternalLinks show={show} />
                   ) : column === "Downloads" ? (
                     <span className="show-downloads">
                       <progress

@@ -1,3 +1,4 @@
+import { useShowSpecials } from "./use-show-specials";
 import { EpisodeSubtitles } from "./EpisodeSubtitles";
 import { SceneNumberingForm } from "./SceneNumberingForm";
 import { AppLink } from "../../components/AppLink";
@@ -17,6 +18,7 @@ export function EpisodesPanel({
   anime?: boolean;
   subtitles?: boolean;
 }) {
+  const { showSpecials } = useShowSpecials();
   const client = useQueryClient();
   const episodes = useQuery({ queryKey: ["episodes", slug], queryFn: () => getEpisodes(slug) });
   const [season, setSeason] = useState("all");
@@ -55,7 +57,9 @@ export function EpisodesPanel({
     },
   });
   const visible = (episodes.data ?? []).filter(
-    (episode) => season === "all" || episode.season === Number(season),
+    (episode) =>
+      (showSpecials || episode.season !== 0) &&
+      (season === "all" || episode.season === Number(season)),
   );
   const seasons = [...new Set(episodes.data?.map((episode) => episode.season))].sort(
     (a, b) => b - a,
@@ -161,8 +165,15 @@ export function EpisodesPanel({
             </tr>
           </thead>
           <tbody>
-            {visible.map((episode) => (
-              <tr key={episode.slug}>
+            {visible.map((episode, index) => (
+              <tr
+                key={episode.slug}
+                id={
+                  visible.findIndex((item) => item.season === episode.season) === index
+                    ? `season-${episode.season}`
+                    : undefined
+                }
+              >
                 <td>
                   <input
                     aria-label={`Select ${episode.slug} ${episode.title}`}

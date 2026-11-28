@@ -376,3 +376,97 @@
         opacity: 1;
     }
 }
+.library-column-chooser {
+    position: relative;
+    width: max-content;
+    margin-left: auto;
+    font-size: 12px;
+}
+.library-column-chooser summary {
+    cursor: pointer;
+    padding: 4px 8px;
+}
+.library-column-chooser > div {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    display: grid;
+    background: var(--surface, #333);
+    border: 1px solid var(--line, #555);
+    min-width: 150px;
+    padding: 8px;
+}
+.library-column-chooser label {
+    display: flex;
+    gap: 6px;
+    white-space: nowrap;
+}
+.legacy-library-table th input {
+    width: 100%;
+    min-width: 50px;
+    max-width: 200px;
+}
+.external-ids {
+    display: inline-flex;
+    gap: 3px;
+    vertical-align: middle;
+}
+.show-metadata-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 8px;
+}
+.show-rating {
+    color: #d8ad39;
+}
+.show-summary-columns {
+    display: flex;
+    align-items: start;
+    gap: 20px;
+}
+.show-summary-columns .summaryTable {
+    flex: 1;
+}
+.show-status-flags th,
+.show-status-flags td {
+    border: 0;
+    padding: 2px 3px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.show-status-flags th {
+    text-align: left;
+}
+.show-status-flags button {
+    padding: 0;
+    min-height: 16px;
+    line-height: 1;
+}
+.show-season-navigation {
+    display: flex;
+    justify-content: flex-end;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin: -8px 0 12px;
+    font-size: 13px;
+}
+.show-season-navigation nav a {
+    padding: 0 5px;
+    border-right: 1px solid var(--line, #555);
+}
+.show-season-navigation nav a:last-child {
+    border: 0;
+}
+.show-network-image {
+    object-fit: contain;
+    vertical-align: middle;
+}
+@media (max-width: 767px) {
+    .show-summary-columns {
+        flex-direction: column;
+    }
+    .show-season-navigation {
+        justify-content: flex-start;
+    }
+}

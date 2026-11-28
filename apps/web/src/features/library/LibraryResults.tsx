@@ -36,7 +36,8 @@ export function LibraryResults({
       </p>
     );
   if (!shows.length) return <p className="library-empty">No shows match your filter.</p>;
-  if (layout !== "poster") return <LibraryTable shows={shows} layout={layout} stats={stats} />;
+  if (layout !== "poster")
+    return <LibraryTable key={layout} shows={shows} layout={layout} stats={stats} />;
   return (
     <div
       className={`legacy-poster-grid layout-${layout}`}

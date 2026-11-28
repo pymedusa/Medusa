@@ -1,3 +1,5 @@
+import { ShowExternalLinks } from "./ShowExternalLinks";
+import { ShowFlags } from "./ShowFlags";
 import { useState } from "react";
 import { AppLink } from "../../components/AppLink";
 import { ShowPoster } from "./ShowPoster";
@@ -15,7 +17,18 @@ export function ShowSummary({ show }: { show: LibraryShow }) {
         <div className="show-summary-banner">
           <ShowPoster slug={show.id.slug} title={show.title} type="banner" />
         </div>
-        {show.runtime && <p>{show.runtime} minutes</p>}
+        <div className="show-metadata-badges">
+          {show.rating?.imdb && (
+            <span
+              className="show-rating"
+              title={`${show.rating.imdb.rating} / 10 Stars, ${show.rating.imdb.votes} Votes`}
+            >
+              <span aria-hidden="true">★</span> {show.rating.imdb.rating}/10
+            </span>
+          )}
+          {show.year?.start && <span>({show.year.start})</span>}{" "}
+          {show.runtime && <span>{show.runtime} minutes</span>} <ShowExternalLinks show={show} />
+        </div>
         <ul className="show-genres">
           {show.genres?.map((genre) => (
             <li key={genre}>
@@ -27,48 +40,51 @@ export function ShowSummary({ show }: { show: LibraryShow }) {
             </li>
           ))}
         </ul>
-        <table className="summaryTable">
-          <tbody>
-            {plot && (
-              <tr>
-                <td colSpan={2} className="show-plot">
-                  {expanded || plot.length <= 250 ? plot : `${plot.slice(0, 250)}…`}
-                  {plot.length > 250 && (
-                    <button
-                      type="button"
-                      className="plain-button"
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      {expanded ? "show less" : "show more"}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            )}
-            <tr>
-              <th scope="row">Allowed Qualities:</th>
-              <td>
-                <ShowQuality values={show.config.qualities?.allowed ?? []} />
-              </td>
-            </tr>
-            {!!show.config.qualities?.preferred.length && (
-              <tr>
-                <th scope="row">Preferred Qualities:</th>
-                <td>
-                  <ShowQuality values={show.config.qualities.preferred} />
-                </td>
-              </tr>
-            )}
-            {rows
-              .filter(([, value]) => value)
-              .map(([label, value]) => (
-                <tr key={label}>
-                  <th scope="row">{label}</th>
-                  <td>{value}</td>
+        <div className="show-summary-columns">
+          <table className="summaryTable">
+            <tbody>
+              {plot && (
+                <tr>
+                  <td colSpan={2} className="show-plot">
+                    {expanded || plot.length <= 250 ? plot : `${plot.slice(0, 250)}…`}
+                    {plot.length > 250 && (
+                      <button
+                        type="button"
+                        className="plain-button"
+                        onClick={() => setExpanded(!expanded)}
+                      >
+                        {expanded ? "show less" : "show more"}
+                      </button>
+                    )}
+                  </td>
                 </tr>
-              ))}
-          </tbody>
-        </table>
+              )}
+              <tr>
+                <th scope="row">Allowed Qualities:</th>
+                <td>
+                  <ShowQuality values={show.config.qualities?.allowed ?? []} />
+                </td>
+              </tr>
+              {!!show.config.qualities?.preferred.length && (
+                <tr>
+                  <th scope="row">Preferred Qualities:</th>
+                  <td>
+                    <ShowQuality values={show.config.qualities.preferred} />
+                  </td>
+                </tr>
+              )}
+              {rows
+                .filter(([, value]) => value)
+                .map(([label, value]) => (
+                  <tr key={label}>
+                    <th scope="row">{label}</th>
+                    <td>{value}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+          <ShowFlags show={show} />
+        </div>
       </div>
     </div>
   );

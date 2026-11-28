@@ -1,3 +1,5 @@
+import { LibraryTable } from "./LibraryTable";
+import { SeasonNavigation } from "./SeasonNavigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -209,4 +211,63 @@ it("selects manual subtitles using the legacy picked_id parameter", async () => 
     2,
     "home/manualSearchSubtitles?showslug=tvdb123&season=1&episode=2&picked_id=sub-7",
   );
+});
+
+it("filters library columns and retains original column preference cookies", async () => {
+  apiMock.mockResolvedValue({ qualities: { values: [] } });
+  const user = userEvent.setup();
+  renderFeature(
+    <LibraryTable
+      layout="simple"
+      stats={{}}
+      shows={[
+        { id: { slug: "tvdb123" }, title: "First Show", network: "BBC One" },
+        { id: { slug: "tvdb456" }, title: "Second Show", network: "HBO" },
+      ]}
+    />,
+  );
+  await user.type(screen.getByLabelText("Filter Network"), "BBC");
+  expect(screen.getByRole("link", { name: "First Show" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Second Show" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "tvdb" })).toHaveAttribute(
+    "href",
+    "https://www.thetvdb.com/dereferrer/series/123",
+  );
+  expect(screen.getByRole("img", { name: "BBC One" })).toHaveAttribute(
+    "src",
+    "/images/network/bbc-one.png",
+  );
+  await user.click(screen.getByText("Columns", { selector: "summary" }));
+  await user.click(screen.getByRole("checkbox", { name: "Network" }));
+  expect(screen.queryByLabelText("Filter Network")).not.toBeInTheDocument();
+  expect(document.cookie).toContain("home-simple-Network=true");
+  document.cookie = "home-simple-Network=; path=/; max-age=0";
+});
+it("persists the original specials preference and exposes season anchors", async () => {
+  apiMock.mockImplementation(async (path, options) => {
+    if (path === "config/layout") return { show: { specials: false, showListOrder: ["Series"] } };
+    if (path === "config/main" && options?.method === "PATCH") return {};
+    if (path.startsWith("series/tvdb123/episodes"))
+      return [
+        { slug: "s00e01", season: 0, episode: 1, title: "Special", status: "Skipped" },
+        { slug: "s01e01", season: 1, episode: 1, title: "Pilot", status: "Skipped" },
+      ];
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  const user = userEvent.setup();
+  renderFeature(
+    <>
+      <SeasonNavigation slug="tvdb123" />
+      <EpisodesPanel slug="tvdb123" />
+    </>,
+  );
+  await screen.findByRole("button", { name: "Show" });
+  expect(screen.queryByLabelText("Select s00e01 Special")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Show" }));
+  expect(await screen.findByLabelText("Select s00e01 Special")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Specials" })).toHaveAttribute("href", "#season-0");
+  expect(apiMock).toHaveBeenCalledWith("config/main", {
+    method: "PATCH",
+    body: JSON.stringify({ layout: { show: { specials: true, showListOrder: ["Series"] } } }),
+  });
 });

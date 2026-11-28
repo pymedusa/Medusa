@@ -33,6 +33,11 @@ export interface LibraryShow {
   genres?: string[];
   airs?: string;
   runtime?: number;
+  year?: { start?: number };
+  rating?: { imdb?: { rating: number | string; votes: number | string } };
+  externals?: Record<string, string | number>;
+  imdbInfo?: { imdbId?: string };
+  xemNumbering?: unknown[];
   config: {
     paused?: boolean;
     location?: string;

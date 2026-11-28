@@ -1,3 +1,4 @@
+import { SeasonNavigation } from "./SeasonNavigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -88,6 +89,7 @@ export function ShowPage({ slug, mode }: { slug: string; mode?: string }) {
         <AppLink href={showPath(slug, "testRename")}>Preview Rename</AppLink>
       </nav>
       <h1>{mode === "edit" ? `Edit ${current.title}` : current.title}</h1>
+      {mode !== "edit" && <SeasonNavigation slug={slug} />}
       {action.error && (
         <p className="error" role="alert">
           {errorText(action.error)}
