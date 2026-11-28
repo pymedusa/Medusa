@@ -60,9 +60,10 @@ class EpisodeUpdater(object):
         ).toordinal()
 
         episodes_from_db = main_db_con.select(
-            'SELECT indexer, showid, airdate, season, episode '
-            'FROM tv_episodes '
-            'WHERE status = ? AND (airdate <= ? and airdate > 1)',
+            'SELECT e.indexer, e.showid, e.airdate, e.season, e.episode '
+            'FROM tv_episodes e JOIN tv_shows s '
+            'ON s.indexer = e.indexer AND s.indexer_id = e.showid '
+            'WHERE e.status = ? AND e.airdate <= ? AND e.airdate > 1 AND s.paused = 0',
             [common.UNAIRED, cur_date]
         )
 
@@ -73,7 +74,7 @@ class EpisodeUpdater(object):
             indexer_id = db_episode['indexer']
             series_id = db_episode['showid']
             try:
-                if not series_obj or series_id != series_obj.indexerid:
+                if not series_obj or (series_id, indexer_id) != (series_obj.indexerid, series_obj.indexer):
                     series_obj = Show.find_by_id(app.showList, indexer_id, series_id)
 
                 # for when there is orphaned series in the database but not loaded into our show list
