@@ -1,3 +1,4 @@
+import { numericSettingLimits } from "./setting-limits";
 import { settingOptionDependency } from "./setting-options";
 import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
@@ -53,7 +54,10 @@ export function ConfigurationForm({
   for (const spec of [...specs].sort(
     (a, b) => (a.groupOrder ?? 0) - (b.groupOrder ?? 0) || (a.order ?? 10000) - (b.order ?? 10000),
   ))
-    groups.set(spec.group, [...(groups.get(spec.group) ?? []), spec]);
+    groups.set(spec.group, [
+      ...(groups.get(spec.group) ?? []),
+      { ...spec, ...numericSettingLimits(spec, data) },
+    ]);
   const groupDescriptions: Record<string, string> = descriptions;
   return (
     <form

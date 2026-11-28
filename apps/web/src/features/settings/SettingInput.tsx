@@ -1,3 +1,4 @@
+import { numericSettingLimits } from "./setting-limits";
 import { SettingSelect } from "./SettingSelect";
 import { ServerPathInput } from "../../components/ServerPathInput";
 import { ThemeSelect } from "./ThemeSelect";
@@ -109,6 +110,7 @@ export function SettingInput({ id, spec, value, onChange, onBlur, optionContext 
         aria-describedby={`${id}-hint`}
       />
     );
+  const limits = numericSettingLimits(spec);
   const secret = /password|api.?key|token|secret|passkey|\.pass$|\.pin$/i.test(spec.path);
   const type = secret ? "password" : ["integer", "number"].includes(spec.type) ? "number" : "text";
   return (
@@ -116,7 +118,9 @@ export function SettingInput({ id, spec, value, onChange, onBlur, optionContext 
       id={id}
       type={type}
       aria-label={spec.label}
-      step={spec.type === "integer" ? 1 : "any"}
+      min={limits.min}
+      max={limits.max}
+      step={limits.step ?? (spec.type === "integer" ? 1 : "any")}
       value={String(value)}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}

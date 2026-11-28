@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { numericSettingLimits } from "./setting-limits";
 import catalog from "./fields.json";
 
 export type ConfigObject = Record<string, unknown>;
@@ -14,6 +15,9 @@ export type FieldSpec = {
   order?: number;
   groupOrder?: number;
   id?: string;
+  min?: number;
+  max?: number;
+  step?: number;
 };
 export const fields: FieldSpec[] = catalog;
 export const formSchema = z.object({
@@ -98,6 +102,11 @@ export function changedPatch(
         throw new Error(
           `${spec.label} must be a valid ${spec.type === "integer" ? "whole number" : "number"}.`,
         );
+      const limits = numericSettingLimits(spec, data);
+      if (limits.min !== undefined && checked.data < limits.min)
+        throw new Error(`${spec.label} must be at least ${limits.min}.`);
+      if (limits.max !== undefined && checked.data > limits.max)
+        throw new Error(`${spec.label} must be at most ${limits.max}.`);
       value = checked.data;
     }
     if (spec.path === "logs.custom") {

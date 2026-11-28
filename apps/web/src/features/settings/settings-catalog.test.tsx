@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { numericSettingLimits } from "./setting-limits";
 import { ConfigurationForm } from "./ConfigurationForm";
 import {
   fields,
@@ -88,13 +89,20 @@ it.each(sections)(
           spec.type === "integer" || spec.type === "number" ? Number(option!.value) : option!.value,
         );
       } else {
+        const limits = numericSettingLimits(spec, data);
+        let numericValue = Math.min(
+          limits.max ?? Infinity,
+          Math.max(limits.min ?? -Infinity, spec.type === "integer" ? 2 : 2.5),
+        );
+        if (numericValue === getPath(data, spec.path))
+          numericValue = limits.min ?? numericValue + 1;
         const value =
           spec.type === "list"
             ? "  first item  \nsecond item\n"
             : spec.type === "integer"
-              ? "2"
+              ? String(numericValue)
               : spec.type === "number"
-                ? "2.5"
+                ? String(numericValue)
                 : "changed fixture";
         fireEvent.change(input!, { target: { value } });
         setPath(
@@ -103,9 +111,9 @@ it.each(sections)(
           spec.type === "list"
             ? ["first item", "second item"]
             : spec.type === "integer"
-              ? 2
+              ? numericValue
               : spec.type === "number"
-                ? 2.5
+                ? numericValue
                 : value,
         );
       }
