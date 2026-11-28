@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Run an isolated, offline Medusa UI benchmark with real SQLite/Series data.
+
+Example (from the repository root):
+    .venv/bin/python scripts/benchmark_library.py
+
+The default library contains 1,000 paused shows and 20 skipped episodes per show.
+No application schedulers or event workers are started. This helper never reads
+an existing installation's config or database. Stop it with Ctrl-C; its marked
+benchmark directory can be reused by the same command.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import ipaddress
+import json
+import locale
+import os
+import shutil
+import signal
+import sys
+import time
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MARKER = '.medusa-ui-benchmark.json'
+
+
+def offline_only(event, args):
+    """Prevent provider/metadata access even if a read endpoint tries it."""
+    if event == 'socket.getaddrinfo':
+        host = args[0]
+    elif event == 'socket.connect' and isinstance(args[1], tuple):
+        host = args[1][0]
+    else:
+        return
+    try:
+        local = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        local = host == 'localhost'
+    if not local:
+        raise OSError('External network access is disabled in the UI benchmark')
+
+
+def initialize(directory, port):
+    """Load isolated defaults and schemas without starting application workers."""
+    sys.path.insert(0, str(ROOT))
+    from medusa import app
+    # Establish the normal domain import order before server imports.
+    import medusa.tv  # noqa: F401
+    from configobj import ConfigObj
+    from medusa.__main__ import Application
+    from medusa.themes import read_themes
+
+    app.PROG_DIR = str(ROOT)
+    app.DATA_DIR = str(directory)
+    app.DATA_ROOT = str(ROOT / 'themes')
+    app.CONFIG_FILE = str(directory / 'config.ini')
+    app.PID = os.getpid()
+    app.LOCALE = locale.getlocale()
+    app.MY_ARGS = ['benchmark_library.py']
+    app.AVAILABLE_THEMES = read_themes()
+    app.CFG = ConfigObj(app.CONFIG_FILE, encoding='UTF-8', default_encoding='UTF-8')
+    # Enforce offline defaults on every run, including reused benchmark configs.
+    general = app.CFG.setdefault('General', {})
+    general.update({
+        'web_host': '127.0.0.1', 'web_port': port, 'web_root': '',
+        'web_username': '', 'web_password': '', 'launch_browser': 0,
+        'use_nzbs': 0, 'use_torrents': 0, 'use_download_handler': 0,
+        'auto_update': 0, 'download_propers': 0, 'process_automatically': 0,
+        'root_dirs': '', 'branch': 'master', 'cache_dir': 'cache',
+        'log_dir': 'Logs', 'git_reset': 0,
+    })
+    application = Application()
+    app.instance = application
+    application.initialize(console_logging=False)
+    app.THEME_DATA_ROOT = str(ROOT / 'themes' / app.THEME_NAME)
+    app.USE_NZBS = False
+    app.USE_TORRENTS = False
+    app.USE_DOWNLOAD_HANDLER = False
+    app.PROCESS_AUTOMATICALLY = False
+    app.USE_SUBTITLES = False
+    app.USE_TRAKT = False
+    app.DOWNLOAD_PROPERS = False
+    app.ROOT_DIRS = [0, str(directory / 'shows')]
+    for name, scheduler in vars(app).items():
+        if name.endswith('_scheduler') and scheduler is not None:
+            scheduler.enable = False
+            scheduler.silent = True
+            assert not scheduler.is_alive(), name
+    # Deliberately never call Application.start(), start_threads(), or the event worker.
+    return app, application
+
+
+def seed(app, directory, count, episode_count):
+    """Populate real Series/episode records and verify all download work is disabled."""
+    from medusa import db, image_cache, network_timezones
+    from medusa.common import SKIPPED, SD
+    from medusa.indexers.config import INDEXER_TVDBV2
+    from medusa.tv import Series
+
+    database = db.DBConnection()
+    existing = database.select('SELECT COUNT(*) AS total FROM tv_shows')[0]['total']
+    if existing > count:
+        raise RuntimeError('Existing benchmark has more shows; choose a new --data-dir')
+    if database.select("SELECT COUNT(*) AS total FROM tv_shows WHERE show_name NOT LIKE 'Benchmark Show %'")[0]['total']:
+        raise RuntimeError('Refusing to reseed non-benchmark shows')
+    app.showList = []
+    network_timezones.network_dict = {f'Benchmark Network {n}': 'UTC' for n in range(1, 9)}
+    posters = Path(app.CACHE_DIR) / 'images' / 'tvdb'
+    posters.mkdir(parents=True, exist_ok=True)
+    placeholder = ROOT / 'themes' / 'dark' / 'assets' / 'img' / 'poster-dark.jpg'
+    for number in range(1, count + 1):
+        show = Series(INDEXER_TVDBV2, 900000000 + number, lang='en', quality=SD)
+        show.name = f'Benchmark Show {number:04d}'
+        show.paused = 1
+        show.default_ep_status = SKIPPED
+        show.subtitles = 0
+        show.scene = 0
+        show.network = f'Benchmark Network {(number - 1) % 8 + 1}'
+        show.genre = ('Drama|Mystery', 'Comedy|Family', 'Documentary', 'Science-Fiction|Adventure')[number % 4]
+        show.classification = 'Scripted'
+        show.runtime = 45
+        show.status = 'Ended' if number % 3 == 0 else 'Continuing'
+        show.start_year = 2000 + number % 25
+        show.plot = f'Synthetic benchmark metadata for show {number:04d}. This show is paused and every episode is skipped.'
+        show._location = str(directory / 'shows' / show.name)
+        Path(show._location).mkdir(parents=True, exist_ok=True)
+        show._show_lists = 'series'
+        show._last_update_indexer = date.today().toordinal()
+        show.save_to_db()
+        app.showList.append(show)
+        for kind in (image_cache.POSTER, image_cache.BANNER):
+            target = Path(image_cache.get_path(kind, show))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                shutil.copyfile(placeholder, target)
+        if number % 250 == 0:
+            print(f'Seeded {number}/{count} paused shows', flush=True)
+
+    columns = ['indexer', 'showid', 'indexerid', 'season', 'episode', 'name', 'description',
+               'airdate', 'status', 'quality', 'location', 'file_size', 'subtitles',
+               'subtitles_searchcount', 'subtitles_lastsearch', 'hasnfo', 'hastbn',
+               'release_name', 'is_proper', 'absolute_number', 'version', 'release_group',
+               'manually_searched', 'watched', 'scene_season', 'scene_episode', 'scene_absolute_number']
+    rows = []
+    for show in app.showList:
+        for episode in range(1, episode_count + 1):
+            rows.append((show.indexer, show.series_id, show.series_id * 100 + episode,
+                         (episode - 1) // 10 + 1, (episode - 1) % 10 + 1,
+                         f'Benchmark Episode {episode:02d}', 'Synthetic episode; intentionally skipped.',
+                         (date(2020, 1, 1) + timedelta(days=episode * 7)).toordinal(),
+                         SKIPPED, 0, '', 0, '', 0, '0001-01-01 00:00:00', 0, 0, '', 0,
+                         episode, -1, '', 0, 0, 0, 0, 0))
+    with database.connection:
+        database.connection.execute('DELETE FROM tv_episodes')
+        database.connection.executemany(
+            f'INSERT INTO tv_episodes ({",".join(columns)}) VALUES ({",".join("?" for _ in columns)})', rows)
+    assert database.select('SELECT COUNT(*) AS total FROM tv_shows WHERE paused != 1')[0]['total'] == 0
+    assert database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status != ?', [SKIPPED])[0]['total'] == 0
+    schedulers = [value for name, value in vars(app).items()
+                  if name.endswith('_scheduler') and value is not None]
+    running = sum(worker.is_alive() for worker in schedulers)
+    queued = sum(len(getattr(worker.action, 'queue', [])) for worker in schedulers)
+    assert not running and not queued and not app.events.is_alive()
+    return {'shows': len(app.showList), 'pausedShows': sum(bool(show.paused) for show in app.showList),
+            'episodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes')[0]['total'],
+            'skippedEpisodes': database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE status = ?', [SKIPPED])[0]['total'],
+            'wantedEpisodes': 0, 'queuedJobs': queued,
+            'schedulerThreadsStarted': running, 'externalNetwork': 'blocked'}
+
+
+def serve(app, directory, port, report):
+    """Serve the existing FastAPI/React application with benchmark-only write guards."""
+    from fastapi.responses import JSONResponse
+    from medusa.server.core import AppWebServer
+
+    server = AppWebServer({'data_root': str(ROOT / 'themes'), 'port': port,
+                           'host': '127.0.0.1', 'web_root': '', 'enable_https': False,
+                           'https_cert': '', 'https_key': ''})
+
+    @server.app.middleware('http')
+    async def benchmark_read_only(request, call_next):
+        if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            # Layout switches are useful for comparing poster/banner/table rendering.
+            if request.method == 'PATCH' and request.url.path.rstrip('/') == '/api/v2/config/main':
+                payload = await request.json()
+                if isinstance(payload, dict) and set(payload) == {'layout'}:
+                    return await call_next(request)
+            return JSONResponse({'error': 'Benchmark library is read-only; background jobs are disabled.'}, status_code=403)
+        if request.url.path.rstrip('/') in ('/home/update', '/home/restart', '/home/shutdown'):
+            return JSONResponse({'error': 'System operations are disabled in the benchmark.'}, status_code=403)
+        return await call_next(request)
+
+    server.start()
+    if not server.ready.wait(30) or server.startup_error:
+        raise RuntimeError(f'Benchmark server did not start: {server.startup_error}')
+    report.update(url=f'http://127.0.0.1:{port}/home/', pid=os.getpid(), dataDir=str(directory))
+    (directory / 'benchmark-report.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report), flush=True)
+    stop = False
+
+    def shutdown(_signum, _frame):
+        nonlocal stop
+        stop = True
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+    try:
+        while not stop and server.is_alive():
+            time.sleep(0.5)
+    finally:
+        server.shutDown()
+        server.join(timeout=10)
+
+
+def main():
+    """Validate the isolated directory, seed it, and optionally run the web server."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data-dir', type=Path, default=Path('/tmp/medusa-benchmark-1000'))
+    parser.add_argument('--shows', type=int, default=1000)
+    parser.add_argument('--episodes-per-show', type=int, default=20)
+    parser.add_argument('--port', type=int, default=8083)
+    parser.add_argument('--seed-only', action='store_true')
+    options = parser.parse_args()
+    if options.shows < 1 or not 0 <= options.episodes_per_show <= 100:
+        parser.error('Use at least one show and between 0 and 100 episodes per show')
+    directory = options.data_dir.resolve()
+    if directory == ROOT or ROOT in directory.parents:
+        parser.error('Benchmark data must live outside the repository/primary installation')
+    if directory.exists() and any(directory.iterdir()) and not (directory / MARKER).exists():
+        parser.error('Refusing to use an existing directory without a benchmark marker')
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / MARKER).write_text(json.dumps({'syntheticBenchmarkOnly': True, 'repository': str(ROOT)}) + '\n')
+    with (directory / '.benchmark.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parser.error('This benchmark directory is already in use')
+        sys.addaudithook(offline_only)
+        app, _application = initialize(directory, options.port)
+        report = seed(app, directory, options.shows, options.episodes_per_show)
+        if options.seed_only:
+            print(json.dumps(report), flush=True)
+        else:
+            serve(app, directory, options.port, report)
+
+
+if __name__ == '__main__':
+    main()
