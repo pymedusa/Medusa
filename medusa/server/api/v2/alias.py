@@ -7,7 +7,6 @@ from medusa.server.api.v2.base import ApiController
 from medusa.tv.series import SeriesIdentifier
 
 
-
 class AliasHandler(ApiController):
     """Alias request handler."""
 
@@ -76,6 +75,17 @@ class AliasHandler(ApiController):
         if sql_where:
             sql_base += ' WHERE ' + ' AND '.join([where + ' = ? ' for where in sql_where])
 
+        total = None
+        ordering = self._get_sort(default='id') if identifier is None else None
+        # Only the numeric identity is directly equivalent to the serialized
+        # sort key. Computed/nullable fields retain the existing Python path.
+        if identifier is None and (not ordering or all(field == 'id' for field, _ in ordering)):
+            page, limit = self._get_page(), self._get_limit()
+            sql_from = sql_base[sql_base.index('FROM scene_exceptions'):]
+            total = main_db_con.select('SELECT COUNT(*) AS total ' + sql_from, params)[0]['total']
+            order_by = ', '.join('exception_id ' + ('DESC' if reverse else 'ASC') for _, reverse in ordering or [])
+            sql_base += ' ORDER BY ' + (order_by or 'rowid ASC') + ' LIMIT ? OFFSET ?'
+            params += [limit, (page - 1) * limit]
         sql_results = main_db_con.select(sql_base, params)
 
         data = []
@@ -89,7 +99,7 @@ class AliasHandler(ApiController):
             data.append(d)
 
         if not identifier:
-            return self._paginate(data, sort='id')
+            return self._paginate(data, sort='id', total=total)
 
         if not data:
             return self._not_found('Alias not found')
