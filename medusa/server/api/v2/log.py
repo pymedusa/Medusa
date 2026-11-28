@@ -127,7 +127,7 @@ class LogHandler(ApiController):
             reader_kwargs = dict(
                 modification_time=modification_time,
                 start_index=start,
-                max_lines=arg_limit * arg_page,
+                max_lines=arg_limit * arg_page if raw_text else arg_limit,
                 predicate=lambda li: filter_logline(
                     li,
                     min_level=min_level,

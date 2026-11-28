@@ -6,6 +6,7 @@ from collections import OrderedDict
 from collections import abc as collections_abc
 from datetime import date, datetime
 from functools import partial
+from itertools import islice
 
 from fastapi import Depends, HTTPException, Request, Response
 from fastapi.security import APIKeyHeader, APIKeyQuery, HTTPBasic, HTTPBearer
@@ -192,7 +193,7 @@ class ApiController:
         first_page = arg_page if arg_page > 0 else 1
         previous_page = None if arg_page <= 1 else arg_page - 1
         if data_generator:
-            results = list(data_generator())[:arg_limit]
+            results = list(islice(data_generator(), arg_limit))
             next_page = None if len(results) < arg_limit else arg_page + 1
             last_page = None
         else:
