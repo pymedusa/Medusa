@@ -166,6 +166,7 @@ def test_custom_template_survives_clean(show_with_db):
 
 
 def test_stale_default_is_hidden_on_read_and_removed_on_generation(show_with_db):
+    """Keep reads free of writes while preserving stale-default visibility."""
     st = search_templates_module.SearchTemplates(show_with_db)
     st.main_db_con.action(
         'INSERT INTO search_templates (template, title, indexer, series_id, season, enabled, `default`, season_search) '

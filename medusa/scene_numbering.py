@@ -49,6 +49,7 @@ class SceneNumberingContext:
     """Share mapping reads and one refresh across a batch, without a global cache."""
 
     def __init__(self, series):
+        """Keep lazily loaded mappings local to this batch and series."""
         self.series = series
         self._manual_maps = None
         self._xem_maps = None

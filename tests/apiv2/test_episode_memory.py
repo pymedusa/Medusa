@@ -275,7 +275,6 @@ def test_backlog_hydrates_only_sql_eligible_rows(episode_library, monkeypatch):
     assert set(library.show.episodes[1]) == {2, 4}
 
 
-
 def test_metadata_batch_is_scoped_to_indexer(episode_library, monkeypatch):
     """Metadata must not touch another indexer's show with the same numeric ID."""
     library = episode_library

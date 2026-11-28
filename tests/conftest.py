@@ -14,6 +14,7 @@ from github.Issue import Issue
 from github.MainClass import Github
 from github.Organization import Organization
 from github.Repository import Repository
+
 from medusa import app, cache, db
 from medusa.common import SD
 from medusa.helper.common import dateTimeFormat
