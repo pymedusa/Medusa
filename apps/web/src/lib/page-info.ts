@@ -4,9 +4,10 @@ interface PageInfo{feature:Feature;slug:string;section:string;mode?:'edit'|'exis
 const management:Record<string,string>={changeIndexer:'change-indexer',backlogOverview:'backlog',episodeStatuses:'episode-status',failedDownloads:'failed-downloads',manageSearches:'searches',massEdit:'bulk-edit',subtitleMissed:'missing-subtitles'};
 export function pageInfo(path:string,search:string):PageInfo{
  const parts=path.replace(/\/$/,'').split('/').filter(Boolean);
+ if(parts[0]==='vue'&&parts.length>1)parts.shift();
  const query=new URLSearchParams(search);
  const result:PageInfo={feature:'notFound',slug:query.get('showslug')??'',section:''};
- const simple:Record<string,Feature>={'':'library',home:'library',addRecommended:'recommended',schedule:'activity',history:'activity',downloads:'activity',news:'info',changes:'info',IRC:'info',errorlogs:'activity'};
+ const simple:Record<string,Feature>={'':'library',home:'library',vue:'library',addRecommended:'recommended',schedule:'activity',history:'activity',downloads:'activity',news:'info',changes:'info',IRC:'info',errorlogs:'activity'};
  if(parts.length<=1&&parts[0]!=='config'&&parts[0]!=='manage'&&parts[0]!=='addShows')return {...result,feature:simple[parts[0]??'']??'notFound',section:parts[0]==='changes'?'changelog':parts[0]==='errorlogs'?'errors':parts[0]??''};
  if(parts[0]==='config')return {...result,feature:'settings',section:parts[1]??'info'};
  if(parts[0]==='manage')return {...result,feature:'management',section:management[parts[1]]??'bulk-update'};

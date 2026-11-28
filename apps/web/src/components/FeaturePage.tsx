@@ -1,6 +1,5 @@
 import { lazy } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { webRoot } from '../lib/api';
 const LibraryPage=lazy(()=>import('../features/library/LibraryPage').then(module=>({default:module.LibraryPage})));
 const ShowPage=lazy(()=>import('../features/library/ShowPage').then(module=>({default:module.ShowPage})));
 const AddShowPage=lazy(()=>import('../features/library/AddShowPage').then(module=>({default:module.AddShowPage})));
@@ -17,7 +16,7 @@ import { NotFoundPage } from './NotFoundPage';
 import { pageInfo } from '../lib/page-info';
 export function FeaturePage(){
  const location=useRouterState({select:state=>state.location});
- const path=webRoot?location.pathname.slice(webRoot.length):location.pathname;
+ const path=location.pathname;
  const page=pageInfo(path,location.searchStr);
  const pages={
   library:<LibraryPage/>,

@@ -11,7 +11,7 @@
 .sub-menu{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:var(--surface);border-bottom:1px solid var(--line);padding:5px 15px;margin-top:54px}.sub-menu a{display:inline-block;padding:5px 10px;border:1px solid var(--line);border-radius:3px;background:linear-gradient(var(--raised),var(--surface));color:var(--ink);font-size:13px;min-height:30px}.app-shell:has(.sub-menu) .page{margin-top:8px}
 /* Preserve the original Medusa desktop header and home spacing. */
 .navbar-brand{padding:0}.main-nav>.header-menu:nth-child(1){width:89px}.main-nav>a:nth-child(2){width:85px}.main-nav>a:nth-child(3){width:88px}.main-nav>.header-menu:nth-child(4){width:101px}.main-nav>.header-menu:nth-child(5),.main-nav>.header-menu:nth-child(6){width:69px}
-@media(min-width:768px){.legacy-library .home-header-controls{margin-top:7px;margin-bottom:17px}.legacy-library .poster-ui-controls{margin-bottom:20px}.legacy-library .library-empty{margin-bottom:0}}
+@media(min-width:768px){.app-shell .legacy-library .home-header-controls{margin-top:7px;margin-bottom:17px}.app-shell .legacy-library .poster-ui-controls{margin-bottom:20px}.app-shell .legacy-library .library-empty{margin-bottom:0}}
 @media(max-width:767px){.main-nav>*{width:100%!important}}
 
 /* Retain the existing palette while making inline links distinguishable. */
