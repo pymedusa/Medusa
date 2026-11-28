@@ -30,7 +30,7 @@ export function LibraryCell({
               type={layout === "banner" ? "banner" : "poster"}
             />
           )}
-          <span className={layout === "banner" ? "visually-hidden" : ""}>{show.title}</span>
+          <span className={layout === "banner" ? "sr-only" : ""}>{show.title}</span>
         </AppLink>
       );
     case "Network":

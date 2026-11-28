@@ -1,0 +1,25 @@
+.banner-placeholder {
+    position: relative;
+    width: 350px;
+    max-width: 100%;
+    aspect-ratio: 5.4;
+}
+.banner-placeholder .show-poster {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.banner-placeholder-title {
+    position: absolute;
+    bottom: 3px;
+    left: 4px;
+    max-width: calc(100% - 8px);
+    padding: 1px 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: rgb(0 0 0 / 75%);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.4;
+}

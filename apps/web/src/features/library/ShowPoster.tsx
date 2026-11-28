@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { webRoot } from "../../lib/api";
+import { BannerPlaceholder } from "./BannerPlaceholder";
 
 export function ShowPoster({
   slug,
@@ -18,10 +19,12 @@ export function ShowPoster({
     ? `${webRoot}/cache/images/${encodeURIComponent(match[1] ?? "")}/${match[2]}.${type}.jpg`
     : null;
   if ((!source || failed === source) && hideWhenMissing) return null;
+  if ((!source || failed === source) && type === "banner")
+    return <BannerPlaceholder title={title} />;
   if (!source || failed === source)
     return (
       <div className="poster-placeholder" aria-hidden="true">
-        {type === "banner" ? title : title.slice(0, 1).toUpperCase()}
+        {title.slice(0, 1).toUpperCase()}
       </div>
     );
   return (
