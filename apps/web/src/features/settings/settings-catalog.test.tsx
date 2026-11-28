@@ -138,6 +138,8 @@ it.each(sections)(
     expect(data).toEqual(initialSnapshot);
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
   },
+  // A section exercises every field in one mounted form; allow for coverage instrumentation.
+  15_000,
 );
 
 it.each(fields.filter((spec) => !bespoke.has(spec.path)))(
