@@ -1038,3 +1038,23 @@ class AddSearchTemplates(AddHistoryFDHFields):
             self.addColumn('tv_shows', 'templates', 'NUMERIC', 0)
 
         self.inc_minor_version()
+
+
+class AddSeriesLookupIndexes(AddSearchTemplates):
+    """Index episode identity, pagination, and file relationships without dropping rows."""
+
+    def test(self):
+        """Test if the version is at least 44.20."""
+        return self.connection.version >= (44, 20)
+
+    def execute(self):
+        utils.backup_database(self.connection.path, self.connection.version)
+        # Nonunique indexes intentionally preserve existing duplicate records.
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_episode_identity ON tv_episodes (indexer, showid, season, episode)'],
+            ['CREATE INDEX IF NOT EXISTS idx_episode_file ON tv_episodes (indexer, showid, season, location, episode)'],
+            ['CREATE INDEX IF NOT EXISTS idx_episode_airdate ON tv_episodes (indexer, showid, airdate, season, episode)'],
+            ['CREATE INDEX IF NOT EXISTS idx_series_identity ON tv_shows (indexer, indexer_id)'],
+            ['CREATE INDEX IF NOT EXISTS idx_xem_refresh_identity ON xem_refresh (indexer, indexer_id)'],
+            ['UPDATE db_version SET db_minor_version = 20'],
+        ])
