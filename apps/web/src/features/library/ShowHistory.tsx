@@ -1,3 +1,6 @@
+import { useMemo } from "react";
+import { RecordTable } from "../../components/RecordTable";
+import { useRecordTable, type RecordColumn } from "../../components/use-record-table";
 import { queryKeys } from "../../lib/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../lib/api";
@@ -13,6 +16,18 @@ interface HistoryEntry {
   episode: number;
   provider?: { name?: string } | string;
 }
+const columns: RecordColumn<HistoryEntry>[] = [
+  { id: "date", header: "Date", accessorFn: (entry) => entry.actionDate ?? entry.date },
+  { accessorKey: "statusName", header: "Action" },
+  {
+    id: "provider",
+    header: "Provider",
+    accessorFn: (entry) =>
+      typeof entry.provider === "string" ? entry.provider : entry.provider?.name,
+  },
+  { accessorKey: "resource", header: "Release" },
+];
+const rowId = (entry: HistoryEntry) => String(entry.id);
 export function ShowHistory({
   slug,
   season,
@@ -37,7 +52,11 @@ export function ShowHistory({
       }
     },
   });
-  const rows = query.data?.filter((entry) => entry.season === season);
+  const rows = useMemo(
+    () => (query.data ?? []).filter((entry) => entry.season === season),
+    [query.data, season],
+  );
+  const table = useRecordTable({ data: rows, columns, getRowId: rowId });
   return (
     <section className="panel">
       <h2>History</h2>
@@ -48,30 +67,9 @@ export function ShowHistory({
         </p>
       )}
       <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Action</th>
-              <th>Provider</th>
-              <th>Release</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows?.map((entry) => (
-              <tr key={entry.id}>
-                <td>{entry.actionDate ?? entry.date}</td>
-                <td>{entry.statusName}</td>
-                <td>
-                  {typeof entry.provider === "string" ? entry.provider : entry.provider?.name}
-                </td>
-                <td>{entry.resource}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RecordTable table={table} caption="Episode history" />
       </div>
-      {rows?.length === 0 && <p>No history for this selection.</p>}
+      {query.isSuccess && rows.length === 0 && <p>No history for this selection.</p>}
     </section>
   );
 }

@@ -1,3 +1,6 @@
+import type { RowSelectionState } from "@tanstack/react-table";
+import { RecordTable } from "../../components/RecordTable";
+import { useRecordTable, type RecordColumn } from "../../components/use-record-table";
 import { queryKeys } from "../../lib/query-keys";
 import { AppLink } from "../../components/AppLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -5,15 +8,53 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { errorText, json, showPath, type Episode } from "./library-data";
 
+const columns: RecordColumn<Episode>[] = [
+  {
+    id: "selection",
+    header: ({ table }) => (
+      <input
+        type="checkbox"
+        aria-label="Select all rename candidates"
+        checked={table.getIsAllRowsSelected()}
+        onChange={table.getToggleAllRowsSelectedHandler()}
+      />
+    ),
+    cell: ({ row }) => (
+      <input
+        type="checkbox"
+        aria-label={`Rename ${row.original.slug}`}
+        checked={row.getIsSelected()}
+        onChange={row.getToggleSelectedHandler()}
+      />
+    ),
+  },
+  {
+    id: "episode",
+    header: "Episode",
+    accessorFn: (episode) => `${episode.slug} · ${episode.title}`,
+  },
+  { id: "file", header: "Current file", accessorFn: (episode) => episode.file?.location },
+  { id: "path", header: "Proposed path", accessorFn: (episode) => episode.file?.properPath },
+];
+const emptyEpisodes: Episode[] = [];
+const rowId = (episode: Episode) => episode.slug;
 export function RenamePage({ slug }: { slug: string }) {
   const client = useQueryClient();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selection, setSelection] = useState<RowSelectionState>({});
   const preview = useQuery({
     queryKey: queryKeys.renamePreview({ slug }),
     enabled: false,
     queryFn: () =>
       api<Episode[]>(`series/${slug}/operation`, json("POST", { type: "TEST_RENAME" })),
   });
+  const table = useRecordTable({
+    data: preview.data ?? emptyEpisodes,
+    columns,
+    getRowId: rowId,
+    selection,
+    onSelectionChange: setSelection,
+  });
+  const selected = table.getSelectedRowModel().rows.map((row) => row.id);
   const rename = useMutation({
     mutationFn: () =>
       api(
@@ -21,7 +62,7 @@ export function RenamePage({ slug }: { slug: string }) {
         json("POST", { type: "RENAME_EPISODES", episodes: selected }),
       ),
     onSuccess: () => {
-      setSelected([]);
+      setSelection({});
       void client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) });
       void preview.refetch();
     },
@@ -38,7 +79,7 @@ export function RenamePage({ slug }: { slug: string }) {
             className="button secondary"
             disabled={preview.isFetching || rename.isPending}
             onClick={() => {
-              setSelected([]);
+              setSelection({});
               void preview.refetch();
             }}
           >
@@ -60,54 +101,7 @@ export function RenamePage({ slug }: { slug: string }) {
         )}
         {rename.isSuccess && <output className="success">Selected episodes renamed.</output>}
         <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    aria-label="Select all rename candidates"
-                    checked={!!preview.data?.length && selected.length === preview.data.length}
-                    onChange={(event) =>
-                      setSelected(
-                        event.target.checked
-                          ? (preview.data?.map((episode) => episode.slug) ?? [])
-                          : [],
-                      )
-                    }
-                  />
-                </th>
-                <th>Episode</th>
-                <th>Current file</th>
-                <th>Proposed path</th>
-              </tr>
-            </thead>
-            <tbody>
-              {preview.data?.map((episode) => (
-                <tr key={episode.slug}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Rename ${episode.slug}`}
-                      checked={selected.includes(episode.slug)}
-                      onChange={(event) =>
-                        setSelected((values) =>
-                          event.target.checked
-                            ? [...values, episode.slug]
-                            : values.filter((value) => value !== episode.slug),
-                        )
-                      }
-                    />
-                  </td>
-                  <td>
-                    {episode.slug} · {episode.title}
-                  </td>
-                  <td>{episode.file?.location}</td>
-                  <td>{episode.file?.properPath}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <RecordTable table={table} caption="Episode rename preview" />
         </div>
         {preview.isSuccess && !preview.data.length && <p>No downloaded episode files to rename.</p>}
       </div>

@@ -1,3 +1,6 @@
+import { useMemo } from "react";
+import { RecordTable } from "../../components/RecordTable";
+import { useRecordTable, type RecordColumn } from "../../components/use-record-table";
 import { queryKeys } from "../../lib/query-keys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { webRequest } from "../../lib/api";
@@ -17,6 +20,37 @@ interface SubtitleResponse {
   description?: string;
   subtitles?: Subtitle[];
 }
+interface SubtitleRow extends Subtitle {
+  download: (id: string) => void;
+  isPending: boolean;
+}
+const columns: RecordColumn<SubtitleRow>[] = [
+  { accessorKey: "filename", header: "Filename" },
+  { accessorKey: "lang", header: "Language" },
+  { accessorKey: "provider", header: "Provider" },
+  { accessorKey: "score", header: "Score" },
+  {
+    id: "missing",
+    header: "Missing Matches",
+    accessorFn: (subtitle) => subtitle.missing_guess?.join(", "),
+  },
+  {
+    id: "download",
+    header: "Download",
+    cell: ({ row }) => (
+      <button
+        type="button"
+        className="button secondary"
+        disabled={row.original.isPending}
+        onClick={() => row.original.download(row.original.id)}
+      >
+        Download subtitle
+      </button>
+    ),
+  },
+];
+
+const rowId = (subtitle: Subtitle) => `${subtitle.provider}-${subtitle.id}`;
 export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Episode }) {
   const client = useQueryClient();
   const parameters = {
@@ -43,6 +77,21 @@ export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Epi
         ? request("home/manualSearchSubtitles", { picked_id: id })
         : request("home/searchEpisodeSubtitles"),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.episodes({ slug }) }),
+  });
+  const { mutate, isPending } = download;
+  const data = useMemo(
+    () =>
+      (search.data?.subtitles ?? []).map((subtitle) => ({
+        ...subtitle,
+        download: mutate,
+        isPending,
+      })),
+    [search.data?.subtitles, mutate, isPending],
+  );
+  const table = useRecordTable({
+    data,
+    columns,
+    getRowId: rowId,
   });
   return (
     <div className="episode-subtitles">
@@ -74,39 +123,7 @@ export function EpisodeSubtitles({ slug, episode }: { slug: string; episode: Epi
       {download.isSuccess && <output>Subtitle download completed.</output>}
       {search.data?.subtitles && (
         <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Filename</th>
-                <th>Language</th>
-                <th>Provider</th>
-                <th>Score</th>
-                <th>Missing Matches</th>
-                <th>Download</th>
-              </tr>
-            </thead>
-            <tbody>
-              {search.data.subtitles.map((subtitle) => (
-                <tr key={`${subtitle.provider}-${subtitle.id}`}>
-                  <td>{subtitle.filename}</td>
-                  <td>{subtitle.lang}</td>
-                  <td>{subtitle.provider}</td>
-                  <td>{subtitle.score}</td>
-                  <td>{subtitle.missing_guess?.join(", ")}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={download.isPending}
-                      onClick={() => download.mutate(subtitle.id)}
-                    >
-                      Download subtitle
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <RecordTable table={table} caption="Subtitle search results" />
         </div>
       )}
     </div>
