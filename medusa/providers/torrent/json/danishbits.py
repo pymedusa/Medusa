@@ -40,7 +40,7 @@ class DanishbitsProvider(TorrentProvider):
 
         # Miscellaneous Options
         self.freeleech = True
-        self.session.headers['User-Agent'] = USER_AGENT
+        self._session_headers['User-Agent'] = USER_AGENT
 
         # Cache
         self.cache = tv.Cache(self)
