@@ -1,0 +1,148 @@
+"""Series lists serialize only the selected page without changing API contracts."""
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from medusa import app
+
+import pytest
+
+
+@pytest.fixture
+def series_library(monkeypatch):
+    """Distinct field names exercise the public JSON-to-Series sort mapping."""
+    shows = []
+    for identifier, title, network, paused, runtime in [
+        (1, 'Zulu', 'BBC', False, 10),
+        (2, 'Alpha', 'NBC', True, 40),
+        (3, 'Alpha', 'BBC', False, 20),
+        (4, 'Beta', 'NBC', False, 30),
+    ]:
+        show = SimpleNamespace(
+            title=title, name=title, network=network, paused=paused,
+            indexer_name='tvmaze' if identifier % 2 else 'tvdb',
+            classification='Reality' if paused else 'Scripted', status='Continuing',
+            airs='20:00', lang='en' if paused else 'nl', show_type='series',
+            episodes={1: {1: object()}}, dirty=True,
+        )
+        body = {
+            'id': {'slug': f'tvmaze{identifier}'}, 'title': title, 'name': title,
+            'indexer': show.indexer_name, 'network': network, 'type': show.classification,
+            'status': show.status, 'airs': show.airs, 'language': show.lang,
+            'showType': show.show_type, 'runtime': runtime,
+        }
+
+        def serialize(detailed=False, episodes=False, body=body):
+            return {**body, **({'size': 123} if detailed else {}),
+                    **({'seasons': [{'season': 1, 'episodes': []}]} if episodes else {})}
+
+        show.to_json = Mock(side_effect=serialize)
+        shows.append(show)
+    monkeypatch.setattr(app, 'showList', shows)
+    return shows
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(('sorting', 'expected'), [
+    (None, [2, 3, 4, 1]), ('', [1, 2, 3, 4]), ('-title', [1, 4, 2, 3]),
+    ('network,title', [3, 1, 2, 4]), ('-network,-title', [4, 2, 1, 3]),
+    ('indexer', [2, 4, 1, 3]), ('type', [2, 1, 3, 4]),
+    ('language', [2, 1, 3, 4]), ('showType', [1, 2, 3, 4]),
+])
+async def test_common_sorts_only_serialize_page(
+        series_library, http_client, create_url, auth_headers, sorting, expected):
+    """Retain stable ordering and flags without serializing off-page records."""
+    query = {'page': 2, 'limit': 2, 'detailed': 'true', 'episodes': 'true'}
+    if sorting is not None:
+        query['sort'] = sorting
+    objects = list(app.showList)
+    episode_objects = [show.episodes[1][1] for show in objects]
+    response = await http_client.get(create_url('/series', **query), **auth_headers)
+    assert response.status_code == 200
+    assert [row['id']['slug'] for row in response.json()] == [f'tvmaze{i}' for i in expected[2:]]
+    assert response.headers['X-Pagination-Count'] == '4'
+    assert response.headers['X-Pagination-Total'] == '2'
+    assert response.headers['X-Pagination-Page'] == '2'
+    assert response.headers['X-Pagination-Limit'] == '2'
+    assert 'rel="previous"' in response.headers['Link']
+    assert 'rel="last"' not in response.headers['Link']
+    assert sum(show.to_json.call_count for show in objects) == 2
+    for index, show in enumerate(objects):
+        assert app.showList[index] is show  # Never sort or replace the job-owned collection.
+        assert show.episodes[1][1] is episode_objects[index]
+        assert show.dirty
+        if show.to_json.called:
+            show.to_json.assert_called_once_with(detailed=True, episodes=True)
+    assert all('size' in row and 'seasons' in row for row in response.json())
+
+
+@pytest.mark.anyio
+async def test_paused_filter_precedes_pagination(series_library, http_client, create_url, auth_headers):
+    """Count and page the filtered collection, not all library objects."""
+    response = await http_client.get(create_url('/series', paused='false', limit=1, page=2), **auth_headers)
+    assert response.status_code == 200
+    assert [row['title'] for row in response.json()] == ['Beta']
+    assert response.headers['X-Pagination-Count'] == '3'
+    assert response.headers['X-Pagination-Total'] == '3'
+    assert series_library[3].to_json.call_count == 1
+    assert sum(show.to_json.call_count for show in series_library) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('sort', ['runtime', '-runtime,title'])
+async def test_computed_sorts_keep_full_serialization_fallback(
+        series_library, http_client, create_url, auth_headers, sort):
+    """Keep derived and mixed sorting on the existing serialized representation."""
+    response = await http_client.get(create_url('/series', sort=sort, limit=1), **auth_headers)
+    assert response.status_code == 200
+    assert response.json()[0]['runtime'] == (40 if sort.startswith('-') else 10)
+    assert all(show.to_json.call_count == 1 for show in series_library)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('query', [{'page': 99}, {'page': 2, 'paused': 'true'}])
+async def test_empty_pages_do_not_serialize_shows(series_library, http_client, create_url, auth_headers, query):
+    """Return empty results beyond the filtered collection without hydration."""
+    response = await http_client.get(create_url('/series', **query), **auth_headers)
+    assert response.status_code == 200
+    assert response.json() == []
+    assert not any(show.to_json.called for show in series_library)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('query', [{'sort': 'missing'}, {'page': 0}, {'limit': 1001}, {'page': 'bad'}])
+async def test_invalid_list_queries_keep_400(series_library, http_client, create_url, auth_headers, query):
+    """Retain validation status and error messages for invalid queries."""
+    response = await http_client.get(create_url('/series', **query), **auth_headers)
+    assert response.status_code == 400
+    assert response.json()['error'] == ('Invalid sort query parameter' if 'sort' in query else
+                                        'Invalid limit parameter' if 'limit' in query else
+                                        'Invalid page parameter')
+
+
+@pytest.mark.anyio
+async def test_empty_collection_preserves_invalid_sort_behavior(monkeypatch, http_client, create_url, auth_headers):
+    """Preserve the empty-list behavior even with an unknown sorting field."""
+    monkeypatch.setattr(app, 'showList', [])
+    response = await http_client.get(create_url('/series', sort='missing'), **auth_headers)
+    assert response.status_code == 200
+    assert response.json() == []
+    assert response.headers['X-Pagination-Count'] == '0'
+    assert response.headers['X-Pagination-Total'] == '0'
+
+
+@pytest.mark.anyio
+async def test_full_collection_retains_original_serialization_order(series_library, http_client, create_url, auth_headers):
+    """Avoid reordering DB reads when pagination cannot save serialization work."""
+    serialized = []
+    for index, show in enumerate(series_library):
+        original = show.to_json.side_effect
+
+        def tracked(index=index, original=original, **kwargs):
+            serialized.append(index)
+            return original(**kwargs)
+
+        show.to_json.side_effect = tracked
+    response = await http_client.get(create_url('/series', limit=1000), **auth_headers)
+    assert response.status_code == 200
+    assert serialized == [0, 1, 2, 3]
+    assert [row['id']['slug'] for row in response.json()] == ['tvmaze2', 'tvmaze3', 'tvmaze4', 'tvmaze1']

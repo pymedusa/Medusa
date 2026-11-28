@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from operator import attrgetter
 
 from medusa import app, ws
 from medusa.logger.adapters.style import BraceAdapter
@@ -50,11 +51,30 @@ class SeriesHandler(ApiController):
         if not series_slug:
             detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
             episodes = self._parse_boolean(self.request.query_params.get('episodes', default=False))
-            data = [
-                s.to_json(detailed=detailed, episodes=episodes)
-                for s in Series.find_series(predicate=filter_series)
-            ]
+            series = Series.find_series(predicate=filter_series)
+            # These attributes are emitted unchanged by Series.to_json. Sort the
+            # existing objects, then serialize only the requested page. Other
+            # fields retain the full JSON sorting path (including its errors).
+            sort_attributes = {
+                'title': 'title', 'name': 'name', 'indexer': 'indexer_name',
+                'network': 'network', 'type': 'classification', 'status': 'status',
+                'airs': 'airs', 'language': 'lang', 'showType': 'show_type',
+            }
+            sorting = self._get_sort(default='title')
+            if all(field in sort_attributes for field, _ in (sorting or [])):
+                page = self._get_page()
+                limit = self._get_limit()
+                start = (page - 1) * limit
+                if start or limit < len(series):
+                    for field, reverse in reversed(sorting or []):
+                        series.sort(key=attrgetter(sort_attributes[field]), reverse=reverse)
+                    data = [s.to_json(detailed=detailed, episodes=episodes)
+                            for s in series[start:start + limit]]
+                    return self._paginate(data, total=len(series))
+                # A full-library response cannot skip serialization. Retain its
+                # original access order rather than changing database locality.
 
+            data = [s.to_json(detailed=detailed, episodes=episodes) for s in series]
             return self._paginate(data, sort='title')
 
         identifier = SeriesIdentifier.from_slug(series_slug)
