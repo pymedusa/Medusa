@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ServerPathInput } from "../../components/ServerPathInput";
 export function RootDirectoryControl({
   value,
   onChange,
@@ -47,12 +48,7 @@ export function RootDirectoryControl({
         Folder path
       </label>
       <div className="toolbar">
-        <input
-          id={`${id}-add`}
-          value={path}
-          onChange={(event) => setPath(event.target.value)}
-          placeholder="/path/to/shows"
-        />
+        <ServerPathInput id={`${id}-add`} label="Folder path" value={path} onChange={setPath} />
         <button
           className="button secondary"
           type="button"

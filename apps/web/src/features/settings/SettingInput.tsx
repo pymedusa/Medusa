@@ -1,3 +1,4 @@
+import { ServerPathInput } from "../../components/ServerPathInput";
 import { RootDirectoryControl } from "./RootDirectoryControl";
 import { DefaultQualityControl } from "./DefaultQualityControl";
 import { choices, displayName, type FieldSpec } from "./configuration";
@@ -13,6 +14,32 @@ export function SettingInput({ id, spec, value, onChange, onBlur }: Props) {
     return <RootDirectoryControl id={id} value={String(value)} onChange={onChange} />;
   if (spec.path === "showDefaults.quality")
     return <DefaultQualityControl id={id} value={String(value)} onChange={onChange} />;
+  if (
+    [
+      "clients.nzb.dir",
+      "clients.rss.dir",
+      "clients.torrents.dir",
+      "clients.torrents.path",
+      "clients.torrents.seedLocation",
+      "postProcessing.defaultClientPath",
+      "postProcessing.showDownloadDir",
+      "postProcessing.ffmpeg.path",
+      "logs.logDir",
+      "webInterface.httpsCert",
+      "webInterface.httpsKey",
+    ].includes(spec.path)
+  )
+    return (
+      <ServerPathInput
+        id={id}
+        label={spec.label}
+        title={spec.label}
+        value={String(value)}
+        onChange={onChange}
+        onBlur={onBlur}
+        includeFiles={/https(Cert|Key)$/.test(spec.path)}
+      />
+    );
   if (spec.type === "boolean")
     return (
       <input

@@ -1,0 +1,60 @@
+.file-browser {
+    width: min(100%, 350px);
+}
+.file-browser-input {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+}
+.file-browser-input input {
+    min-width: 0;
+    flex: 1;
+    border-radius: 3px 0 0 3px;
+}
+.file-browser-input .button {
+    white-space: nowrap;
+    border-radius: 0 3px 3px 0;
+}
+.server-path-dialog {
+    width: min(650px, calc(100vw - 80px));
+    max-height: calc(100vh - 120px);
+    padding: 15px;
+    background: var(--surface, #333);
+    color: var(--ink, #ddd);
+    border: 1px solid var(--line, #555);
+    border-radius: 4px;
+}
+.server-path-dialog::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+.server-path-dialog h2 {
+    font-size: 18px;
+    margin: 0 0 15px;
+}
+.server-path-dialog .browser-current-path {
+    overflow-wrap: anywhere;
+}
+.server-path-dialog .browser-file-list {
+    height: min(350px, 45vh);
+    overflow-y: auto;
+    list-style: none;
+    padding: 0;
+    border: 1px solid var(--line, #555);
+}
+.server-path-dialog .browser-file-list button {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    padding: 7px;
+    text-align: left;
+    color: inherit;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--line, #555);
+}
+.server-path-dialog .browser-file-list button:hover {
+    background: var(--raised, #444);
+}
+.server-path-dialog .toolbar {
+    justify-content: flex-end;
+}
