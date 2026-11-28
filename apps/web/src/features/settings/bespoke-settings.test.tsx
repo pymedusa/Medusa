@@ -114,7 +114,7 @@ it("provider priorities save order and enablement together while retaining crede
   );
 });
 
-it("provider editor patches nested search fields without exposing or overwriting other credentials", async () => {
+it("provider editor preserves the full provider contract when editing a nested search field", async () => {
   mount(
     <ProviderEditor
       provider={{
@@ -130,7 +130,11 @@ it("provider editor patches nested search fields without exposing or overwriting
   );
   fireEvent.click(screen.getAllByRole("checkbox")[1]!);
   fireEvent.click(screen.getAllByRole("button", { name: "Save Changes" })[0]!);
-  await expectPayload("providers/fixture", { search: { backlog: { enabled: true } } });
+  await expectPayload("providers/fixture", {
+    apikey: "unchanged",
+    search: { daily: { enabled: true }, backlog: { enabled: true } },
+    readOnlyInfo: "not writable",
+  });
 });
 
 it.each(["newznab", "torznab", "torrentrss"])(

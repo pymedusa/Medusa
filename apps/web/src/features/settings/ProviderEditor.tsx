@@ -1,6 +1,12 @@
 import { api } from "../../lib/api";
 import { ConfigurationForm } from "./ConfigurationForm";
-import { displayName, object, type ConfigObject, type FieldSpec } from "./configuration";
+import {
+  displayName,
+  mergePatch,
+  object,
+  type ConfigObject,
+  type FieldSpec,
+} from "./configuration";
 
 const writable = new Set([
   "url",
@@ -64,7 +70,10 @@ export function ProviderEditor({ provider }: { provider: ConfigObject }) {
       data={config}
       title={String(provider.name)}
       onSave={(patch) =>
-        api(`providers/${String(provider.id)}`, { method: "PATCH", body: JSON.stringify(patch) })
+        api(`providers/${String(provider.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(mergePatch(config, patch)),
+        })
       }
     />
   );
