@@ -18,11 +18,13 @@ from medusa.common import (
     WANTED
 )
 from medusa.network_timezones import parse_date_time
-from medusa.server.api.v2.base import ApiController
+from medusa.server.api.v2.base import ApiController, json_default_encoder
 from medusa.server.api.v2.response_models import OverallStatistics
 from medusa.show.show import Show
 from medusa.show.statistics_cache import per_show_statistics, statistics_context
 from medusa.tv.series import SeriesIdentifier
+
+from pydantic_core import to_json
 
 from six.moves import map
 
@@ -53,6 +55,15 @@ class StatsHandler(ApiController):
             if show_slug is not None and not SeriesIdentifier.from_slug(show_slug):
                 return self._bad_request('Invalid series slug')
             data = per_show_stats(show_slug=show_slug)
+            # Preserve the public ISO date spelling (including +00:00) before
+            # encoding directly to bytes, without a second full JSON string.
+            for row in data['stats']:
+                for field in ('epAirsNext', 'epAirsPrev'):
+                    value = row.get(field)
+                    if isinstance(value, date):
+                        row[field] = value.isoformat()
+            return self.api_response(stream=to_json(data, fallback=json_default_encoder),
+                                     content_type='application/json')
         else:
             return self._not_found('Statistics not found')
 
