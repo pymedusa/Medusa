@@ -1,1 +1,0 @@
-import{G as e,M as t,N as n,i as r,st as i,t as a}from"./index-u8qXq0Sb.js";function o(o){let s=r(o),c=i({queryKey:a.show({slug:o}),queryFn:()=>n(`series/${o}?detailed=true`),enabled:s});if(!s||c.error instanceof t&&c.error.status===404)throw e();return c}export{o as t};

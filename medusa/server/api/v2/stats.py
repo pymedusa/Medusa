@@ -22,6 +22,7 @@ from medusa.server.api.v2.base import ApiController
 from medusa.server.api.v2.response_models import OverallStatistics
 from medusa.show.show import Show
 from medusa.show.statistics_cache import per_show_statistics, statistics_context
+from medusa.tv.series import SeriesIdentifier
 
 from six.moves import map
 
@@ -48,7 +49,10 @@ class StatsHandler(ApiController):
         if not identifier or identifier == 'overall':
             data = overall_stats()
         elif identifier == 'show':
-            data = per_show_stats()
+            show_slug = self.request.query_params.get('showslug')
+            if show_slug is not None and not SeriesIdentifier.from_slug(show_slug):
+                return self._bad_request('Invalid series slug')
+            data = per_show_stats(show_slug=show_slug)
         else:
             return self._not_found('Statistics not found')
 
@@ -62,7 +66,7 @@ def overall_stats():
     return Show.overall_stats()
 
 
-def _read_per_show_rows(database, today):
+def _read_per_show_rows(database, today, show_slug=None):
     """Aggregate raw rows without storing timezone-dependent serialized values."""
     pre_today = [SKIPPED, WANTED, FAILED]
     snatched = [SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
@@ -70,6 +74,15 @@ def _read_per_show_rows(database, today):
 
     def query_in(items):
         return '({0})'.format(','.join(map(str, items)))
+
+    show_filter = ''
+    params = []
+    if show_slug is not None:
+        series = SeriesIdentifier.from_slug(show_slug)
+        if not series:
+            raise ValueError('Invalid series slug')
+        show_filter = 'WHERE tv_eps.indexer = ? AND tv_eps.showid = ?'
+        params = [series.indexer.id, series.id]
 
     query = dedent("""\
         WITH episode_totals AS (
@@ -96,6 +109,7 @@ def _read_per_show_rows(database, today):
             ) AS epTotal,
             SUM(file_size) AS seriesSize
         FROM tv_episodes tv_eps
+        {show_filter}
         GROUP BY tv_eps.showid, tv_eps.indexer
         )
         SELECT tv_eps.indexer AS indexerId, tv_eps.showid AS seriesId,
@@ -131,18 +145,22 @@ def _read_per_show_rows(database, today):
         skipped=SKIPPED,
         wanted=WANTED,
         unaired=UNAIRED,
+        show_filter=show_filter,
     )
 
-    return database.select(query)
+    return database.select(query, params) if params else database.select(query)
 
 
-def per_show_stats():
+def per_show_stats(show_slug=None):
     """Reuse aggregates while converting fresh detached date values per request."""
     database = db.DBConnection()
-    sql_result = per_show_statistics.get(
-        database, lambda: statistics_context(date.today().toordinal()),
-        lambda: _read_per_show_rows(database, date.today().toordinal()),
-    )
+    if show_slug is not None:
+        sql_result = _read_per_show_rows(database, date.today().toordinal(), show_slug)
+    else:
+        sql_result = per_show_statistics.get(
+            database, lambda: statistics_context(date.today().toordinal()),
+            lambda: _read_per_show_rows(database, date.today().toordinal()),
+        )
 
     stats_data = {}
     stats_data['stats'] = []

@@ -1,5 +1,6 @@
 """Request-local projections for series lists without populating worker caches."""
 from collections import defaultdict
+from typing import Any
 
 from medusa import db
 from medusa.helpers.utils import dict_to_array
@@ -75,15 +76,17 @@ def build_series_projections(shows, detailed=False):
         return {}
     database = db.DBConnection()
     xem = _mappings(database, shows, 'tv_episodes', 'showid')
-    result = {_identity(show): {'xemNumbering': numbering_tuple_to_dict(xem[_identity(show)])} for show in shows}
+    result: dict[tuple[int, int], dict[str, Any]] = {_identity(show): {'xemNumbering': numbering_tuple_to_dict(xem[_identity(show)])} for show in shows}
     if not detailed:
         return result
 
     seasons = defaultdict(dict)
+    sizes = defaultdict(int)
     for row in _select(database, shows, 'tv_episodes', 'showid',
-                       'season, COUNT(*) AS episode_count', order='season',
+                       'season, COUNT(*) AS episode_count, COALESCE(SUM(file_size), 0) AS size', order='season',
                        group='indexer, showid, season'):
         seasons[(int(row['indexer']), int(row['showid']))][int(row['season'])] = row['episode_count']
+        sizes[(int(row['indexer']), int(row['showid']))] += int(row['size'])
     absolute = _mappings(database, shows, 'scene_numbering', 'indexer_id', absolute=True)
     templates = _templates(database, shows)
     scene_shows = [show for show in shows if show.is_scene]
@@ -96,6 +99,7 @@ def build_series_projections(shows, detailed=False):
     for show in shows:
         key = _identity(show)
         result[key].update({
+            'size': sizes[key],
             'seasonCount': dict_to_array(seasons[key], key='season', value='episodeCount'),
             'sceneAbsoluteNumbering': dict_to_array(absolute[key], key='absolute', value='sceneAbsolute'),
             'sceneNumbering': numbering_tuple_to_dict(scene[key]),

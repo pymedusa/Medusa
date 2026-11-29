@@ -115,6 +115,7 @@ from medusa.tv.base import Identifier, TV
 from medusa.tv.episode import Episode
 from medusa.tv.episode_cache import EpisodeCache
 from medusa.tv.indexer import Indexer
+from medusa.tv.local_files import invalidate_local_file_inventory, reconcile_local_files
 
 from six import ensure_text, iteritems, itervalues, string_types, text_type, viewitems
 
@@ -521,6 +522,15 @@ class Series(TV):
 
     @property
     def size(self):
+        """Recorded episode total, matching episode rows and season totals."""
+        rows = db.DBConnection().select(
+            'SELECT COALESCE(SUM(file_size), 0) AS size '
+            'FROM tv_episodes WHERE indexer = ? AND showid = ?',
+            [self.indexer, self.series_id])
+        return int(rows[0]['size'])
+
+    @property
+    def folder_size(self):
         """Folder size; external filesystem changes become visible within 30 seconds."""
         return folder_sizes.get(self.location, helpers.get_size)
 
@@ -530,10 +540,10 @@ class Series(TV):
 
     def show_size(self, pretty=False):
         """
-        Get the size of the show on disk (deprecated).
+        Get the total recorded episode size (deprecated).
 
         :param pretty: True if you want a pretty size. (e.g. 3 GB)
-        :return:  Size of the show on disk.
+        :return:  Total recorded episode size.
         """
         warnings.warn(
             u'Method show_size is deprecated.  Use size property instead.',
@@ -1976,6 +1986,8 @@ class Series(TV):
 
         action = ('delete', 'trash')[app.TRASH_REMOVE_SHOW]
 
+        invalidate_local_file_inventory(self)
+
         # remove self from show list
         app.showList = [x for x in app.showList if x.identifier != self.identifier]
 
@@ -2149,6 +2161,10 @@ class Series(TV):
                     cache_db_con.action(query, params)
                     return True
 
+    def reconcile_local_files(self):
+        """Check local media changes without external metadata or file side effects."""
+        return reconcile_local_files(self)
+
     @invalidates_folder_size
     def refresh_dir(self):
         """Refresh show using its location.
@@ -2275,6 +2291,8 @@ class Series(TV):
         if sql_l:
             main_db_con = db.DBConnection()
             main_db_con.mass_action(sql_l)
+
+        invalidate_local_file_inventory(self)
 
     def download_subtitles(self):
         """Download subtitles."""
@@ -2504,7 +2522,7 @@ class Series(TV):
         data['sceneNumbering'] = []
 
         if detailed:
-            data['size'] = self.size
+            data['size'] = projection['size'] if projection is not None else self.size
             data['showQueueStatus'] = self.show_queue_status
             if projection is not None:
                 for field in ('sceneAbsoluteNumbering', 'xemAbsoluteNumbering', 'sceneNumbering', 'seasonCount'):

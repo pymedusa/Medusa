@@ -125,9 +125,9 @@ def test_series_size_cache_is_invalidated_by_episode_metadata(tmp_path, create_t
         create_episode_thumb=lambda item: False,
     )
     monkeypatch.setattr(app, 'metadata_provider_dict', {'fixture': provider})
-    assert series.size == 5
+    assert series.folder_size == 5
     episode.create_meta_files()
-    assert series.size == 8
+    assert series.folder_size == 8
 
 
 def test_series_location_changes_invalidate_previous_folder(tmp_path, create_tvshow, monkeypatch):
@@ -135,12 +135,12 @@ def test_series_location_changes_invalidate_previous_folder(tmp_path, create_tvs
     from medusa import app
     series = create_tvshow(indexer=3, indexerid=713)
     series._location = str(tmp_path)
-    assert series.size == 0
+    assert series.folder_size == 0
     (tmp_path / 'added.nfo').write_bytes(b'abc')
     new = tmp_path / 'new'
     new.mkdir()
     monkeypatch.setattr(app, 'ADD_SHOWS_WO_DIR', True)
     series.location = str(new)
-    assert series.size == 0
+    assert series.folder_size == 0
     series._location = str(tmp_path)
-    assert series.size == 3
+    assert series.folder_size == 3

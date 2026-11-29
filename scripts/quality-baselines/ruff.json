@@ -1111,13 +1111,6 @@
     },
     {
       "path": "medusa/server/api/v2/log.py",
-      "rule": "B012",
-      "message": "`return` inside `finally` blocks cause exceptions to be silenced",
-      "source": "return",
-      "count": 1
-    },
-    {
-      "path": "medusa/server/api/v2/log.py",
       "rule": "B026",
       "message": "Star-arg unpacking after a keyword argument is strongly discouraged",
       "source": "log.log(level, message, exc_info=False, *args, **kwargs)",

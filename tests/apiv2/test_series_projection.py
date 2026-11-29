@@ -18,13 +18,13 @@ def library(monkeypatch, tmp_path):
     connection.row_factory = sqlite3.Row
     connection.executescript("""
         CREATE TABLE tv_episodes (indexer INTEGER, showid INTEGER, season INTEGER, episode INTEGER,
-            scene_season INTEGER, scene_episode INTEGER, absolute_number INTEGER, scene_absolute_number INTEGER);
+            scene_season INTEGER, scene_episode INTEGER, absolute_number INTEGER, scene_absolute_number INTEGER, file_size INTEGER);
         CREATE TABLE scene_numbering (indexer TEXT, indexer_id INTEGER, season INTEGER, episode INTEGER,
             scene_season INTEGER, scene_episode INTEGER, absolute_number INTEGER, scene_absolute_number INTEGER);
         CREATE TABLE scene_exceptions (indexer INTEGER, series_id INTEGER, title TEXT);
         CREATE TABLE search_templates (search_template_id INTEGER PRIMARY KEY, indexer INTEGER, series_id INTEGER,
             title TEXT, template TEXT, season INTEGER, enabled INTEGER, "default" INTEGER, season_search INTEGER);
-        INSERT INTO tv_episodes VALUES (1,83,1,1,2,3,1,7),(1,83,1,2,0,0,2,0),(3,83,4,1,9,8,1,11);
+        INSERT INTO tv_episodes VALUES (1,83,1,1,2,3,1,7,2),(1,83,1,2,0,0,2,0,3),(3,83,4,1,9,8,1,11,10);
         INSERT INTO scene_numbering VALUES (1,83,1,1,5,6,1,12),(3,83,4,1,7,8,1,21);
         INSERT INTO scene_exceptions VALUES (1,83,'Alias'),(3,83,NULL);
         INSERT INTO search_templates VALUES (1,1,83,'Zulu','%SN',-1,1,1,0),

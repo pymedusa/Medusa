@@ -39,6 +39,10 @@ db_locks = {}
 _db_registry_lock = threading.Lock()
 
 
+class StaleRecordError(Exception):
+    """A conditional batch write found a record that changed since it was read."""
+
+
 class DBConnection(object):
     def __init__(self, filename=None, suffix=None, row_type='dict'):
 
@@ -214,15 +218,19 @@ class DBConnection(object):
         """
         return self.check_db_major_version(), self.check_db_minor_version()
 
-    def mass_action(self, querylist=None, logTransaction=False, fetchall=False):
+    def mass_action(self, querylist=None, logTransaction=False, fetchall=False, expected_rowcount=None):
         """
         Execute multiple queries
 
         :param querylist: list of queries
         :param logTransaction: Boolean to log each statement in the transaction
         :param fetchall: Boolean, when using a select query force returning all results
+        :param expected_rowcount: Optional affected row count per write; a mismatch rolls back the entire batch
         :return: list of results
         """
+        if expected_rowcount is not None and fetchall:
+            raise ValueError('Affected row checks require write queries without fetchall.')
+
         # Materialize once so a rolled-back attempt replays the entire batch.
         queries = [query for query in querylist or [] if query]
 
@@ -233,6 +241,8 @@ class DBConnection(object):
                     logger.log(str(query), logger.DEBUG)
                 results.append(self._execute(query[0], query[1] if len(query) > 1 else None,
                                              fetchall=fetchall))
+                if expected_rowcount is not None and results[-1].rowcount != expected_rowcount:
+                    raise StaleRecordError('A record changed while preparing a conditional batch write.')
             return results
 
         return self._run_transaction(execute_batch, begin=True)

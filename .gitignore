@@ -71,6 +71,7 @@ Thumbs.db
 build/
 dist/
 pymedusa.egg-info
+medusa.egg-info/
 .eggs
 
 # Node build related #

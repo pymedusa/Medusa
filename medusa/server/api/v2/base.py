@@ -2,6 +2,8 @@
 """API services, native FastAPI authentication, and response helpers."""
 import hmac
 import json
+from base64 import b64decode
+from binascii import Error as Base64Error
 from collections import OrderedDict
 from collections import abc as collections_abc
 from datetime import date, datetime
@@ -9,7 +11,8 @@ from functools import partial
 from itertools import islice
 
 from fastapi import Depends, HTTPException, Request, Response
-from fastapi.security import APIKeyHeader, APIKeyQuery, HTTPBasic, HTTPBearer
+from fastapi.security import APIKeyHeader, APIKeyQuery, HTTPBasic, HTTPBasicCredentials, HTTPBearer
+from fastapi.security.utils import get_authorization_scheme_param
 from starlette.responses import JSONResponse
 
 from babelfish.language import Language
@@ -24,7 +27,25 @@ log = BraceAdapter(logging.getLogger(__name__))
 
 api_key_header = APIKeyHeader(name='X-Api-Key', auto_error=False)
 api_key_query = APIKeyQuery(name='api_key', auto_error=False)
-http_basic = HTTPBasic(auto_error=False)
+
+class UTF8HTTPBasic(HTTPBasic):
+    """Preserve existing UTF-8 passwords with FastAPI's Basic security schema."""
+
+    async def __call__(self, request: Request):
+        """Decode once and preserve every colon after the username separator."""
+        scheme, parameter = get_authorization_scheme_param(request.headers.get('Authorization'))
+        if scheme.lower() != 'basic':
+            return await super().__call__(request)
+        try:
+            username, separator, password = b64decode(parameter, validate=True).decode('utf-8').partition(':')
+        except (ValueError, UnicodeDecodeError, Base64Error) as error:
+            raise self.make_not_authenticated_error() from error
+        if not separator:
+            raise self.make_not_authenticated_error()
+        return HTTPBasicCredentials(username=username, password=password)
+
+
+http_basic = UTF8HTTPBasic(auto_error=False, scheme_name='HTTPBasic')
 http_bearer = HTTPBearer(auto_error=False)
 
 

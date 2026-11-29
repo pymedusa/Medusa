@@ -217,7 +217,7 @@
       "path": "medusa/__main__.py",
       "rule": "reportArgumentType",
       "message": "Argument of type \"Literal['broken_providers']\" cannot be assigned to parameter \"key\" of type \"slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]\" in function \"__setitem__\"\n  \"Literal['broken_providers']\" is not assignable to \"slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]\"",
-      "source": "new_config['General']['broken_providers'] = helpers.get_broken_providers() or app.BROKEN_PROVIDERS",
+      "source": "new_config['General']['broken_providers'] = app.BROKEN_PROVIDERS",
       "count": 1
     },
     {
@@ -8113,7 +8113,7 @@
       "path": "medusa/__main__.py",
       "rule": "reportCallIssue",
       "message": "No overloads for \"__setitem__\" match the provided arguments",
-      "source": "new_config['General']['broken_providers'] = helpers.get_broken_providers() or app.BROKEN_PROVIDERS",
+      "source": "new_config['General']['broken_providers'] = app.BROKEN_PROVIDERS",
       "count": 1
     },
     {
@@ -11403,7 +11403,7 @@
       "path": "medusa/__main__.py",
       "rule": "reportIndexIssue",
       "message": "\"__setitem__\" method not defined on type \"str\"",
-      "source": "new_config['General']['broken_providers'] = helpers.get_broken_providers() or app.BROKEN_PROVIDERS",
+      "source": "new_config['General']['broken_providers'] = app.BROKEN_PROVIDERS",
       "count": 1
     },
     {
@@ -20398,13 +20398,6 @@
       "path": "medusa/schedulers/show_updater.py",
       "rule": "reportAttributeAccessIssue",
       "message": "Cannot access attribute \"action\" for class \"None\"\n  Attribute \"action\" is unknown",
-      "source": "app.show_queue_scheduler.action.refreshShow(show, True)",
-      "count": 1
-    },
-    {
-      "path": "medusa/schedulers/show_updater.py",
-      "rule": "reportAttributeAccessIssue",
-      "message": "Cannot access attribute \"action\" for class \"None\"\n  Attribute \"action\" is unknown",
       "source": "pi_list.append(app.show_queue_scheduler.action.updateShow(show))",
       "count": 1
     },
@@ -20525,13 +20518,6 @@
       "rule": "reportCallIssue",
       "message": "No parameter named \"show\"",
       "source": "logger.info('Full update on show: {show}', show=show.name)",
-      "count": 1
-    },
-    {
-      "path": "medusa/schedulers/show_updater.py",
-      "rule": "reportCallIssue",
-      "message": "No parameter named \"show\"",
-      "source": "logger.info('The show {show} is paused, not updating it.', show=show.name)",
       "count": 1
     },
     {
@@ -22406,13 +22392,6 @@
     {
       "path": "medusa/server/api/v2/internal.py",
       "rule": "reportOptionalMemberAccess",
-      "message": "\"download_subtitles\" is not a known attribute of \"None\"",
-      "source": "episode.download_subtitles(lang=language if language != 'all' else None)",
-      "count": 1
-    },
-    {
-      "path": "medusa/server/api/v2/internal.py",
-      "rule": "reportOptionalMemberAccess",
       "message": "\"get\" is not a known attribute of \"None\"",
       "source": "language = data.get('language', 'all')",
       "count": 1
@@ -22436,13 +22415,6 @@
       "rule": "reportOptionalMemberAccess",
       "message": "\"get\" is not a known attribute of \"None\"",
       "source": "status = data.get('status')",
-      "count": 1
-    },
-    {
-      "path": "medusa/server/api/v2/internal.py",
-      "rule": "reportOptionalMemberAccess",
-      "message": "\"mass_update_episode_status\" is not a known attribute of \"None\"",
-      "source": "ep_sql = episode.mass_update_episode_status(status)",
       "count": 1
     },
     {
@@ -26811,20 +26783,6 @@
       "rule": "reportAttributeAccessIssue",
       "message": "Cannot access attribute \"split\" for class \"list[Unknown]\"\n  Attribute \"split\" is unknown",
       "source": "errno = pytest.main(self.pytest_args.split(' '))",
-      "count": 1
-    },
-    {
-      "path": "setup.py",
-      "rule": "reportMissingModuleSource",
-      "message": "Import \"setuptools\" could not be resolved from source",
-      "source": "from setuptools import setup",
-      "count": 1
-    },
-    {
-      "path": "setup.py",
-      "rule": "reportMissingModuleSource",
-      "message": "Import \"setuptools.command.test\" could not be resolved from source",
-      "source": "from setuptools.command.test import test as TestCommand",
       "count": 1
     }
   ]
