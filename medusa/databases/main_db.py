@@ -1107,3 +1107,20 @@ class AddHistoryAndSceneProjectionIndexes(IncludeIndexerInSceneNumbering):
              'WHERE (scene_season or scene_episode) != 0'],
             ['UPDATE db_version SET db_minor_version = 22'],
         ])
+
+
+class AddSearchTemplateLookupIndexes(AddHistoryAndSceneProjectionIndexes):
+    """Limit template generation and alias lookups to the current show."""
+
+    def test(self):
+        """Test if the version is at least 44.23."""
+        return self.connection.version >= (44, 23)
+
+    def execute(self):
+        """Preserve existing templates and aliases while indexing their identity."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_search_template_identity ON search_templates (indexer, series_id)'],
+            ['CREATE INDEX IF NOT EXISTS idx_scene_exception_identity ON scene_exceptions (indexer, series_id, title)'],
+            ['UPDATE db_version SET db_minor_version = 23'],
+        ])

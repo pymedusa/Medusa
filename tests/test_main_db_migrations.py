@@ -25,6 +25,8 @@ def database(tmp_path, monkeypatch):
         ['CREATE TABLE history (date INTEGER, indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER, '
          'info_hash TEXT, resource TEXT)'],
         ['CREATE TABLE xem_refresh (xem_refresh_id INTEGER PRIMARY KEY, indexer INTEGER, indexer_id INTEGER, last_refreshed INTEGER)'],
+        ['CREATE TABLE search_templates (search_template_id INTEGER PRIMARY KEY, indexer INTEGER, series_id INTEGER, title TEXT)'],
+        ['CREATE TABLE scene_exceptions (exception_id INTEGER PRIMARY KEY, indexer INTEGER, series_id INTEGER, title TEXT)'],
         ['CREATE TABLE scene_numbering (indexer TEXT, indexer_id INTEGER, season INTEGER, episode INTEGER, '
          'scene_season INTEGER, scene_episode INTEGER, absolute_number NUMERIC, scene_absolute_number NUMERIC, '
          'PRIMARY KEY(indexer_id, season, episode))'],
@@ -117,7 +119,7 @@ def test_scene_migration_preserves_absolute_rows_and_separates_indexer_collision
     insert_scene_fixture(database)
     before = database.select('SELECT * FROM scene_numbering ORDER BY rowid')
     db.upgradeDatabase(database, main_db.AddSeriesLookupIndexes)
-    assert database.version == (44, 22)
+    assert database.version == (44, 23)
     assert database.select('SELECT * FROM scene_numbering ORDER BY rowid') == before
     database.action('INSERT INTO scene_numbering VALUES (3,83,1,1,8,9,1,11)')
     assert database.select('SELECT scene_episode FROM scene_numbering WHERE indexer=1 AND indexer_id=83 AND season=1 AND episode=1') == [{'scene_episode': 3}]
@@ -210,3 +212,47 @@ def test_history_index_failure_rolls_back_indexes_and_version(database, monkeypa
         main_db.AddHistoryAndSceneProjectionIndexes(database).execute()
     assert database.version == (44, 21)
     assert database.select("SELECT name FROM sqlite_master WHERE name LIKE 'idx_history_%'") == []
+
+
+def test_template_indexes_preserve_rows_and_cover_show_and_alias_lookups(database):
+    """Keep duplicate/custom/nullable records while avoiding whole-table scans."""
+    database.mass_action([
+        ['UPDATE db_version SET db_minor_version = 22'],
+        ['INSERT INTO search_templates VALUES (1,1,83,?)', ['Alias']],
+        ['INSERT INTO search_templates VALUES (2,1,83,?)', ['Alias']],
+        ['INSERT INTO search_templates VALUES (3,3,83,NULL)'],
+        ['INSERT INTO scene_exceptions VALUES (1,1,83,?)', ['Alias']],
+        ['INSERT INTO scene_exceptions VALUES (2,1,83,?)', ['Alias']],
+        ['INSERT INTO scene_exceptions VALUES (3,3,83,NULL)'],
+    ])
+    tables = ('search_templates', 'scene_exceptions')
+    before = {table: database.select('SELECT * FROM ' + table) for table in tables}
+    migration = main_db.AddSearchTemplateLookupIndexes(database)
+    assert not migration.test()
+    migration.execute()
+    assert migration.test()
+    assert database.version == (44, 23)
+    assert 'idx_search_template_identity (indexer=? AND series_id=?)' in query_plan(
+        database, 'SELECT * FROM search_templates WHERE indexer=? AND series_id=?', [1, 83])
+    assert 'COVERING INDEX idx_scene_exception_identity (indexer=? AND series_id=?)' in query_plan(
+        database, 'SELECT title FROM scene_exceptions WHERE indexer=? AND series_id=?', [1, 83])
+    migration.execute()
+    for table in tables:
+        assert database.select('SELECT * FROM ' + table) == before[table]
+
+
+def test_template_index_failure_rolls_back_schema_and_version(database, monkeypatch):
+    """Do not leave a partial migration when either index cannot be created."""
+    database.action('UPDATE db_version SET db_minor_version = 22')
+    original = database._execute
+
+    def fail_alias_index(query, args=None, **kwargs):
+        if query.startswith('CREATE INDEX IF NOT EXISTS idx_scene_exception_identity'):
+            raise sqlite3.OperationalError('injected migration failure')
+        return original(query, args, **kwargs)
+
+    monkeypatch.setattr(database, '_execute', fail_alias_index)
+    with pytest.raises(sqlite3.OperationalError, match='injected migration failure'):
+        main_db.AddSearchTemplateLookupIndexes(database).execute()
+    assert database.version == (44, 22)
+    assert database.select("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'") == []
