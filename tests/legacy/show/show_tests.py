@@ -32,6 +32,7 @@ class ShowTests(unittest.TestCase):
     """Test shows."""
 
     def test_find(self):
+        """Find shows by their indexer IDs."""
         app.QUALITY_DEFAULT = Quality.FULLHDTV
 
         app.showList = []
@@ -75,6 +76,7 @@ class ShowTests(unittest.TestCase):
             Show.find(shows_duplicate, 456)
 
     def test_validate_indexer_id(self):
+        """Reject missing shows and return known shows."""
         app.QUALITY_DEFAULT = Quality.FULLHDTV
 
         app.showList = []
@@ -87,10 +89,11 @@ class ShowTests(unittest.TestCase):
         ]
 
         series_id_list = [
-            None, '', u'789', 123,
+            None, '', 789, 123,
         ]
         results_list = [
-            (None, None), (None, None), (None, show789), (None, show123),
+            ('Unable to find the specified show', None), ('Unable to find the specified show', None),
+            (None, show789), (None, show123),
         ]
 
         self.assertEqual(

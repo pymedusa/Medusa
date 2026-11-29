@@ -690,6 +690,8 @@ class Home(WebRoot):
     def togglePause(self, showslug=None):
         # @TODO: Replace with PUT to update the state var /api/v2/show/{id}
         identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
+            return self._genericMessage('Error', 'Invalid show ID')
         error, series_obj = Show.pause(identifier.indexer.slug, identifier.id)
 
         if error is not None:
@@ -703,20 +705,21 @@ class Home(WebRoot):
     # TODO: Move to apiv2
     def deleteShow(self, showslug=None, full=0):
         # @TODO: Replace with DELETE to delete the show resource /api/v2/show/{id}
-        if showslug:
-            identifier = SeriesIdentifier.from_slug(showslug)
-            error, series_obj = Show.delete(identifier.indexer.slug, identifier.id, full)
+        identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
+            return self._genericMessage('Error', 'Invalid show ID')
+        error, series_obj = Show.delete(identifier.indexer.slug, identifier.id, full)
 
-            if error is not None:
-                return self._genericMessage('Error', error)
+        if error is not None:
+            return self._genericMessage('Error', error)
 
-            ui.notifications.message('{show} has been {state} {details}'.format(
-                show=series_obj.name,
-                state='trashed' if app.TRASH_REMOVE_SHOW else 'deleted',
-                details='(with all related media)' if full else '(media untouched)',
-            ))
+        ui.notifications.message('{show} has been {state} {details}'.format(
+            show=series_obj.name,
+            state='trashed' if app.TRASH_REMOVE_SHOW else 'deleted',
+            details='(with all related media)' if full else '(media untouched)',
+        ))
 
-            time.sleep(cpu_presets[app.CPU_PRESET])
+        time.sleep(cpu_presets[app.CPU_PRESET])
 
         # Remove show from 'RECENT SHOWS' in 'Shows' menu
         app.SHOWS_RECENT = [show for show in app.SHOWS_RECENT if show['showSlug'] != showslug]
@@ -725,6 +728,8 @@ class Home(WebRoot):
     def refreshShow(self, showslug=None):
         # @TODO: Replace with status=refresh from PATCH /api/v2/show/{id}
         identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
+            return self._genericMessage('Error', 'Invalid show ID')
         error, series_obj = Show.refresh(identifier.indexer.slug, identifier.id, force=True)
 
         # This is a show validation error
@@ -742,10 +747,10 @@ class Home(WebRoot):
     # TODO: Move to apiv2
     def updateShow(self, showslug=None):
         # @TODO: Replace with status=update or status=updating from PATCH /api/v2/show/{id}
-        if showslug is None:
+        identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
             return self._genericMessage('Error', 'Invalid show ID')
 
-        identifier = SeriesIdentifier.from_slug(showslug)
         series_obj = Series.find_by_identifier(identifier)
 
         if series_obj is None:
@@ -764,10 +769,10 @@ class Home(WebRoot):
 
     # TODO: Move to apiv2
     def subtitleShow(self, showslug=None):
-        if showslug is None:
+        identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
             return self._genericMessage('Error', 'Invalid show ID')
 
-        identifier = SeriesIdentifier.from_slug(showslug)
         series_obj = Series.find_by_identifier(identifier)
 
         if series_obj is None:
