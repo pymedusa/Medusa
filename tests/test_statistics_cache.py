@@ -2,13 +2,13 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 
 from medusa import app, db, network_timezones
 from medusa.server.api.v2 import stats
 from medusa.show import show as show_module
-from medusa.show.statistics_cache import StatisticsCache
+from medusa.show.statistics_cache import StatisticsCache, copy_statistic_rows
 
 import pytest
 
@@ -22,7 +22,7 @@ def library(tmp_path, monkeypatch):
     monkeypatch.setattr(db, 'db_cons', {})
     monkeypatch.setattr(db, 'db_locks', {})
     monkeypatch.setattr(show_module, 'overall_statistics', StatisticsCache())
-    monkeypatch.setattr(stats, 'per_show_statistics', StatisticsCache())
+    monkeypatch.setattr(stats, 'per_show_statistics', StatisticsCache(copy_value=copy_statistic_rows))
     show = SimpleNamespace(indexer=3, series_id=83, paused=0, status='Continuing', airs='20:00', network='Example')
     monkeypatch.setattr(app, 'showList', [show])
     monkeypatch.setattr(network_timezones, 'network_dict', {'Example': 'UTC'})
@@ -200,3 +200,31 @@ def test_database_identity_schema_and_cache_capacity(library, tmp_path):
     assert replacement.change_token != before
     read(replacement)
     assert len(calls) == 5
+
+
+def test_slow_snapshot_copy_does_not_block_new_cache_fill():
+    """An old reader keeps a stable snapshot while a changed token is filled."""
+    entered, release = Event(), Event()
+    calls = []
+
+    def copy_value(value):
+        calls.append(value)
+        if len(calls) == 2:
+            entered.set()
+            assert release.wait(5)
+        return dict(value)
+
+    cache = StatisticsCache(copy_value=copy_value)
+    database = SimpleNamespace(change_token=1)
+    cache.get(database, lambda: (), lambda: {'value': 1})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        old = pool.submit(cache.get, database, lambda: (), lambda: {'value': 99})
+        try:
+            assert entered.wait(5)
+            database.change_token = 2
+            new = pool.submit(cache.get, database, lambda: (), lambda: {'value': 2})
+            assert new.result(timeout=2) == {'value': 2}
+        finally:
+            release.set()
+        assert old.result(timeout=2) == {'value': 1}
+    assert cache.get(database, lambda: (), lambda: {}) == {'value': 2}
