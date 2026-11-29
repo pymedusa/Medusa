@@ -1225,7 +1225,12 @@ class Series(TV):
                                  {'id': self.series_id})
                         log.debug(traceback.format_exc())
 
-                sql_l.append(cur_episode.get_sql())
+                query = cur_episode.get_sql()
+                if query:
+                    sql_l.append(query)
+                if len(sql_l) >= 100:
+                    db.DBConnection().mass_action(sql_l)
+                    sql_l = []
 
         if sql_l:
             main_db_con = db.DBConnection()
@@ -1564,7 +1569,9 @@ class Series(TV):
                         root_ep.related_episodes.append(cur_ep)
 
             with cur_ep.lock:
-                sql_l.append(cur_ep.get_sql())
+                query = cur_ep.get_sql()
+                if query:
+                    sql_l.append(query)
 
         if sql_l:
             main_db_con = db.DBConnection()
