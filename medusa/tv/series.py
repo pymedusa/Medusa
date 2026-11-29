@@ -70,6 +70,7 @@ from medusa.indexers.api import indexerApi
 from medusa.indexers.config import (
     EXTERNAL_MAPPINGS,
     INDEXER_IMDB,
+    INDEXER_TVDBV2,
     INDEXER_TVRAGE,
     STATUS_MAP,
     indexerConfig
@@ -327,6 +328,11 @@ class Series(TV):
     @property
     def indexer_api(self):
         """Get an Indexer API instance."""
+        if (self._indexer_api and self.indexer == INDEXER_TVDBV2
+                and getattr(type(self._indexer_api), 'api_version', app.TVDB_API_VERSION) != app.TVDB_API_VERSION):
+            config = self._indexer_api.config
+            self.create_indexer(banners=config['banners_enabled'], actors=config['actors_enabled'],
+                                dvd_order=config['dvdorder'], episodes=config['episodes_enabled'])
         if not self._indexer_api:
             self.create_indexer()
         return self._indexer_api

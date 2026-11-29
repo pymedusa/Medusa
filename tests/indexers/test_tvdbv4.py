@@ -8,6 +8,7 @@ from medusa import app
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import INDEXER_TVDBV2
 from medusa.indexers.exceptions import IndexerAuthFailed, IndexerShowNotFound, IndexerUnavailable
+from medusa.indexers.tvdbv2.api import TVDBv2
 from medusa.indexers.tvdbv4.api import TVDBv4
 from medusa.indexers.tvdbv4.client import API_BASE_TVDB, TVDBClient
 from medusa.metadata.kodi_12plus import KODI_12PlusMetadata
@@ -29,6 +30,7 @@ def success(data, next_page=None):
 def api(monkeypatch, requests_mock):
     """Use Medusa's real session and hooks; intercept all network requests."""
     monkeypatch.setattr(app, 'TVDB_V4_API_KEY', 'project-test-key')
+    monkeypatch.setattr(app, 'TVDB_API_VERSION', 4)
     monkeypatch.setattr(app, 'TVDB_V4_PIN', '')
     monkeypatch.setattr(app, 'showList', [])
     requests_mock.post(API_BASE_TVDB + '/login', json=success({'token': 'access-token'}))
@@ -72,7 +74,7 @@ def test_changed_credentials_invalidate_token(api, requests_mock, monkeypatch):
 
 
 def test_missing_project_key_fails_without_network(api, requests_mock, monkeypatch):
-    """A legacy key or a PIN alone cannot authenticate with v4."""
+    """A subscriber PIN alone cannot authenticate with v4."""
     monkeypatch.setattr(app, 'TVDB_V4_API_KEY', '')
     monkeypatch.setattr(app, 'TVDB_V4_PIN', 'subscriber-pin')
     with pytest.raises(IndexerAuthFailed, match='project API key'):
@@ -97,8 +99,8 @@ def test_expired_token_renews_once(api, requests_mock):
     (404, IndexerShowNotFound, 2), (429, IndexerUnavailable, 2),
     (500, IndexerUnavailable, 2), (302, IndexerUnavailable, 2),
 ])
-def test_request_errors_never_use_legacy_or_plex(api, requests_mock, status, error, calls):
-    """Surface failures without loops, redirects, or hidden legacy fallbacks."""
+def test_request_errors_do_not_retry_other_hosts(api, requests_mock, status, error, calls):
+    """Report HTTP failures with bounded token renewal."""
     requests_mock.get(API_BASE_TVDB + '/search', status_code=status, headers={'Location': 'https://other.invalid/'})
     with pytest.raises(error):
         api.search('Show')
@@ -279,8 +281,10 @@ def test_updated_seasons_and_specials(api, requests_mock):
     assert api.get_last_updated_seasons([123], from_time=1735689600) == {123: [0]}
 
 
-def test_kodi_episodeguide_contains_ids_without_credentials(api, requests_mock, monkeypatch):
-    """Kodi's current TVDB scraper reads a JSON ID map instead of a v2 login URL."""
+@pytest.mark.parametrize('version', [2, 4])
+def test_kodi_episodeguide_matches_selected_version(api, requests_mock, monkeypatch, version):
+    """Keep v2's guide format and provide a JSON ID map for v4."""
+    monkeypatch.setattr(app, 'TVDB_API_VERSION', version)
     api.config['episodes_enabled'] = False
     requests_mock.get(API_BASE_TVDB + '/series/123/extended', json=success({'id': 123, 'name': 'Show'}))
     metadata = KODI_12PlusMetadata()
@@ -288,20 +292,24 @@ def test_kodi_episodeguide_contains_ids_without_credentials(api, requests_mock, 
     series = SimpleNamespace(indexer=1, identifier=SimpleNamespace(indexer=SimpleNamespace(slug='tvdb'), id=123),
                              externals={}, imdb_info={})
     root = metadata._show_data(series).getroot()
-    assert json.loads(root.find('episodeguide').text) == {'tvdb': '123'}
-    assert root.find('episodeguide/url') is None
+    if version == 4:
+        assert json.loads(root.find('episodeguide').text) == {'tvdb': '123'}
+        assert root.find('episodeguide/url') is None
+    else:
+        assert root.find('episodeguide/url').text.startswith('https://api.thetvdb.com/login?')
+        assert root.find('episodeguide/url').get('post') == 'yes'
     assert root.find('uniqueid').text == '123'
 
 
 @pytest.mark.parametrize('poster,expected_default', [('https://artworks.thetvdb.com/poster.jpg', None), (None, 'trakt-default.png')])
 def test_trakt_recommendations_use_v4_poster(api, requests_mock, monkeypatch, poster, expected_default):
-    """Recommendations must stop using the generated v2 session API and URL prefix."""
+    """A cached recommendation client must follow the selected API version."""
     from medusa.show.recommendations import trakt
 
     api.config['episodes_enabled'] = False
     requests_mock.get(API_BASE_TVDB + '/series/123/extended', json=success({'id': 123, 'name': 'Show', 'image': poster}))
     popular = trakt.TraktPopular()
-    popular.tvdb_api = api
+    popular.tvdb_api = TVDBv2(session=IndexerSession(), cache=False, episodes=False)
     monkeypatch.setattr(popular, 'check_cache_for_poster', lambda tvdb_id: False)
     monkeypatch.setattr(trakt.missing_posters, 'has', lambda tvdb_id: False)
     recommended = Mock()
@@ -310,6 +318,7 @@ def test_trakt_recommendations_use_v4_poster(api, requests_mock, monkeypatch, po
                            ids={'ids': {'slug': 'show', 'tvdb': 123}}, genres=[], overview='', country='us', language='en')
     result = popular._create_recommended_show.__wrapped__(popular, show)
     assert result is recommended
+    assert isinstance(popular.tvdb_api, TVDBv4)
     recommended.cache_image.assert_called_once_with(poster or '', default=expected_default)
 
 

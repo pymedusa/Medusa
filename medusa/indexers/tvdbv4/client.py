@@ -1,5 +1,5 @@
 # coding=utf-8
-"""Authenticated TVDB v4 transport without legacy or Plex fallbacks."""
+"""HTTP client for TheTVDB v4."""
 
 import threading
 from urllib.parse import parse_qs, urlparse

@@ -44,6 +44,7 @@ const state = {
     indexerTimeout: null,
     indexerDefault: null,
     tvdb: {
+        apiVersion: 2,
         apiKey: '',
         subscriberPin: ''
     },

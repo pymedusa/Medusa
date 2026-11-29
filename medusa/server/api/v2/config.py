@@ -118,6 +118,7 @@ class ConfigHandler(BaseRequestHandler):
         'recommendedShowUpdateHour': IntegerField(app, 'RECOMMENDED_SHOW_UPDATE_HOUR'),
         'indexerTimeout': IntegerField(app, 'INDEXER_TIMEOUT'),
         'indexerDefault': IntegerField(app, 'INDEXER_DEFAULT'),
+        'tvdb.apiVersion': IntegerField(app, 'TVDB_API_VERSION', validator=lambda value: isinstance(value, int) and value in (2, 4)),
         'tvdb.apiKey': StringField(app, 'TVDB_V4_API_KEY'),
         'tvdb.subscriberPin': StringField(app, 'TVDB_V4_PIN'),
         'versionNotify': BooleanField(app, 'VERSION_NOTIFY'),
@@ -721,6 +722,7 @@ class DataGenerator(object):
         section_data['indexerDefault'] = app.INDEXER_DEFAULT
 
         section_data['tvdb'] = {}
+        section_data['tvdb']['apiVersion'] = app.TVDB_API_VERSION
         section_data['tvdb']['apiKey'] = app.TVDB_V4_API_KEY
         section_data['tvdb']['subscriberPin'] = app.TVDB_V4_PIN
 

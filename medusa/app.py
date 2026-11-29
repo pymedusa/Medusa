@@ -723,7 +723,9 @@ class MedusaApp(object):
             '15m': '15 mins'
         }
 
-        # TheTVDB v4 credentials. Legacy v2 keys are not compatible.
+        # TheTVDB API settings
+        self.TVDB_API_VERSION = 2
+        self.TVDB_API_KEY = 'd99c8e7dac2307355af4ab88720a6c32'
         self.TVDB_V4_API_KEY = ''
         self.TVDB_V4_PIN = ''
 

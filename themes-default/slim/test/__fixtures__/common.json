@@ -63,6 +63,7 @@
                 "indexerTimeout": 20,
                 "indexerDefault": 0,
                 "tvdb": {
+                    "apiVersion": 2,
                     "apiKey": "",
                     "subscriberPin": ""
                 },

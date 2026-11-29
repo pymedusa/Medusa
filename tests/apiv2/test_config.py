@@ -101,6 +101,7 @@ def config_main(monkeypatch, app_config):
     section_data['indexerDefault'] = app.INDEXER_DEFAULT
 
     section_data['tvdb'] = {}
+    section_data['tvdb']['apiVersion'] = app.TVDB_API_VERSION
     section_data['tvdb']['apiKey'] = app.TVDB_V4_API_KEY
     section_data['tvdb']['subscriberPin'] = app.TVDB_V4_PIN
 
@@ -263,6 +264,7 @@ async def test_tvdb_credentials_can_be_saved_and_cleared(http_client, create_url
     app_config('WEB_PORT', 8081)
     app_config('TVDB_V4_API_KEY', '')
     app_config('TVDB_V4_PIN', '')
+    app_config('TVDB_API_VERSION', 2)
     instance = app_config('instance', Mock())
     monkeypatch.setattr(config_api.ws, 'Message', Mock())
     for key, pin in [('project-key', 'subscriber-pin'), ('project-key', ''), ('', '')]:
@@ -273,7 +275,7 @@ async def test_tvdb_credentials_can_be_saved_and_cleared(http_client, create_url
         assert app.TVDB_V4_API_KEY == key
         assert app.TVDB_V4_PIN == pin
         response = await http_client.fetch(create_url('/config/main/tvdb'), **auth_headers)
-        assert json.loads(response.body) == settings['tvdb']
+        assert json.loads(response.body) == dict(settings['tvdb'], apiVersion=2)
     assert instance.save_config.call_count == 3
 
 
@@ -1005,3 +1007,23 @@ async def test_config_get_subtitles(http_client, create_url, auth_headers, confi
     # then
     assert response.code == 200
     assert expected == json.loads(response.body)
+
+
+@pytest.mark.gen_test
+async def test_tvdb_version_setting_validates_choices(http_client, create_url, auth_headers, app_config, monkeypatch):
+    """Persist supported versions and ignore invalid values without changing the selection."""
+    app_config('WEB_PORT', 8081)
+    app_config('TVDB_API_VERSION', 2)
+    instance = app_config('instance', Mock())
+    monkeypatch.setattr(config_api.ws, 'Message', Mock())
+    for version in (4, 2):
+        body = {'tvdb': {'apiVersion': version}}
+        response = await http_client.fetch(create_url('/config/main'), method='PATCH', body=json.dumps(body), **auth_headers)
+        assert json.loads(response.body) == body
+        assert app.TVDB_API_VERSION == version
+    for invalid in (3, '4', None, True, 4.0):
+        response = await http_client.fetch(create_url('/config/main'), method='PATCH',
+                                           body=json.dumps({'tvdb': {'apiVersion': invalid}}), **auth_headers)
+        assert json.loads(response.body) == {}
+        assert app.TVDB_API_VERSION == 2
+    assert instance.save_config.call_count == 2

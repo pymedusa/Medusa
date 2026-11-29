@@ -47,6 +47,7 @@ dependencies = [
     "tornado==6.5.8",
     "tornroutes==0.5.1",
     "ttl-cache==1.6",
+    "tvdbapiv2",
     "urllib3==2.7.0",
     "validators==0.35.0",
 ]
@@ -54,3 +55,4 @@ dependencies = [
 [tool.uv.sources]
 adba = { url = "https://github.com/pymedusa/adba/archive/37b0c74e76b40b3dbde29e71da75a1808eb121de.zip" }
 pytimeparse = { url = "https://github.com/pymedusa/pytimeparse/archive/8f2832597235c6ec98c44de4dab3274927f67e29.zip" }
+tvdbapiv2 = { url = "https://github.com/pymedusa/tvdbv2/archive/d6d0e9d98071c2d646beb997b336edbb0e98dfb7.zip" }

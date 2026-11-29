@@ -1,5 +1,5 @@
 # coding=utf-8
-"""Map TheTVDB v4 records onto Medusa's stable TVDB indexer interface."""
+"""TheTVDB v4 metadata adapter."""
 
 import datetime
 import time
@@ -16,7 +16,9 @@ from medusa.show.show import Show
 
 
 class TVDBv4(BaseIndexer):
-    """Use API v4 while retaining indexer ID 1 and existing TVDB record IDs."""
+    """Retrieve series, episodes, and artwork from TheTVDB v4."""
+
+    api_version = 4
 
     def __init__(self, *args, **kwargs):
         """Initialize the adapter and its shared authenticated client."""

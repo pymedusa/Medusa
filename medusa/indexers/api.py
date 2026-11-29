@@ -7,7 +7,7 @@ from builtins import object
 
 from medusa import app
 from medusa.helper.common import try_int
-from medusa.indexers.config import indexerConfig, init_config
+from medusa.indexers.config import get_indexer_config_by_id, indexerConfig, init_config
 
 from six import itervalues
 
@@ -21,7 +21,7 @@ class indexerApi(object):
 
     def indexer(self, *args, **kwargs):
         if self.indexer_id:
-            indexer_obj = indexerConfig[self.indexer_id]['module'](*args, **kwargs)
+            indexer_obj = self.config['module'](*args, **kwargs)
             indexer_obj.indexer = self.config['id']
             indexer_obj.name = self.config['identifier']
             return indexer_obj
@@ -29,7 +29,7 @@ class indexerApi(object):
     @property
     def config(self):
         if self.indexer_id:
-            return indexerConfig[self.indexer_id]
+            return get_indexer_config_by_id(self.indexer_id)
         _ = init_config
         if app.INDEXER_DEFAULT_LANGUAGE in _:
             del _[_['valid_languages'].index(app.INDEXER_DEFAULT_LANGUAGE)]
@@ -46,12 +46,11 @@ class indexerApi(object):
     def api_params(self):
         if self.indexer_id:
             if app.CACHE_DIR:
-                indexerConfig[self.indexer_id]['api_params']['cache'] = os.path.join(app.CACHE_DIR, 'indexers',
-                                                                                     self.name)
+                self.config['api_params']['cache'] = os.path.join(app.CACHE_DIR, 'indexers', self.name)
             if app.PROXY_SETTING and app.PROXY_INDEXERS:
-                indexerConfig[self.indexer_id]['api_params']['proxy'] = app.PROXY_SETTING
+                self.config['api_params']['proxy'] = app.PROXY_SETTING
 
-            return indexerConfig[self.indexer_id]['api_params']
+            return self.config['api_params']
 
     @property
     def cache(self):
@@ -65,4 +64,4 @@ class indexerApi(object):
     @property
     def session(self):
         if self.indexer_id:
-            return indexerConfig[self.indexer_id]['api_params']['session']
+            return self.config['api_params']['session']

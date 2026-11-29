@@ -460,21 +460,29 @@ exports[`ConfigGeneral.test.js renders 1`] = `
                   </select>
                 </config-template-stub>
                  
-                <config-textbox-stub
-                  explanations=""
-                  id="tvdb_v4_api_key"
-                  inputclass="form-control input-sm max-input350"
-                  label="TheTVDB v4 project API key"
-                  placeholder=""
-                  type="password"
-                  value=""
+                <config-template-stub
+                  label="TheTVDB API version"
+                  labelfor="tvdb_api_version"
                 >
-                  <p>
-                    Required to use TheTVDB. Enter a v4 project key approved by TheTVDB; legacy API keys do not work.
-                  </p>
+                  <select
+                    class="form-control input-sm max-input350"
+                    id="tvdb_api_version"
+                  >
+                    <option
+                      value="2"
+                    >
+                      v2 (default)
+                    </option>
+                     
+                    <option
+                      value="4"
+                    >
+                      v4
+                    </option>
+                  </select>
                    
                   <p>
-                    TheTVDB offers a free project license with attribution for eligible projects. A licensed project key does not require user subscriptions.
+                    Save changes to use the selected version for all TVDB shows. Existing library IDs are preserved.
                   </p>
                    
                   <p>
@@ -488,25 +496,11 @@ exports[`ConfigGeneral.test.js renders 1`] = `
                     </a>
                     . Please consider adding missing information or subscribing.
                   </p>
-                </config-textbox-stub>
+                </config-template-stub>
                  
-                <config-textbox-stub
-                  explanations=""
-                  id="tvdb_v4_pin"
-                  inputclass="form-control input-sm max-input350"
-                  label="TheTVDB subscriber PIN (optional)"
-                  placeholder=""
-                  type="password"
-                  value=""
-                >
-                  <p>
-                    Required for subscriber-supported project keys. Your TheTVDB subscription provides a PIN, not a project API key.
-                  </p>
-                   
-                  <p>
-                    Leave blank for licensed keys that do not require a subscription PIN. Save changes before retrying.
-                  </p>
-                </config-textbox-stub>
+                <!---->
+                 
+                <!---->
               </fieldset>
             </div>
           </div>

@@ -128,13 +128,21 @@
                                         </select>
                                     </config-template>
 
-                                    <config-textbox v-model="general.tvdb.apiKey" label="TheTVDB v4 project API key" id="tvdb_v4_api_key" type="password">
-                                        <p>Required to use TheTVDB. Enter a v4 project key approved by TheTVDB; legacy API keys do not work.</p>
-                                        <p>TheTVDB offers a free project license with attribution for eligible projects. A licensed project key does not require user subscriptions.</p>
+                                    <config-template label-for="tvdb_api_version" label="TheTVDB API version">
+                                        <select id="tvdb_api_version" v-model="general.tvdb.apiVersion" class="form-control input-sm max-input350">
+                                            <option :value="2">v2 (default)</option>
+                                            <option :value="4">v4</option>
+                                        </select>
+                                        <p>Save changes to use the selected version for all TVDB shows. Existing library IDs are preserved.</p>
                                         <p>Metadata provided by <a href="https://thetvdb.com/" target="_blank" rel="noopener noreferrer">TheTVDB</a>. Please consider adding missing information or subscribing.</p>
+                                    </config-template>
+
+                                    <config-textbox v-if="general.tvdb.apiVersion === 4" v-model="general.tvdb.apiKey" label="TheTVDB v4 project API key" id="tvdb_v4_api_key" type="password">
+                                        <p>Required for v4. Enter a project key approved by TheTVDB.</p>
+                                        <p>TheTVDB offers a free project license with attribution for eligible projects. A licensed project key does not require user subscriptions.</p>
                                     </config-textbox>
 
-                                    <config-textbox v-model="general.tvdb.subscriberPin" label="TheTVDB subscriber PIN (optional)" id="tvdb_v4_pin" type="password">
+                                    <config-textbox v-if="general.tvdb.apiVersion === 4" v-model="general.tvdb.subscriberPin" label="TheTVDB subscriber PIN (optional)" id="tvdb_v4_pin" type="password">
                                         <p>Required for subscriber-supported project keys. Your TheTVDB subscription provides a PIN, not a project API key.</p>
                                         <p>Leave blank for licensed keys that do not require a subscription PIN. Save changes before retrying.</p>
                                     </config-textbox>

@@ -62,11 +62,13 @@ class TraktPopular(BasePopular):
         self.source = EXTERNAL_TRAKT
         self.recommender = TraktPopular.TITLE
         self.default_img_src = 'trakt-default.png'
-        self.tvdb_api = indexerApi(INDEXER_TVDBV2).indexer(episodes=False)
+        self.tvdb_api = indexerApi(INDEXER_TVDBV2).indexer(episodes=False, banners=app.TVDB_API_VERSION == 2, image_type='poster')
 
     @recommended_series_cache.cache_on_arguments(namespace='trakt', function_key_generator=create_key_from_trakt_series)
     def _create_recommended_show(self, show, subcat=None):
         """Create the RecommendedShow object from the returned showobj."""
+        if self.tvdb_api.api_version != app.TVDB_API_VERSION:
+            self.tvdb_api = indexerApi(INDEXER_TVDBV2).indexer(episodes=False, banners=app.TVDB_API_VERSION == 2, image_type='poster')
         rec_show = RecommendedShow(
             self,
             show.trakt,
