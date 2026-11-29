@@ -68,7 +68,8 @@ class PackageReleaseTests(unittest.TestCase):
             self.assertIsNone(archive.testzip())
             zip_files = {name: archive.read(name) for name in archive.namelist() if not name.endswith('/')}
         self.assertEqual(tar_files, zip_files)
-        prefix = 'medusa-v1.2.3/'
+        self.assertEqual({name.split('/')[0] for name in tar_files}, {'medusa'})
+        prefix = 'medusa/'
         self.assertEqual(tar_files[prefix + 'start.py'], b'committed source\n')
         self.assertEqual(tar_files[prefix + 'lib/example.py'], b'committed source\n')
         for theme in ('dark', 'light'):

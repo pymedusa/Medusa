@@ -9,7 +9,7 @@ license files from the same commit. It produces:
 - `SHA256SUMS`
 - `attestation.jsonl` (version-tag runs only)
 
-Both archives contain a single `medusa-vVERSION/` directory. Its `release.json`
+Both archives contain a single `medusa/` directory. Its `release.json`
 records the package version, application version and full source commit. These
 are source distributions with prebuilt frontend assets, not standalone Python
 executables. Python 3.10 or later and the normal runtime dependencies are still

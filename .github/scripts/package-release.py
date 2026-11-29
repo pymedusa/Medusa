@@ -35,7 +35,7 @@ def package(source, themes, output, version, release=False):
         temporary = Path(temporary)
         source_tar = temporary / 'source.tar'
         git(source, 'archive', '--format=tar', '--output={0}'.format(source_tar), 'HEAD')
-        root = temporary / name
+        root = temporary / 'medusa'
         root.mkdir()
         with tarfile.open(source_tar) as archive:
             archive.extractall(root, filter='data')
@@ -80,7 +80,7 @@ def package(source, themes, output, version, release=False):
             'commit': commit,
         }, indent=2) + '\n', encoding='utf-8')
 
-        archives = [Path(shutil.make_archive(str(output / name), kind, temporary, name))
+        archives = [Path(shutil.make_archive(str(output / name), kind, temporary, root.name))
                     for kind in ('gztar', 'zip')]
         checksums = []
         for archive in archives:
