@@ -7,6 +7,7 @@ from __future__ import unicode_literals
 import logging
 import os.path
 import re
+import stat
 import time
 import traceback
 import warnings
@@ -411,8 +412,19 @@ class Episode(TV):
         old_location = os.path.normpath(self._location)
         new_location = os.path.normpath(value)
 
-        if value and self.is_location_valid(new_location):
-            self.file_size = os.path.getsize(new_location)
+        # Read type and size together, without a separate isfile/getsize pair.
+        # Keep this observation fresh: a full rescan must see in-place edits.
+        metadata = None
+        if value:
+            try:
+                metadata = os.stat(new_location)
+            except (FileNotFoundError, NotADirectoryError, ValueError):
+                pass
+            # Other errors (permissions, stale NAS handles, I/O failures) must
+            # leave the previous location and size intact rather than clear them.
+
+        if metadata is not None and stat.S_ISREG(metadata.st_mode):
+            self.file_size = metadata.st_size
         else:
             self._location = ''
             self.file_size = 0
