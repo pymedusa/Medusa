@@ -1,3 +1,5 @@
 ruff==0.17.6
 pyright==1.1.414
 vulture==2.16
+# setup.py is analyzed too; match the project's legacy test command dependency.
+setuptools==68.0.0
