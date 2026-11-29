@@ -723,12 +723,9 @@ class MedusaApp(object):
             '15m': '15 mins'
         }
 
-        # Plex fallback settings
-        self.FALLBACK_PLEX_ENABLE = True
-        self.FALLBACK_PLEX_NOTIFICATIONS = True
-        self.FALLBACK_PLEX_TIMEOUT = 3
-        self.FALLBACK_PLEX_API_URL = 'https://tvdb2.plex.tv'
-        self.TVDB_API_KEY = 'd99c8e7dac2307355af4ab88720a6c32'
+        # TheTVDB v4 credentials. Legacy v2 keys are not compatible.
+        self.TVDB_V4_API_KEY = ''
+        self.TVDB_V4_PIN = ''
 
         # Recommended Shows settings
         self.CACHE_RECOMMENDED_SHOWS = True

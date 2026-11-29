@@ -460,42 +460,53 @@ exports[`ConfigGeneral.test.js renders 1`] = `
                   </select>
                 </config-template-stub>
                  
-                <config-toggle-slider-stub
+                <config-textbox-stub
                   explanations=""
-                  id="fallback_plex_enable"
-                  label="Enable fallback to plex"
-                  value="true"
-                >
-                  <p>
-                    Plex provides a tvdb mirror, that can be utilized when Tvdb's api is unavailable.
-                  </p>
-                </config-toggle-slider-stub>
-                 
-                <config-toggle-slider-stub
-                  explanations=""
-                  id="fallback_plex_notifications"
-                  label="Enable fallback notifications"
-                  value="true"
-                >
-                  <p>
-                    When this settings has been enabled, you may receive frequent notifications when falling back to the plex mirror.
-                  </p>
-                </config-toggle-slider-stub>
-                 
-                <config-textbox-number-stub
-                  explanations=""
-                  id="Fallback duration"
-                  inputclass="form-control input-sm input75"
-                  label="Timeout show indexer at"
-                  min="1"
+                  id="tvdb_v4_api_key"
+                  inputclass="form-control input-sm max-input350"
+                  label="TheTVDB v4 project API key"
                   placeholder=""
-                  step="1"
-                  value="3"
+                  type="password"
+                  value=""
                 >
                   <p>
-                    Amount of hours after we try to revert back to the thetvdb.com api url (default:3).
+                    Required to use TheTVDB. Enter a v4 project key approved by TheTVDB; legacy API keys do not work.
                   </p>
-                </config-textbox-number-stub>
+                   
+                  <p>
+                    TheTVDB offers a free project license with attribution for eligible projects. A licensed project key does not require user subscriptions.
+                  </p>
+                   
+                  <p>
+                    Metadata provided by 
+                    <a
+                      href="https://thetvdb.com/"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      TheTVDB
+                    </a>
+                    . Please consider adding missing information or subscribing.
+                  </p>
+                </config-textbox-stub>
+                 
+                <config-textbox-stub
+                  explanations=""
+                  id="tvdb_v4_pin"
+                  inputclass="form-control input-sm max-input350"
+                  label="TheTVDB subscriber PIN (optional)"
+                  placeholder=""
+                  type="password"
+                  value=""
+                >
+                  <p>
+                    Required for subscriber-supported project keys. Your TheTVDB subscription provides a PIN, not a project API key.
+                  </p>
+                   
+                  <p>
+                    Leave blank for licensed keys that do not require a subscription PIN. Save changes before retrying.
+                  </p>
+                </config-textbox-stub>
               </fieldset>
             </div>
           </div>

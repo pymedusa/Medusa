@@ -62,10 +62,9 @@
                 "showUpdateHour": 2,
                 "indexerTimeout": 20,
                 "indexerDefault": 0,
-                "plexFallBack": {
-                    "enable": true,
-                    "notifications": true,
-                    "timeout": 3
+                "tvdb": {
+                    "apiKey": "",
+                    "subscriberPin": ""
                 },
                 "recommended": {
                     "cache": {

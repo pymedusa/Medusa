@@ -8,7 +8,7 @@ from builtins import str
 from medusa.app import app
 from medusa.indexers.imdb.api import Imdb
 from medusa.indexers.tmdb.api import Tmdb
-from medusa.indexers.tvdbv2.api import TVDBv2
+from medusa.indexers.tvdbv4.api import TVDBv4
 from medusa.indexers.tvmaze.api import TVmaze
 from medusa.session.core import IndexerSession
 
@@ -79,8 +79,8 @@ indexerConfig = {
     INDEXER_TVDBV2: {
         'enabled': True,
         'id': INDEXER_TVDBV2,
-        'name': 'TVDBv2',
-        'module': TVDBv2,
+        'name': 'TheTVDB',
+        'module': TVDBv4,
         'api_params': {
             'language': 'en',
             'use_zip': True,
@@ -89,7 +89,7 @@ indexerConfig = {
         'xem_origin': 'tvdb',
         'icon': 'thetvdb16.png',
         'scene_loc': '{base_url}/scene_exceptions/scene_exceptions_tvdb.json'.format(base_url=app.BASE_PYMEDUSA_URL),
-        'base_url': 'https://api.thetvdb.com/',
+        'base_url': 'https://api4.thetvdb.com/v4/',
         'show_url': 'https://www.thetvdb.com/dereferrer/series/',
         'mapped_to': 'tvdb_id',  # The attribute to which other indexers can map there thetvdb id to
         'identifier': 'tvdb',  # Also used as key for the custom scenename exceptions. (_get_custom_exceptions())

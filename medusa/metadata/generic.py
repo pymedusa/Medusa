@@ -791,7 +791,7 @@ class GenericMetadata(object):
         elif image_type == 'poster_thumb':
             if getattr(indexer_show_obj, 'poster', None):
                 if show_obj.indexer == INDEXER_TVDBV2:
-                    image_url = indexer_show_obj['poster'].replace('.jpg', '_t.jpg')
+                    image_url = getattr(indexer_show_obj, 'poster_thumb', None) or indexer_show_obj['poster']
                 else:
                     image_url = re.sub('posters', '_cache/posters', indexer_show_obj['poster'])
 
@@ -807,7 +807,7 @@ class GenericMetadata(object):
         elif image_type == 'banner_thumb':
             if getattr(indexer_show_obj, 'banner', None):
                 if show_obj.indexer == INDEXER_TVDBV2:
-                    image_url = indexer_show_obj['banner'].replace('.jpg', '_t.jpg')
+                    image_url = getattr(indexer_show_obj, 'banner_thumb', None) or indexer_show_obj['banner']
                 else:
                     image_url = re.sub('graphical', '_cache/graphical', indexer_show_obj['banner'])
         else:

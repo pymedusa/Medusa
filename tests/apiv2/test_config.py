@@ -100,10 +100,9 @@ def config_main(monkeypatch, app_config):
     section_data['indexerTimeout'] = int_default(app.INDEXER_TIMEOUT, 20)
     section_data['indexerDefault'] = app.INDEXER_DEFAULT
 
-    section_data['plexFallBack'] = {}
-    section_data['plexFallBack']['enable'] = bool(app.FALLBACK_PLEX_ENABLE)
-    section_data['plexFallBack']['notifications'] = bool(app.FALLBACK_PLEX_NOTIFICATIONS)
-    section_data['plexFallBack']['timeout'] = int(app.FALLBACK_PLEX_TIMEOUT)
+    section_data['tvdb'] = {}
+    section_data['tvdb']['apiKey'] = app.TVDB_V4_API_KEY
+    section_data['tvdb']['subscriberPin'] = app.TVDB_V4_PIN
 
     section_data['recommended'] = {'cache': {}, 'trakt': {}}
     section_data['recommended']['cache']['shows'] = bool(app.CACHE_RECOMMENDED_SHOWS)
@@ -256,6 +255,26 @@ async def test_config_patch_rejects_disabled_tcp_without_unix_socket(http_client
         await http_client.fetch(url, method='PATCH', body=json.dumps(body), **auth_headers)
 
     assert error.value.code == 400
+
+
+@pytest.mark.gen_test
+async def test_tvdb_credentials_can_be_saved_and_cleared(http_client, create_url, auth_headers, app_config, monkeypatch):
+    """Save v4 credentials through General settings and allow a licensed key without a PIN."""
+    app_config('WEB_PORT', 8081)
+    app_config('TVDB_V4_API_KEY', '')
+    app_config('TVDB_V4_PIN', '')
+    instance = app_config('instance', Mock())
+    monkeypatch.setattr(config_api.ws, 'Message', Mock())
+    for key, pin in [('project-key', 'subscriber-pin'), ('project-key', ''), ('', '')]:
+        settings = {'tvdb': {'apiKey': key, 'subscriberPin': pin}}
+        response = await http_client.fetch(
+            create_url('/config/main'), method='PATCH', body=json.dumps(settings), **auth_headers)
+        assert json.loads(response.body) == settings
+        assert app.TVDB_V4_API_KEY == key
+        assert app.TVDB_V4_PIN == pin
+        response = await http_client.fetch(create_url('/config/main/tvdb'), **auth_headers)
+        assert json.loads(response.body) == settings['tvdb']
+    assert instance.save_config.call_count == 3
 
 
 @pytest.mark.parametrize('settings', [{}, {'brokenProviders': ['known-broken']}])

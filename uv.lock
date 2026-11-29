@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 
 [[package]]
@@ -545,7 +545,6 @@ dependencies = [
     { name = "tornado" },
     { name = "tornroutes" },
     { name = "ttl-cache" },
-    { name = "tvdbapiv2" },
     { name = "urllib3" },
     { name = "validators" },
 ]
@@ -594,7 +593,6 @@ requires-dist = [
     { name = "tornado", specifier = "==6.5.8" },
     { name = "tornroutes", specifier = "==0.5.1" },
     { name = "ttl-cache", specifier = "==1.6" },
-    { name = "tvdbapiv2", url = "https://github.com/pymedusa/tvdbv2/archive/d6d0e9d98071c2d646beb997b336edbb0e98dfb7.zip" },
     { name = "urllib3", specifier = "==2.7.0" },
     { name = "validators", specifier = "==0.35.0" },
 ]
@@ -1074,24 +1072,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/79/44/a78cecc906fd5b685727b1ad1b34193b93d66867261f3e68911a9f98b2d4/ttl-cache-1.6.tar.gz", hash = "sha256:c4ce4af36d43aba549a357ab317a6191439d3b47bee166ef67b1d6b07a3effb5", size = 2108, upload-time = "2020-01-03T05:39:33.758Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/68/237ea3d3430655cd965c8b9852dcd133d15201c5ee6a07bb2247d43a5ec4/ttl_cache-1.6-py3-none-any.whl", hash = "sha256:061f30074480c4f9efd6e65a94f8b39dbe8e3c4e7aa330771233b29bae5e813f", size = 2353, upload-time = "2020-01-03T05:39:31.153Z" },
-]
-
-[[package]]
-name = "tvdbapiv2"
-version = "1.0.1"
-source = { url = "https://github.com/pymedusa/tvdbv2/archive/d6d0e9d98071c2d646beb997b336edbb0e98dfb7.zip" }
-dependencies = [
-    { name = "python-dateutil" },
-    { name = "requests" },
-    { name = "six" },
-]
-sdist = { hash = "sha256:5276ca26510bcb8d791d6b2234d1ec74fd05802250889d01888776afe613d64b" }
-
-[package.metadata]
-requires-dist = [
-    { name = "python-dateutil", specifier = ">=2.7.0" },
-    { name = "requests", specifier = ">=2.16.0" },
-    { name = "six", specifier = ">=1.9.0" },
 ]
 
 [[package]]

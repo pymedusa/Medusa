@@ -242,6 +242,7 @@ The Docker `develop` tag tracks recent changes from the `develop` branch and may
 
 ## Documentation and support
 
+- [TheTVDB v4 setup and project access](docs/thetvdb-v4.md)
 - [Wiki](https://github.com/pymedusa/Medusa/wiki)
 - [Installation and configuration guides](https://github.com/pymedusa/Medusa/wiki/Installation-&-Configuration-Guides)
 - [FAQ](https://github.com/pymedusa/Medusa/wiki/FAQ%27s-and-Fixes)

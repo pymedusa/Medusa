@@ -118,9 +118,8 @@ class ConfigHandler(BaseRequestHandler):
         'recommendedShowUpdateHour': IntegerField(app, 'RECOMMENDED_SHOW_UPDATE_HOUR'),
         'indexerTimeout': IntegerField(app, 'INDEXER_TIMEOUT'),
         'indexerDefault': IntegerField(app, 'INDEXER_DEFAULT'),
-        'plexFallBack.enable': BooleanField(app, 'FALLBACK_PLEX_ENABLE'),
-        'plexFallBack.notifications': BooleanField(app, 'FALLBACK_PLEX_NOTIFICATIONS'),
-        'plexFallBack.timeout': IntegerField(app, 'FALLBACK_PLEX_TIMEOUT'),
+        'tvdb.apiKey': StringField(app, 'TVDB_V4_API_KEY'),
+        'tvdb.subscriberPin': StringField(app, 'TVDB_V4_PIN'),
         'versionNotify': BooleanField(app, 'VERSION_NOTIFY'),
         'autoUpdate': BooleanField(app, 'AUTO_UPDATE'),
         'updateFrequency': IntegerField(app, 'UPDATE_FREQUENCY'),
@@ -721,10 +720,9 @@ class DataGenerator(object):
         section_data['indexerTimeout'] = int_default(app.INDEXER_TIMEOUT, 20)
         section_data['indexerDefault'] = app.INDEXER_DEFAULT
 
-        section_data['plexFallBack'] = {}
-        section_data['plexFallBack']['enable'] = bool(app.FALLBACK_PLEX_ENABLE)
-        section_data['plexFallBack']['notifications'] = bool(app.FALLBACK_PLEX_NOTIFICATIONS)
-        section_data['plexFallBack']['timeout'] = int(app.FALLBACK_PLEX_TIMEOUT)
+        section_data['tvdb'] = {}
+        section_data['tvdb']['apiKey'] = app.TVDB_V4_API_KEY
+        section_data['tvdb']['subscriberPin'] = app.TVDB_V4_PIN
 
         section_data['recommended'] = {'cache': {}, 'trakt': {}}
         section_data['recommended']['cache']['shows'] = bool(app.CACHE_RECOMMENDED_SHOWS)

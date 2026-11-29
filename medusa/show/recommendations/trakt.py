@@ -13,6 +13,7 @@ from medusa.helper.exceptions import MultipleShowObjectsException
 from medusa.helpers.trakt import get_trakt_show_collection, get_trakt_user
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import EXTERNAL_TRAKT, INDEXER_TVDBV2, TRAKT_INDEXERS
+from medusa.indexers.exceptions import IndexerShowNotFound
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.show.recommendations import ExpiringList
 from medusa.show.recommendations.recommended import (
@@ -24,9 +25,6 @@ from six import iteritems
 
 from trakt import sync
 from trakt.errors import ForbiddenException
-
-from tvdbapiv2.exceptions import ApiException
-
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -64,7 +62,7 @@ class TraktPopular(BasePopular):
         self.source = EXTERNAL_TRAKT
         self.recommender = TraktPopular.TITLE
         self.default_img_src = 'trakt-default.png'
-        self.tvdb_api_v2 = indexerApi(INDEXER_TVDBV2).indexer()
+        self.tvdb_api = indexerApi(INDEXER_TVDBV2).indexer(episodes=False)
 
     @recommended_series_cache.cache_on_arguments(namespace='trakt', function_key_generator=create_key_from_trakt_series)
     def _create_recommended_show(self, show, subcat=None):
@@ -88,27 +86,23 @@ class TraktPopular(BasePopular):
         use_default = None
         image = None
         try:
-            if not missing_posters.has(show.tvdb):
+            if show.tvdb and not missing_posters.has(show.tvdb):
                 image = self.check_cache_for_poster(show.tvdb) or \
-                    self.tvdb_api_v2.config['session'].series_api.series_id_images_query_get(
-                        show.tvdb, key_type='poster').data[0].file_name
+                    getattr(self.tvdb_api[show.tvdb], 'poster', None)
+                if not image:
+                    use_default = self.default_img_src
             else:
                 log.info('CACHE: Missing poster on TVDB for show {0}', show.title)
                 use_default = self.default_img_src
-        except ApiException as error:
+        except IndexerShowNotFound:
             use_default = self.default_img_src
-            if getattr(error, 'status', None) == 404:
-                log.info('Missing poster on TheTVDB for show {0}', show.title)
-                missing_posters.append(show.tvdb)
+            log.info('Missing poster on TheTVDB for show {0}', show.title)
+            missing_posters.append(show.tvdb)
         except Exception as error:
             use_default = self.default_img_src
             log.debug('Missing poster on TheTVDB, cause: {0!r}', error)
 
-        image_url = ''
-        if image:
-            image_url = self.tvdb_api_v2.config['artwork_prefix'].format(image=image)
-
-        rec_show.cache_image(image_url, default=use_default)
+        rec_show.cache_image(image or '', default=use_default)
 
         # As the method below requires a lot of resources, i've only enabled it when
         # the shows language or country is 'jp' (japanese). Looks a litle bit akward,

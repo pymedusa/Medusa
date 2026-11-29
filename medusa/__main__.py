@@ -1080,9 +1080,8 @@ class Application(object):
             app.SHOW_LIST_ORDER = check_setting_list(app.CFG, 'GUI', 'show_list_order', app.SHOW_LIST_ORDER)
             app.SHOW_USE_PAGINATION = check_setting_bool(app.CFG, 'GUI', 'show_use_pagination', app.SHOW_USE_PAGINATION)
 
-            app.FALLBACK_PLEX_ENABLE = check_setting_int(app.CFG, 'General', 'fallback_plex_enable', 1)
-            app.FALLBACK_PLEX_NOTIFICATIONS = check_setting_int(app.CFG, 'General', 'fallback_plex_notifications', 1)
-            app.FALLBACK_PLEX_TIMEOUT = check_setting_int(app.CFG, 'General', 'fallback_plex_timeout', 3)
+            app.TVDB_V4_API_KEY = check_setting_str(app.CFG, 'General', 'tvdb_v4_api_key', '', censor_log='low', encrypted=True)
+            app.TVDB_V4_PIN = check_setting_str(app.CFG, 'General', 'tvdb_v4_pin', '', censor_log='low', encrypted=True)
 
             app.CACHE_RECOMMENDED_SHOWS = check_setting_int(app.CFG, 'Recommended', 'cache_shows', 1)
             app.CACHE_RECOMMENDED_TRAKT = check_setting_int(app.CFG, 'Recommended', 'cache_trakt', 1)
@@ -1785,9 +1784,8 @@ class Application(object):
         new_config['General']['backlog_status'] = app.BACKLOG_STATUS
         new_config['General']['experimental'] = int(app.EXPERIMENTAL)
 
-        new_config['General']['fallback_plex_enable'] = app.FALLBACK_PLEX_ENABLE
-        new_config['General']['fallback_plex_notifications'] = app.FALLBACK_PLEX_NOTIFICATIONS
-        new_config['General']['fallback_plex_timeout'] = app.FALLBACK_PLEX_TIMEOUT
+        new_config['General']['tvdb_v4_api_key'] = helpers.encrypt(app.TVDB_V4_API_KEY, app.ENCRYPTION_VERSION)
+        new_config['General']['tvdb_v4_pin'] = helpers.encrypt(app.TVDB_V4_PIN, app.ENCRYPTION_VERSION)
 
         new_config['ffmpeg'] = {}
         new_config['ffmpeg']['ffmpeg_check_streams'] = app.FFMPEG_CHECK_STREAMS
