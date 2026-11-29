@@ -26,6 +26,8 @@ class PackageReleaseTests(unittest.TestCase):
         self.built = self.root / 'built'
         self.output = self.root / 'output'
         self.write('medusa/common.py', "VERSION = '1.2.3'\n")
+        self.write('pyproject.toml', 'requires-python = ">=3.10"\n')
+        self.write('medusa/databases/main_db.py', 'MIN_DB_VERSION = 40\nMAX_DB_VERSION = 44\n')
         for name in ('start.py', 'SickBeard.py', 'requirements.txt', 'COPYING.txt',
                      'medusa/__main__.py', 'ext/requests/__init__.py', 'lib/example.py'):
             self.write(name, 'committed source\n')
@@ -78,7 +80,13 @@ class PackageReleaseTests(unittest.TestCase):
         self.assertFalse(any('obsolete.js' in name or 'node_modules/' in name or '/.git/' in name
                              or name.endswith('/config.ini') for name in tar_files))
         manifest = json.loads(tar_files[prefix + 'release.json'])
+        inventory = manifest.pop('files')
+        self.assertEqual(set(inventory), {name[len(prefix):] for name in tar_files} - {'release.json'})
+        for name, digest in inventory.items():
+            self.assertEqual(digest, hashlib.sha256(tar_files[prefix + name]).hexdigest())
         self.assertEqual(manifest, {
+            'update_format': 1, 'channel': 'master', 'requires_python': '>=3.10',
+            'database_version': 44, 'minimum_database_version': 40,
             'version': 'v1.2.3', 'application_version': '1.2.3',
             'commit': self.git('rev-parse', 'HEAD').decode().strip(),
         })

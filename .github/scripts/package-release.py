@@ -20,7 +20,7 @@ def require_file(path):
         raise ValueError('Missing or empty package file: {0}'.format(path))
 
 
-def package(source, themes, output, version, release=False):
+def package(source, themes, output, version, release=False, channel='master'):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}', version):
         raise ValueError('Version must be a safe archive filename component')
 
@@ -74,10 +74,25 @@ def package(source, themes, output, version, release=False):
         for required in ('start.py', 'SickBeard.py', 'requirements.txt', 'COPYING.txt',
                          'medusa/__main__.py', 'ext/requests/__init__.py'):
             require_file(root / required)
+        project = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        requires_python = re.search(r'^requires-python = "([^"]+)"', project, re.MULTILINE).group(1)
+        database = (root / 'medusa/databases/main_db.py').read_text(encoding='utf-8')
+        database_version = int(re.search(r'^MAX_DB_VERSION = (\d+)', database, re.MULTILINE).group(1))
+        minimum_database = int(re.search(r'^MIN_DB_VERSION = (\d+)', database, re.MULTILINE).group(1))
+        files = {}
+        for path in sorted(root.rglob('*')):
+            if path.is_file():
+                files[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
         (root / 'release.json').write_text(json.dumps({
+            'update_format': 1,
+            'channel': channel,
             'version': version,
             'application_version': app_version,
             'commit': commit,
+            'requires_python': requires_python,
+            'database_version': database_version,
+            'minimum_database_version': minimum_database,
+            'files': files,
         }, indent=2) + '\n', encoding='utf-8')
 
         archives = [Path(shutil.make_archive(str(output / name), kind, temporary, root.name))
@@ -100,7 +115,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, default=Path('dist/release'))
     parser.add_argument('--version', required=True)
     parser.add_argument('--release', action='store_true', help='Require a tag matching the application version')
+    parser.add_argument('--channel', choices=('master', 'develop'), default='master')
     args = parser.parse_args()
     for archive in package(args.source.resolve(), (args.themes or args.source / 'themes').resolve(),
-                           args.output.resolve(), args.version, args.release):
+                           args.output.resolve(), args.version, args.release, args.channel):
         print(archive)

@@ -7,10 +7,11 @@ license files from the same commit. It produces:
 - `medusa-vVERSION.tar.gz`
 - `medusa-vVERSION.zip`
 - `SHA256SUMS`
-- `attestation.jsonl` (version-tag runs only)
+- `attestation.jsonl` (published stable/develop builds)
 
 Both archives contain a single `medusa/` directory. Its `release.json`
-records the package version, application version and full source commit. These
+records the channel, package version, application version, full source commit,
+Python/database compatibility and a checksum inventory of managed files. These
 are source distributions with prebuilt frontend assets, not standalone Python
 executables. Python 3.10 or later and the normal runtime dependencies are still
 required; Node and Yarn are not needed to run a package.
@@ -34,9 +35,28 @@ uploads replace assets in that draft. The workflow refuses to change a published
 release. Do not move published version tags.
 
 Signing uses GitHub Actions OIDC and artifact attestations; no private signing
-key or personal access token needs to be configured. Only the tag-triggered
-release job has permission to attest and upload. PR and manual runs do not
+key or personal access token needs to be configured. Only the release job for
+version tags and `develop` pushes has permission to attest and upload. PR and manual runs do not
 create attestations or releases.
+
+## Stable and development channels
+
+Packaged installations support `master` (stable) and `develop` (latest), exposed
+through the existing branch selector in General settings. The API also accepts
+`stable` and `latest` as aliases. Stable follows GitHub's latest published,
+non-prerelease version. Development follows the newest complete development
+prerelease, so a new commit is an update even without an application version bump.
+
+Every successful packaging run for a push to `develop` publishes an immutable
+commit-named prerelease, `develop-FULL_COMMIT_SHA`, with matching archive names.
+It uploads and attests all files before publishing. These prereleases do not
+replace the stable release marked Latest on GitHub. Existing published release
+assets are never overwritten.
+
+Switching channels installs the selected channel's package in place. Returning
+to stable may install an older application version, but it is blocked if that
+release cannot read or migrate the current database. Backups do not make a
+database downgrade safe automatically.
 
 ## Verifying a download
 
@@ -53,6 +73,9 @@ Replace `vVERSION` with the release tag. Use the `.zip` filename to verify that
 archive instead. Verification checks the archive digest and the signed build
 provenance, including the expected repository, workflow and tag. A Verified
 badge on a Git commit or tag does not verify a downloaded archive.
+
+For development builds, use `--source-ref refs/heads/develop` and
+`--source-digest FULL_COMMIT_SHA` with the development archive filename.
 
 `SHA256SUMS` is also attested. Checksums alone detect corruption; they do not
 establish who built a download. The attached `attestation.jsonl` preserves the
@@ -82,17 +105,47 @@ themes with the fresh build, and copies original static images without running
 optional native image optimizers. Untracked local configuration, dependencies
 and Git metadata are not included. Results are written to `dist/release/`.
 
-## Installation and update scope
+## Installation and updates
 
 Extract a verified archive into a new directory, create a Python virtual
-environment, install `requirements.txt`, and run `python start.py`, as described
+environment, install `requirements-release.txt`, and run `python start.py`, as described
 in the [source installation instructions](../README.md#from-source). Git is not
 needed for these extracted packages. Use a separate data directory with
 `python start.py --datadir=/path/to/medusa-data` when testing an installation.
 
-This is the first packaging step. Generated assets remain committed for existing
-Git installations. There is no migration or automatic attestation verification
-in Medusa yet. An extracted package still uses the existing source updater,
-which downloads branch source rather than these verified release assets. Disable
-automatic updates and avoid the in-app Update action when testing this release
-distribution; verify and install subsequent packages manually.
+`requirements-release.txt` adds Sigstore verification to the ordinary runtime
+dependencies. It is also available as the `release` extra in `pyproject.toml`.
+Medusa runs this verifier in an isolated Python subprocess to avoid conflicts
+with vendored modules. Users do not need Git, Node, the GitHub CLI or a GitHub
+login. GitHub rate limits still apply; a configured GitHub token is used for
+release-discovery API requests when available.
+
+Use the existing Check for Updates and Update controls, or enable automatic
+updates. A package installation is identified by `release.json`. The updater:
+
+1. Finds a complete release on the selected channel.
+2. Downloads and verifies the GitHub attestation against the expected repository,
+   workflow, ref and trigger. Development builds are also pinned to their exact
+   commit. Verification failures never fall back to unsigned source downloads.
+3. Validates archive paths, file checksums, Python requirements and database
+   compatibility, and creates the normal configuration/database backup.
+4. Replaces only files owned by the package, removes obsolete owned files, and
+   restores replaced files if installation fails. Configuration, databases,
+   logs, caches and unowned files are preserved. File collisions and symlinks
+   abort the update instead of overwriting unrelated data.
+5. Prompts for restart after a manual update, or restarts after an automatic one.
+
+Only one update can run at a time. An incomplete rollback retains its recovery
+files under `.medusa-update-*` and blocks further updates until recovery. A
+process or power interruption during replacement also requires inspecting that
+recovery directory; the entire directory tree is not switched atomically.
+External Python dependencies and system tools are not installed automatically.
+
+Docker installs can check for available versions, but in-place updates and
+branch switches are rejected in the backend, including direct API calls. Pull
+the desired Docker image and recreate the container to update or change channels.
+
+Generated assets remain committed for existing Git installations. Git checkouts
+continue to use their existing Git updater; unpacked legacy source archives
+without `release.json` retain their existing updater. This does not migrate
+those installations to release packages automatically.

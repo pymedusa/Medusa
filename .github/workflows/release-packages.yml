@@ -2,6 +2,7 @@ name: Release packages
 
 on:
   push:
+    branches: [develop]
     tags: ['v*']
   pull_request:
     branches: [master, develop]
@@ -9,6 +10,9 @@ on:
       - '.github/workflows/release-packages.yml'
       - '.github/scripts/**'
       - 'themes-default/**'
+      - 'medusa/updater/**'
+      - 'tests/test_release_updater.py'
+      - 'requirements-release.txt'
   workflow_dispatch:
 
 permissions:
@@ -34,7 +38,9 @@ jobs:
       - name: Set up Yarn
         run: npm install --global yarn@1.22.22 --force
       - name: Test packaging
-        run: python -m unittest discover -s .github/scripts -p 'test_*.py' -v
+        run: |
+          python -m unittest discover -s .github/scripts -p 'test_*.py' -v
+          python -m unittest tests.test_release_updater -v
       - name: Install frontend dependencies
         working-directory: themes-default/slim
         run: yarn install --frozen-lockfile --ignore-scripts --non-interactive
@@ -45,9 +51,12 @@ jobs:
       - name: Package source and built assets
         env:
           IS_RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          IS_DEVELOP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
         run: |
           if [[ "$IS_RELEASE" == 'true' ]]; then
             python .github/scripts/package-release.py --version "$GITHUB_REF_NAME" --release
+          elif [[ "$IS_DEVELOP" == 'true' ]]; then
+            python .github/scripts/package-release.py --version "develop-$GITHUB_SHA" --channel develop
           else
             python .github/scripts/package-release.py --version "preview-${GITHUB_SHA:0:12}"
           fi
@@ -60,7 +69,7 @@ jobs:
           compression-level: 0
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/develop')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -85,19 +94,26 @@ jobs:
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE_PATH" dist/release/attestation.jsonl
-      - name: Attach packages to a draft release
+      - name: Attach packages and publish development builds
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref == 'refs/heads/develop' && format('develop-{0}', github.sha) || github.ref_name }}
         run: |
           set -euo pipefail
-          if gh release view "$GITHUB_REF_NAME" --json isDraft > release-state.json; then
+          if gh release view "$RELEASE_TAG" --json isDraft > release-state.json; then
             if ! jq -e '.isDraft == true' release-state.json > /dev/null; then
               echo 'Refusing to replace assets on a published release.' >&2
               exit 1
             fi
+          elif [[ "$GITHUB_REF" == 'refs/heads/develop' ]]; then
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease --latest=false \
+              --title "Develop ${GITHUB_SHA:0:12}" --notes "Development build of commit $GITHUB_SHA."
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-              --title "$GITHUB_REF_NAME" --generate-notes
+            gh release create "$RELEASE_TAG" --verify-tag --draft \
+              --title "$RELEASE_TAG" --generate-notes
           fi
-          gh release upload "$GITHUB_REF_NAME" dist/release/* --clobber
+          gh release upload "$RELEASE_TAG" dist/release/* --clobber
+          if [[ "$GITHUB_REF" == 'refs/heads/develop' ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          fi

@@ -48,6 +48,7 @@ from medusa.server.web.core import (
 from medusa.show.show import Show
 from medusa.tv.cache import Cache
 from medusa.tv.series import Series, SeriesIdentifier
+from medusa.updater.release_updater import ReleaseUpdateManager
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -554,9 +555,16 @@ class Home(WebRoot):
         }
 
     @staticmethod
-    def getDBcompare():
+    def getDBcompare(branch=None):
         checkversion = CheckVersion()  # @TODO: replace with settings var
-        db_status = checkversion.getDBcompare()
+        if branch is not None and isinstance(checkversion.updater, ReleaseUpdateManager):
+            checkversion.updater.branch = branch
+        try:
+            db_status = checkversion.getDBcompare()
+        finally:
+            close = getattr(checkversion.updater, 'close', None)
+            if close:
+                close()
 
         if db_status == 'upgrade':
             logger.log(u'Checkout branch has a new DB version - Upgrade', logger.DEBUG)

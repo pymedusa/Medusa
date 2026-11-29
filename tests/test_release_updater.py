@@ -1,0 +1,404 @@
+"""Release discovery, verification, installation and Docker regression tests."""
+
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import tarfile
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from medusa import app
+from medusa.server.api.v2.system import SystemHandler
+from medusa.updater.release_package import extract_package, install_package, read_manifest
+from medusa.updater.release_updater import ReleaseUpdateManager
+from medusa.updater.version_checker import CheckVersion, _UPDATE_LOCK
+
+import requests
+
+
+def make_package(root, version, files, **metadata):
+    """Create a small complete package with an ownership manifest."""
+    root.mkdir(parents=True, exist_ok=True)
+    for name, contents in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(contents)
+    manifest = {
+        'update_format': 1, 'channel': 'master', 'version': 'v' + version, 'application_version': version,
+        'commit': 'a' * 40, 'requires_python': '>=3.10',
+        'database_version': 44, 'minimum_database_version': 40,
+        'files': {name: hashlib.sha256(contents).hexdigest() for name, contents in files.items()},
+    }
+    manifest.update(metadata)
+    (root / 'release.json').write_text(json.dumps(manifest), encoding='utf-8')
+    return manifest
+
+
+class ReleaseFixture(unittest.TestCase):
+    """Build isolated installations for update tests."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name).resolve()
+        self.live = self.base / 'live'
+        self.new = self.base / 'new'
+        self.old_manifest = make_package(self.live, '1.0.0', {'start.py': b'old', 'obsolete.py': b'obsolete'})
+        self.new_manifest = make_package(self.new, '2.0.0', {'start.py': b'new', 'new.py': b'added'})
+        (self.live / 'config.ini').write_text('private config')
+        (self.live / 'main.db').write_bytes(b'user database')
+
+    def archive(self):
+        path = self.base / 'package.tar.gz'
+        with tarfile.open(path, 'w:gz') as archive:
+            archive.add(self.new, arcname='medusa')
+        return path
+
+
+class ReleasePackageTests(ReleaseFixture):
+    """Verify file ownership, safe extraction and failed-update recovery."""
+
+    def test_install_preserves_user_files_and_removes_obsolete_owned_files(self):
+        install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
+        self.assertEqual((self.live / 'new.py').read_bytes(), b'added')
+        self.assertFalse((self.live / 'obsolete.py').exists())
+        self.assertEqual((self.live / 'config.ini').read_text(), 'private config')
+        self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
+        self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '2.0.0')
+        self.assertFalse(list(self.live.glob('.medusa-update-*')))
+
+    def test_failed_replacement_rolls_back_new_changed_and_removed_files(self):
+        import os
+        replace = os.replace
+
+        def fail(source, destination):
+            if Path(source) == self.new / 'start.py':
+                raise PermissionError('Simulated locked file')
+            return replace(source, destination)
+
+        with patch('medusa.updater.release_package.os.replace', side_effect=fail):
+            with self.assertRaises(PermissionError):
+                install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        self.assertEqual((self.live / 'obsolete.py').read_bytes(), b'obsolete')
+        self.assertFalse((self.live / 'new.py').exists())
+        self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '1.0.0')
+        self.assertFalse(list(self.live.glob('.medusa-update-*')))
+
+    def test_unowned_collision_aborts_before_changing_files(self):
+        (self.live / 'new.py').write_bytes(b'user file')
+        with self.assertRaisesRegex(ValueError, 'unowned'):
+            install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        self.assertEqual((self.live / 'new.py').read_bytes(), b'user file')
+
+    def test_protected_configuration_aborts_before_changing_files(self):
+        with self.assertRaisesRegex(ValueError, 'user data'):
+            install_package(self.new, self.live, self.old_manifest, self.new_manifest, protected=[self.live / 'start.py'])
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+
+    def test_symlink_target_is_not_followed(self):
+        (self.live / 'start.py').unlink()
+        try:
+            (self.live / 'start.py').symlink_to(self.live / 'config.ini')
+        except OSError:
+            self.skipTest('Creating symlinks is not permitted on this platform')
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual((self.live / 'config.ini').read_text(), 'private config')
+
+    def test_extract_validates_inventory_and_hashes(self):
+        root, manifest = extract_package(self.archive(), self.base / 'extracted')
+        self.assertEqual(manifest, self.new_manifest)
+        self.assertEqual((root / 'start.py').read_bytes(), b'new')
+
+    def test_tampered_file_is_rejected(self):
+        (self.new / 'start.py').write_bytes(b'tampered')
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            extract_package(self.archive(), self.base / 'extracted')
+
+    def test_unlisted_file_is_rejected(self):
+        (self.new / 'unexpected.py').write_bytes(b'unlisted')
+        with self.assertRaisesRegex(ValueError, 'contents do not match'):
+            extract_package(self.archive(), self.base / 'extracted')
+
+    def test_unsafe_archive_entries_are_rejected(self):
+        for name, kind in [('medusa/../../outside', tarfile.REGTYPE),
+                           ('/absolute', tarfile.REGTYPE), ('medusa/link', tarfile.SYMTYPE),
+                           ('medusa/hardlink', tarfile.LNKTYPE), ('medusa/C:escape', tarfile.REGTYPE)]:
+            with self.subTest(name=name):
+                archive_path = self.base / 'unsafe.tar.gz'
+                member = tarfile.TarInfo(name)
+                member.type = kind
+                member.linkname = '../../outside'
+                with tarfile.open(archive_path, 'w:gz') as archive:
+                    archive.addfile(member, io.BytesIO())
+                with self.assertRaises(ValueError):
+                    extract_package(archive_path, self.base / 'unsafe')
+        self.assertFalse((self.base / 'outside').exists())
+
+
+class ReleaseUpdaterTests(ReleaseFixture):
+    """Exercise the existing updater interface against packaged installations."""
+
+    def setUp(self):
+        super(ReleaseUpdaterTests, self).setUp()
+        self.app_patch = patch.multiple(app, PROG_DIR=str(self.live), DATA_DIR=str(self.live),
+                                        CONFIG_FILE=str(self.live / 'config.ini'), WEB_ROOT='', BRANCH='master',
+                                        CUR_COMMIT_HASH=None, CUR_COMMIT_BRANCH='', NEWEST_VERSION_STRING=None)
+        self.app_patch.start()
+        self.addCleanup(self.app_patch.stop)
+        self.docker = patch.object(CheckVersion, 'runs_in_docker', return_value=False).start()
+        self.addCleanup(patch.stopall)
+        self.updater = ReleaseUpdateManager()
+        self.addCleanup(self.updater.close)
+        self.release = {'tag_name': 'v2.0.0', 'draft': False, 'prerelease': False, 'assets': [
+            {'name': 'medusa-v2.0.0.tar.gz', 'state': 'uploaded'},
+            {'name': 'attestation.jsonl', 'state': 'uploaded'},
+        ]}
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.json.return_value = self.release
+        self.updater.session.get = Mock(return_value=response)
+
+    def prepare_downloads(self):
+        archive = self.archive()
+
+        def download(name, destination, limit):
+            if name.endswith('.tar.gz'):
+                shutil.copyfile(archive, destination)
+            else:
+                destination.write_text('{}')
+
+        self.updater._download = Mock(side_effect=download)
+        self.updater._verify = Mock()
+        self.updater.can_update = Mock(return_value=True)
+        self.updater.release = self.release
+
+    def test_discovers_newer_complete_stable_release(self):
+        self.assertTrue(self.updater.need_update())
+        self.assertEqual(self.updater.newest_version, '2.0.0')
+
+    def development_release(self, commit='b' * 40, identifier=2):
+        return {'tag_name': 'develop-' + commit, 'id': identifier, 'prerelease': True, 'draft': False, 'assets': [
+            {'name': 'medusa-develop-{0}.tar.gz'.format(commit), 'state': 'uploaded'},
+            {'name': 'attestation.jsonl', 'state': 'uploaded'},
+        ]}
+
+    def test_develop_finds_new_commit_without_a_version_bump(self):
+        self.old_manifest['channel'] = 'develop'
+        (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
+        self.updater.branch = 'latest'
+        older = self.development_release('a' * 40, 1)
+        newer = self.development_release('b' * 40, 2)
+        self.updater.session.get.return_value.json.return_value = [older, newer]
+        self.assertTrue(self.updater.need_update())
+        self.assertEqual(self.updater.branch, 'develop')
+        self.assertEqual(self.updater.release, newer)
+        self.updater.session.get.return_value.json.return_value = [older]
+        self.assertFalse(self.updater.need_update())
+
+    def test_stable_can_switch_to_develop_at_the_same_application_version(self):
+        self.release = self.development_release()
+        self.new_manifest.update(channel='develop', commit='b' * 40, application_version='1.0.0', version=self.release['tag_name'])
+        (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
+        self.updater.branch = 'develop'
+        self.updater.session.get.return_value.json.return_value = [self.release]
+        self.assertTrue(self.updater.need_update())
+        self.prepare_downloads()
+        self.assertTrue(self.updater.update())
+        self.assertEqual(app.BRANCH, 'develop')
+        self.assertEqual(read_manifest(self.live / 'release.json')['channel'], 'develop')
+
+    def test_develop_can_switch_to_an_older_stable_application_version(self):
+        self.old_manifest.update(channel='develop', application_version='3.0.0')
+        (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
+        self.updater.branch = 'stable'
+        self.assertTrue(self.updater.need_update())
+        self.assertEqual(self.updater.branch, 'master')
+        self.prepare_downloads()
+        self.assertTrue(self.updater.update())
+        self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '2.0.0')
+        self.assertEqual(app.BRANCH, 'master')
+
+    def test_develop_verification_binds_the_specific_commit(self):
+        self.updater.branch = 'develop'
+        self.updater.release = self.development_release()
+        with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=0)) as run:
+            self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index('--sha') + 1], 'b' * 40)
+        self.assertEqual(command[command.index('--ref') + 1], 'refs/heads/develop')
+        self.assertTrue(command[command.index('--cert-identity') + 1].endswith('@refs/heads/develop'))
+
+    def test_channel_switch_rejects_database_downgrade(self):
+        self.old_manifest['channel'] = 'develop'
+        (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
+        self.prepare_downloads()
+        checker = CheckVersion.__new__(CheckVersion)
+        checker.updater = self.updater
+        with patch('medusa.updater.version_checker.db.DBConnection') as connection:
+            connection.return_value.checkDBVersion.return_value = (45, 0)
+            self.assertEqual(checker.getDBcompare(), 'downgrade')
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+
+    def test_ignores_draft_prerelease_equal_older_and_incomplete_releases(self):
+        for changes in ({'draft': True}, {'prerelease': True}, {'tag_name': 'v1.0.0'},
+                        {'tag_name': 'v0.9.0'}, {'assets': []}):
+            original = self.release.copy()
+            self.release.update(changes)
+            with self.subTest(changes=changes):
+                self.assertFalse(self.updater.need_update())
+                self.assertIsNone(self.updater.release)
+            self.release.clear()
+            self.release.update(original)
+
+    def test_network_failure_does_not_offer_an_update(self):
+        self.updater.session.get.side_effect = requests.RequestException('network unavailable')
+        self.assertFalse(self.updater.need_update())
+
+    def test_failed_signature_leaves_installation_untouched(self):
+        self.prepare_downloads()
+        self.updater._verify.side_effect = ValueError('invalid signature')
+        self.assertFalse(self.updater.update())
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        self.assertFalse(list(self.live.glob('.medusa-stage-*')))
+
+    def test_interrupted_download_leaves_installation_untouched(self):
+        self.prepare_downloads()
+        self.updater._download.side_effect = requests.RequestException('Connection interrupted')
+        self.assertFalse(self.updater.update())
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        self.assertFalse(list(self.live.glob('.medusa-stage-*')))
+
+    def test_unfinished_recovery_blocks_another_update(self):
+        (self.live / '.medusa-update-interrupted').mkdir()
+        self.assertFalse(self.updater.can_update())
+
+    def test_missing_verifier_disables_updates(self):
+        with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=1)):
+            self.assertFalse(self.updater.can_update())
+
+    def test_verifier_pins_workflow_tag_repository_and_trigger(self):
+        self.updater.release = self.release
+        with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=0)) as run:
+            self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
+        command = run.call_args.args[0]
+        self.assertIn('-I', command)
+        self.assertEqual(command[command.index('--repository') + 1], 'pymedusa/Medusa')
+        self.assertEqual(command[command.index('--ref') + 1], 'refs/tags/v2.0.0')
+        self.assertEqual(command[command.index('--trigger') + 1], 'push')
+        self.assertEqual(command[command.index('--cert-identity') + 1],
+                         'https://github.com/pymedusa/Medusa/.github/workflows/release-packages.yml@refs/tags/v2.0.0')
+
+    def test_verifier_failure_is_fatal(self):
+        self.updater.release = self.release
+        with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=1)):
+            with self.assertRaisesRegex(ValueError, 'attestation verification failed'):
+                self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
+
+    def test_python_incompatibility_aborts_update(self):
+        self.new_manifest['requires_python'] = '>=99'
+        (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
+        self.prepare_downloads()
+        self.assertFalse(self.updater.update())
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+
+    def test_install_from_verified_download(self):
+        self.prepare_downloads()
+        self.assertTrue(self.updater.update())
+        self.updater._verify.assert_called_once()
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
+        self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
+
+    def test_docker_blocks_manager_and_coordinator(self):
+        self.docker.return_value = True
+        self.assertFalse(self.updater.update())
+        checker = CheckVersion.__new__(CheckVersion)
+        checker.updater = Mock()
+        self.assertFalse(checker.update())
+        checker.updater.need_update.assert_not_called()
+
+    def test_install_detection_preserves_docker_and_git_priority(self):
+        checker = CheckVersion.__new__(CheckVersion)
+        self.assertIsInstance(checker.find_install_type(), ReleaseUpdateManager)
+        self.docker.return_value = True
+        with patch('medusa.updater.version_checker.DockerUpdateManager') as docker:
+            self.assertIs(checker.find_install_type(), docker.return_value)
+        self.docker.return_value = False
+        (self.live / '.git').write_text('gitdir: /some/worktree')
+        with patch('medusa.updater.version_checker.GitUpdateManager') as git:
+            self.assertIs(checker.find_install_type(), git.return_value)
+
+    def test_database_check_uses_verified_package_instead_of_branch_source(self):
+        self.prepare_downloads()
+        checker = CheckVersion.__new__(CheckVersion)
+        checker.updater = self.updater
+        checker.session = Mock()
+        with patch('medusa.updater.version_checker.db.DBConnection') as connection:
+            connection.return_value.checkDBVersion.return_value = (44, 0)
+            self.assertEqual(checker.getDBcompare(), 'equal')
+        checker.session.get.assert_not_called()
+        self.updater._verify.assert_called_once()
+
+    def test_coordinator_requires_backup_and_safety_checks(self):
+        checker = CheckVersion.__new__(CheckVersion)
+        checker.updater = Mock()
+        checker.run_backup_if_safe = Mock(return_value=False)
+        self.assertFalse(checker.update())
+        checker.updater.update.assert_not_called()
+        checker.run_backup_if_safe.return_value = True
+        checker.updater.update.return_value = True
+        self.assertTrue(checker.update())
+        checker.updater.update.assert_called_once()
+
+    def test_concurrent_update_is_rejected(self):
+        checker = CheckVersion.__new__(CheckVersion)
+        checker.updater = Mock()
+        with _UPDATE_LOCK:
+            self.assertFalse(checker.update())
+        checker.updater.update.assert_not_called()
+
+    def test_api_rejects_docker_update_and_branch_switch(self):
+        self.docker.return_value = True
+        handler = Mock()
+        for operation in ('UPDATE', 'CHECKOUT_BRANCH'):
+            handler.request.body = json.dumps({'type': operation, 'branch': 'develop'}).encode()
+            SystemHandler.post(handler, 'operation')
+        self.assertEqual(handler._bad_request.call_count, 2)
+        handler._update.assert_not_called()
+        handler._backup.assert_not_called()
+
+    def test_docker_can_still_report_an_available_image(self):
+        handler = Mock()
+        handler.request.body = b'{"type": "CHECKFORUPDATE"}'
+        with patch('medusa.server.api.v2.system.CheckVersion') as checker:
+            checker.return_value.check_for_new_version.return_value = False
+            with patch.object(app, 'NEWEST_VERSION_STRING', 'Pull a new Docker image'):
+                self.assertIs(SystemHandler.post(handler, 'operation'), handler._created.return_value)
+        handler._update.assert_not_called()
+
+    def test_failed_channel_switch_restores_the_selected_channel(self):
+        handler = Mock()
+        handler.request.body = b'{"type": "CHECKOUT_BRANCH", "branch": "develop"}'
+        handler._update.return_value = False
+        SystemHandler.post(handler, 'operation')
+        self.assertEqual(app.BRANCH, 'master')
+
+    def test_api_uses_coordinator_instead_of_direct_updater(self):
+        handler = Mock()
+        with patch('medusa.server.api.v2.system.CheckVersion') as checker:
+            checker.return_value.update.return_value = True
+            self.assertTrue(SystemHandler._update(handler))
+            checker.return_value.update.assert_called_once()
+            checker.return_value.updater.update.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
