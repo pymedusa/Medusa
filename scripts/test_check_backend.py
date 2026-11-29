@@ -68,3 +68,17 @@ def test_ruff_detects_new_bug(tmp_path, monkeypatch):
     (tmp_path / 'example.py').write_text('print(undefined_variable)\n')
     findings = quality.run_ruff()
     assert any(item.rule == 'F821' for item in findings)
+
+
+def test_pyright_detects_new_type_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(quality, 'ROOT', tmp_path)
+    (tmp_path / 'pyrightconfig.json').write_text(json.dumps({'include': ['example.py'], 'typeCheckingMode': 'basic'}))
+    (tmp_path / 'example.py').write_text('count: int = "wrong type"\n')
+    findings = quality.run_pyright()
+    assert any(item.rule == 'reportAssignmentType' for item in findings)
+
+
+def test_pyright_rejects_empty_analysis(monkeypatch):
+    monkeypatch.setattr(quality, 'run_json', lambda *args: {'summary': {'filesAnalyzed': 0}, 'generalDiagnostics': []})
+    with pytest.raises(RuntimeError, match='no files'):
+        quality.run_pyright()

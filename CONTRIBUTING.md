@@ -49,8 +49,13 @@ please use the str.format() method. The following formats are allowed:
 
 ## Backend quality checks
 
-Install the pinned developer tools with `python -m pip install -r lint_requirements.txt`.
-Run `python scripts/check_backend.py` (or `tox -e quality`) before submitting backend changes.
+Use Python 3.11 and Node.js 24 for the quality checks (the application's supported
+Python versions are unchanged). `tox -e quality` creates an isolated environment with
+the pinned tools in `lint_requirements.txt` and runtime dependencies from `uv.lock`.
+Run it before submitting backend changes. For an existing development environment,
+install the tools with `python -m pip install -r lint_requirements.txt` and run
+`python scripts/check_backend.py`; differing dependency versions can affect Pyright
+diagnostics, so use the isolated tox environment to reproduce CI exactly.
 The same check runs in the Backend quality workflow for PRs to `develop` and `master`.
 These are development dependencies only; they are not loaded by the application.
 
@@ -59,6 +64,12 @@ FastAPI mistakes, async mistakes and performance patterns. Vendored `ext`/`lib` 
 and frontend assets are excluded. Existing Flake8 checks remain available.
 `python -m ruff format <file>` provides optional formatting with the project's
 single-quote style and 160-character line limit; this does not bulk-format legacy files.
+
+Pyright checks application code and developer scripts in `basic` mode, targeting the
+application's Python 3.10 minimum. It resolves installed dependencies from the running
+Python interpreter and vendored imports from `ext` and `lib`, without reporting on
+third-party sources. The baseline is maintained on Linux/Python 3.11, matching CI.
+Run `python scripts/check_backend.py --tool pyright --report` for the full type report.
 
 The repository has existing analyzer findings. Individual findings are recorded in
 `scripts/quality-baselines/`; the CI gate rejects new findings, including extra copies

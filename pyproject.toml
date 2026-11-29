@@ -69,3 +69,10 @@ select = ["E4", "E7", "E9", "F", "B", "FAST", "ASYNC", "PERF"]
 
 [tool.ruff.format]
 quote-style = "single"
+
+[tool.pyright]
+include = ["medusa", "scripts", "start.py", "SickBeard.py", "setup.py"]
+exclude = ["**/__pycache__", "ext", "lib", "tests", "node_modules", ".venv"]
+extraPaths = ["ext", "lib"]
+pythonVersion = "3.10"
+typeCheckingMode = "basic"

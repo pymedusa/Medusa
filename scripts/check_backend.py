@@ -55,7 +55,19 @@ def run_ruff():
     return Counter(finding(item['filename'], item['location']['row'], item['code'] or 'syntax-error', item['message']) for item in diagnostics)
 
 
-CHECKS = {'ruff': run_ruff}
+def run_pyright():
+    """Use this interpreter's dependencies and the application's vendored imports."""
+    report = run_json('pyright', ['--outputjson', '--pythonpath', sys.executable])
+    if report['summary']['filesAnalyzed'] == 0:
+        raise RuntimeError('pyright analyzed no files')
+    return Counter(
+        finding(item['file'], item['range']['start']['line'] + 1, item.get('rule', 'type-error'), item['message'])
+        for item in report['generalDiagnostics']
+        if item['severity'] in ('error', 'warning')
+    )
+
+
+CHECKS = {'ruff': run_ruff, 'pyright': run_pyright}
 
 
 def read_baseline(path, tool):
