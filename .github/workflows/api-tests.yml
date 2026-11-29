@@ -35,12 +35,12 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
         cache: pip
-        cache-dependency-path: .github/workflows/api-tests.yml
+        cache-dependency-path: |
+          requirements.txt
+          .github/workflows/api-tests.yml
     - name: Install Python dependencies
       run: |
-        pip install dredd_hooks
-        pip install 'PyYAML>=5.1'
-        pip install 'six>=1.13.0'
+        python -m pip install -r requirements.txt dredd_hooks
     - name: Install Node.js dependencies
       run: pnpm install --frozen-lockfile --ignore-scripts
     - name: Test with Dredd

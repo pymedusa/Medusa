@@ -18,8 +18,8 @@ except ImportError:
 
 current_dir = os.path.abspath(os.path.dirname(__file__))
 root_dir = os.path.abspath(os.path.join(current_dir, '..'))
-sys.path.insert(1, os.path.join(root_dir, 'ext'))
-sys.path.insert(1, os.path.join(root_dir, 'ext%d' % sys.version_info.major))
+# Let Medusa initialize its vendored paths after loading installed ASGI dependencies.
+# Prepending ext here selects an obsolete typing_extensions before app startup.
 
 from configparser import ConfigParser
 
@@ -360,10 +360,10 @@ def _seed_test_data():
 def _patch_dredd_test_server():
     """Monkeypatch Medusa for deterministic Dredd contract tests only."""
     from medusa.queues.show_queue import ShowQueue
-    from medusa.server.api.v2.base import BaseRequestHandler
+    from medusa.server.api.v2.base import ApiController
     from medusa.tv.series import SaveSeriesException, Series
 
-    original_not_found = BaseRequestHandler._not_found
+    original_not_found = ApiController._not_found
 
     def not_found_with_string_error(self, error='Resource not found'):
         if isinstance(error, Exception):
@@ -373,7 +373,7 @@ def _patch_dredd_test_server():
             error = error_message or 'Resource not found'
         return original_not_found(self, error)
 
-    BaseRequestHandler._not_found = not_found_with_string_error
+    ApiController._not_found = not_found_with_string_error
 
     original_add_show = ShowQueue.addShow
 
