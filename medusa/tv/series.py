@@ -2264,8 +2264,26 @@ class Series(TV):
             "  AND location != ''", [self.indexer, self.series_id])
 
         sql_l = []
+        show_location = os.path.normpath(self.location)
         for ep in sql_results:
+            if app.SKIP_REMOVED_FILES:
+                continue
+
             cur_loc = os.path.normpath(ep['location'])
+            # The file-loading pass above already refreshed metadata for present
+            # episodes. Check saved paths before constructing objects again, but
+            # use a fresh stat so files removed during that pass are still found.
+            try:
+                is_file = stat.S_ISREG(os.stat(cur_loc).st_mode)
+            except (FileNotFoundError, NotADirectoryError, ValueError):
+                is_file = False
+            except OSError as error:
+                log.warning('Unable to check episode file {path}; keeping its record: {error}',
+                            {'path': cur_loc, 'error': error})
+                continue
+            if is_file and cur_loc.startswith(show_location):
+                continue
+
             season = int(ep['season'])
             episode = int(ep['episode'])
 
@@ -2284,75 +2302,69 @@ class Series(TV):
                 )
                 continue
 
-            # if the path doesn't exist or if it's not in our show dir
-            if (not os.path.isfile(cur_loc)
-                    or not os.path.normpath(cur_loc).startswith(os.path.normpath(self.location))):
+            with cur_ep.lock:
+                # if it used to have a file associated with it and it doesn't anymore then
+                # set it to app.EP_DEFAULT_DELETED_STATUS
+                if cur_ep.location and cur_ep.status in [ARCHIVED, DOWNLOADED, IGNORED, SKIPPED]:
 
-                # check if downloaded files still exist, update our data if this has changed
-                if not app.SKIP_REMOVED_FILES:
-                    with cur_ep.lock:
-                        # if it used to have a file associated with it and it doesn't anymore then
-                        # set it to app.EP_DEFAULT_DELETED_STATUS
-                        if cur_ep.location and cur_ep.status in [ARCHIVED, DOWNLOADED, IGNORED, SKIPPED]:
+                    new_status = app.EP_DEFAULT_DELETED_STATUS
 
-                            new_status = app.EP_DEFAULT_DELETED_STATUS
-
-                            log.debug(
-                                u"{id}: Location for '{show}' {ep} doesn't exist and current status is '{old_status}',"
-                                u" removing it and changing status to '{status}'", {
-                                    'id': self.series_id,
-                                    'show': self.name,
-                                    'ep': episode_num(season, episode),
-                                    'old_status': statusStrings[cur_ep.status],
-                                    'status': statusStrings[new_status],
-                                }
-                            )
-
-                            cur_ep.status = new_status
-                            cur_ep.subtitles = ''
-                            cur_ep.subtitles_searchcount = 0
-                            cur_ep.subtitles_lastsearch = ''
-                        cur_ep.location = ''
-                        cur_ep.hasnfo = False
-                        cur_ep.hastbn = False
-                        cur_ep.release_name = ''
-                        cur_ep.release_group = ''
-                        cur_ep.is_proper = False
-                        cur_ep.version = 0
-                        cur_ep.manually_searched = False
-
-                        sql_l.append(cur_ep.get_sql())
-
-                    log.info(
-                        u"{id}: Looking for hanging associated files for: '{show}' {ep} in: {location}", {
+                    log.debug(
+                        u"{id}: Location for '{show}' {ep} doesn't exist and current status is '{old_status}',"
+                        u" removing it and changing status to '{status}'", {
                             'id': self.series_id,
                             'show': self.name,
                             'ep': episode_num(season, episode),
-                            'location': cur_loc,
+                            'old_status': statusStrings[cur_ep.status],
+                            'status': statusStrings[new_status],
                         }
                     )
-                    related_files = post_processor.PostProcessor(cur_loc).list_associated_files(
-                        cur_loc, subfolders=True)
 
-                    if related_files:
-                        log.info(
-                            u"{id}: Found hanging associated files for '{show}' {ep}, deleting: '{files}'", {
-                                'id': self.series_id, 'show': self.name,
-                                'ep': episode_num(season, episode),
-                                'files': ', '.join(related_files)
+                    cur_ep.status = new_status
+                    cur_ep.subtitles = ''
+                    cur_ep.subtitles_searchcount = 0
+                    cur_ep.subtitles_lastsearch = ''
+                cur_ep.location = ''
+                cur_ep.hasnfo = False
+                cur_ep.hastbn = False
+                cur_ep.release_name = ''
+                cur_ep.release_group = ''
+                cur_ep.is_proper = False
+                cur_ep.version = 0
+                cur_ep.manually_searched = False
+
+                sql_l.append(cur_ep.get_sql())
+
+            log.info(
+                u"{id}: Looking for hanging associated files for: '{show}' {ep} in: {location}", {
+                    'id': self.series_id,
+                    'show': self.name,
+                    'ep': episode_num(season, episode),
+                    'location': cur_loc,
+                }
+            )
+            related_files = post_processor.PostProcessor(cur_loc).list_associated_files(
+                cur_loc, subfolders=True)
+
+            if related_files:
+                log.info(
+                    u"{id}: Found hanging associated files for '{show}' {ep}, deleting: '{files}'", {
+                        'id': self.series_id, 'show': self.name,
+                        'ep': episode_num(season, episode),
+                        'files': ', '.join(related_files)
+                    }
+                )
+                for related_file in related_files:
+                    try:
+                        os.remove(related_file)
+                    except OSError as error:
+                        log.warning(
+                            u'id}: Could not delete associated file: {related_file}. Error: {error_msg}', {
+                                'id': self.series_id,
+                                'related_file': related_file,
+                                'error_msg': error,
                             }
                         )
-                        for related_file in related_files:
-                            try:
-                                os.remove(related_file)
-                            except OSError as error:
-                                log.warning(
-                                    u'id}: Could not delete associated file: {related_file}. Error: {error_msg}', {
-                                        'id': self.series_id,
-                                        'related_file': related_file,
-                                        'error_msg': error,
-                                    }
-                                )
 
         # Clean up any empty season folders after deletion of associated files
         helpers.delete_empty_folders(self.location)
