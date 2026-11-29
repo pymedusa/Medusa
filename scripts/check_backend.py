@@ -67,7 +67,26 @@ def run_pyright():
     )
 
 
-CHECKS = {'ruff': run_ruff, 'pyright': run_pyright}
+def run_vulture():
+    """Use Vulture's structured findings without importing application modules."""
+    from vulture import Vulture
+    from vulture.config import InputError, make_config
+
+    try:
+        config = make_config(['--config', str(ROOT / 'pyproject.toml')])
+    except InputError as error:
+        raise ValueError(error.message) from error
+    analyzer = Vulture(ignore_names=config['ignore_names'], ignore_decorators=config['ignore_decorators'])
+    analyzer.scavenge([str(ROOT / path) for path in config['paths']], exclude=config['exclude'])
+    if analyzer.exit_code:
+        raise RuntimeError(f'vulture could not analyze all sources (exit {analyzer.exit_code})')
+    return Counter(
+        finding(item.filename, item.first_lineno, f'{item.typ}:{item.confidence}', item.message)
+        for item in analyzer.get_unused_code(min_confidence=config['min_confidence'])
+    )
+
+
+CHECKS = {'ruff': run_ruff, 'pyright': run_pyright, 'vulture': run_vulture}
 
 
 def read_baseline(path, tool):
@@ -135,7 +154,7 @@ def main(argv=None):
             display(new)
             print(f'{tool}: {sum(new.values())} new, {sum((current & baseline).values())} existing, {sum(resolved.values())} resolved findings')
             failed |= bool(new)
-        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+        except (ImportError, OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
             print(f'{tool}: {error}', file=sys.stderr)
             failed = True
     return int(failed)

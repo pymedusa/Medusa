@@ -82,3 +82,25 @@ def test_pyright_rejects_empty_analysis(monkeypatch):
     monkeypatch.setattr(quality, 'run_json', lambda *args: {'summary': {'filesAnalyzed': 0}, 'generalDiagnostics': []})
     with pytest.raises(RuntimeError, match='no files'):
         quality.run_pyright()
+
+
+@pytest.mark.parametrize(
+    'source',
+    [
+        'def example():\n    return 1\n    print("unreachable")\n',
+        'def example(unused_parameter):\n    return 1\n',
+    ],
+)
+def test_vulture_detects_dead_code(tmp_path, monkeypatch, source):
+    monkeypatch.setattr(quality, 'ROOT', tmp_path)
+    (tmp_path / 'pyproject.toml').write_text('[tool.vulture]\npaths = ["example.py"]\nmin_confidence = 100\n')
+    (tmp_path / 'example.py').write_text(source)
+    assert quality.run_vulture()
+
+
+def test_vulture_syntax_error_fails_closed(tmp_path, monkeypatch):
+    monkeypatch.setattr(quality, 'ROOT', tmp_path)
+    (tmp_path / 'pyproject.toml').write_text('[tool.vulture]\npaths = ["example.py"]\n')
+    (tmp_path / 'example.py').write_text('def invalid syntax\n')
+    with pytest.raises(RuntimeError, match='could not analyze'):
+        quality.run_vulture()

@@ -1,0 +1,301 @@
+{
+  "schema": 1,
+  "tool": "vulture",
+  "version": "2.16",
+  "findings": [
+    {
+      "path": "medusa/__main__.py",
+      "rule": "variable:100",
+      "message": "unused variable 'frame'",
+      "source": "def sig_handler(signum=None, frame=None):",
+      "count": 1
+    },
+    {
+      "path": "medusa/bs4_parser.py",
+      "rule": "variable:100",
+      "message": "unused variable 'exc_ty'",
+      "source": "def __exit__(self, exc_ty, exc_val, tb):",
+      "count": 1
+    },
+    {
+      "path": "medusa/bs4_parser.py",
+      "rule": "variable:100",
+      "message": "unused variable 'exc_val'",
+      "source": "def __exit__(self, exc_ty, exc_val, tb):",
+      "count": 1
+    },
+    {
+      "path": "medusa/bs4_parser.py",
+      "rule": "variable:100",
+      "message": "unused variable 'tb'",
+      "source": "def __exit__(self, exc_ty, exc_val, tb):",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/base.py",
+      "rule": "variable:100",
+      "message": "unused variable 'force_connect'",
+      "source": "force_connect=False,",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/fallback.py",
+      "rule": "variable:100",
+      "message": "unused variable 'objtype'",
+      "source": "def __get__(self, obj, objtype):",
+      "count": 2
+    },
+    {
+      "path": "medusa/sbdatetime.py",
+      "rule": "variable:100",
+      "message": "unused variable 'owner'",
+      "source": "def __get__(self, instance, owner):",
+      "count": 1
+    },
+    {
+      "path": "medusa/search/manual.py",
+      "rule": "variable:100",
+      "message": "unused variable 'search_show'",
+      "source": "season=None, episode=None, manual_search_type=None, **search_show):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "variable:100",
+      "message": "unused variable 'command_path'",
+      "source": "def get_api_v1(request: Request, api_key: str, command_path: str = ''):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/notifications.py",
+      "rule": "variable:100",
+      "message": "unused variable 'email_show'",
+      "source": "email_show=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/notifications.py",
+      "rule": "variable:100",
+      "message": "unused variable 'email_show_list'",
+      "source": "email_tls=None, email_user=None, email_password=None, email_list=None, email_subject=None, email_show_list=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/notifications.py",
+      "rule": "variable:100",
+      "message": "unused variable 'prowl_show'",
+      "source": "prowl_show_list=None, prowl_show=None, prowl_message_title=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/notifications.py",
+      "rule": "variable:100",
+      "message": "unused variable 'prowl_show_list'",
+      "source": "prowl_show_list=None, prowl_show=None, prowl_message_title=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/notifications.py",
+      "rule": "variable:100",
+      "message": "unused variable 'trakt_pin'",
+      "source": "use_trakt=None, trakt_username=None, trakt_pin=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/search.py",
+      "rule": "variable:100",
+      "message": "unused variable 'download_propers'",
+      "source": "nzb_method=None, torrent_method=None, usenet_retention=None, download_propers=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/subtitles.py",
+      "rule": "variable:100",
+      "message": "unused variable 'subtitles_plugins'",
+      "source": "def saveSubtitles(self, use_subtitles=None, subtitles_plugins=None, subtitles_languages=None, subtitles_dir=None, subtitles_perfect_match=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/post_process.py",
+      "rule": "variable:100",
+      "message": "unused variable 'jobName'",
+      "source": "def processEpisode(self, proc_dir=None, nzbName=None, jobName=None, quiet=None, process_method=None, force=None,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/manage/handler.py",
+      "rule": "variable:100",
+      "message": "unused variable 'whichSubs'",
+      "source": "def subtitleMissed(self, whichSubs=None):",
+      "count": 1
+    },
+    {
+      "path": "medusa/session/core.py",
+      "rule": "variable:100",
+      "message": "unused variable 'proxies'",
+      "source": "def __init__(self, proxies=None, **kwargs):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/anidb.py",
+      "rule": "variable:100",
+      "message": "unused variable 'fn'",
+      "source": "def create_key_from_anidb_series(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/anidb.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def create_key_from_anidb_series(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/anidb.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def generate_key(*args, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/recommended.py",
+      "rule": "variable:100",
+      "message": "unused variable 'cache_subfoler'",
+      "source": "def __init__(self, recommender=None, source=None, cache_subfoler=None):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/recommended.py",
+      "rule": "variable:100",
+      "message": "unused variable 'fn'",
+      "source": "def create_key(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/recommended.py",
+      "rule": "variable:100",
+      "message": "unused variable 'fn'",
+      "source": "def create_key_from_series(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/recommended.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def create_key(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/recommended.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def create_key_from_series(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/recommended.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def generate_key(*args, **kw):",
+      "count": 2
+    },
+    {
+      "path": "medusa/show/recommendations/trakt.py",
+      "rule": "variable:100",
+      "message": "unused variable 'fn'",
+      "source": "def create_key_from_trakt_series(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/trakt.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def create_key_from_trakt_series(namespace, fn, **kw):",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/trakt.py",
+      "rule": "variable:100",
+      "message": "unused variable 'kw'",
+      "source": "def generate_key(*args, **kw):",
+      "count": 1
+    },
+    {
+      "path": "tests/apiv2/test_history_pagination.py",
+      "rule": "variable:100",
+      "message": "unused variable 'real_database_classes'",
+      "source": "def test_history_count_and_rows_share_a_snapshot(tmp_path, monkeypatch, real_database_classes, compact):",
+      "count": 1
+    },
+    {
+      "path": "tests/name_parser/test_expected_punctuation.py",
+      "rule": "variable:100",
+      "message": "unused variable 'punctuated_shows'",
+      "source": "def test_expected_group_keeps_punctuation(punctuated_shows):",
+      "count": 1
+    },
+    {
+      "path": "tests/name_parser/test_expected_punctuation.py",
+      "rule": "variable:100",
+      "message": "unused variable 'punctuated_shows'",
+      "source": "def test_expected_title_keeps_punctuation(punctuated_shows, release_name, expected_title):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_current_and_peak_are_distinct(linux_without_psutil, monkeypatch):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_invalid_page_size_is_unavailable(linux_without_psutil, monkeypatch, page_size):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_malformed_proc_is_unavailable(linux_without_psutil, monkeypatch, contents):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_missing_proc_never_falls_back_to_peak(linux_without_psutil, monkeypatch):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_proc_uses_host_page_size(linux_without_psutil, monkeypatch, page_size):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_psutil_failure_uses_proc(linux_without_psutil, monkeypatch):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'linux_without_psutil'",
+      "source": "def test_sysconf_failure_is_unavailable(linux_without_psutil, monkeypatch):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_memory_usage.py",
+      "rule": "variable:100",
+      "message": "unused variable 'who'",
+      "source": "getrusage=lambda who: SimpleNamespace(ru_maxrss=reported), RUSAGE_SELF=0))",
+      "count": 1
+    }
+  ]
+}

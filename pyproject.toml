@@ -76,3 +76,9 @@ exclude = ["**/__pycache__", "ext", "lib", "tests", "node_modules", ".venv"]
 extraPaths = ["ext", "lib"]
 pythonVersion = "3.10"
 typeCheckingMode = "basic"
+
+[tool.vulture]
+paths = ["medusa", "scripts", "tests", "start.py", "SickBeard.py", "setup.py"]
+# Framework callbacks and pytest fixtures often look unused to static analysis.
+# Lower-confidence candidates remain available via --min-confidence 60 for review.
+min_confidence = 100

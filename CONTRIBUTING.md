@@ -71,6 +71,13 @@ Python interpreter and vendored imports from `ext` and `lib`, without reporting 
 third-party sources. The baseline is maintained on Linux/Python 3.11, matching CI.
 Run `python scripts/check_backend.py --tool pyright --report` for the full type report.
 
+Vulture scans application code, scripts and tests without executing them. The gate
+uses its 100% confidence findings; dynamic route registration, plugin hooks and pytest
+fixtures make lower-confidence unused-code reports unsuitable for automatic deletion.
+Run `python scripts/check_backend.py --tool vulture --report` for the gated report,
+or `python -m vulture --min-confidence 60` for a broader manual audit. Even a 100%
+unused-parameter finding may be required by a callback's signature; review before changing it.
+
 The repository has existing analyzer findings. Individual findings are recorded in
 `scripts/quality-baselines/`; the CI gate rejects new findings, including extra copies
 of an existing finding. A passing gate means **no new findings**, not a clean codebase.
