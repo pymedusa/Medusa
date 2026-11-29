@@ -66,17 +66,19 @@ class MetadataProviderPatch(ConfigurationObject):
     """Provider name selects the target; flags are converted with int(value)."""
 
     name: str
-    showMetadata: bool | int | str = Field(default=None)
-    episodeMetadata: bool | int | str = Field(default=None)
-    fanart: bool | int | str = Field(default=None)
-    poster: bool | int | str = Field(default=None)
-    banner: bool | int | str = Field(default=None)
-    episodeThumbnails: bool | int | str = Field(default=None)
-    seasonPosters: bool | int | str = Field(default=None)
-    seasonBanners: bool | int | str = Field(default=None)
-    seasonAllPoster: bool | int | str = Field(default=None)
-    seasonAllBanner: bool | int | str = Field(default=None)
-    overwriteNfo: bool | int | str = Field(default=None)
+    # Factories make flags omittable without publishing a null/false API default.
+    # These documentation models are never used to apply configuration changes.
+    showMetadata: bool | int | str = Field(default_factory=bool)
+    episodeMetadata: bool | int | str = Field(default_factory=bool)
+    fanart: bool | int | str = Field(default_factory=bool)
+    poster: bool | int | str = Field(default_factory=bool)
+    banner: bool | int | str = Field(default_factory=bool)
+    episodeThumbnails: bool | int | str = Field(default_factory=bool)
+    seasonPosters: bool | int | str = Field(default_factory=bool)
+    seasonBanners: bool | int | str = Field(default_factory=bool)
+    seasonAllPoster: bool | int | str = Field(default_factory=bool)
+    seasonAllBanner: bool | int | str = Field(default_factory=bool)
+    overwriteNfo: bool | int | str = Field(default_factory=bool)
 
 
 class SchedulerConfiguration(ConfigurationObject):
