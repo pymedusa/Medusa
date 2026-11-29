@@ -44,6 +44,7 @@ class ReleaseUpdateManager(UpdateManager):
         self.session.headers.update({'User-Agent': 'Medusa release updater', 'Accept': 'application/vnd.github+json'})
 
     def __str__(self):
+        """Identify this updater in logs and system information."""
         return 'Release Updater'
 
     @property
