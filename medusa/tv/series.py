@@ -1648,7 +1648,7 @@ class Series(TV):
         )
 
         if not sql_results:
-            log.info('{id}: Unable to find IMDb info in the database: {show}',
+            log.debug('{id}: Unable to find IMDb info in the database: {show}',
                      {'id': self.series_id, 'show': self.name})
             return
         else:

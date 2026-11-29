@@ -38,7 +38,8 @@ def refresh_exceptions_cache(series_obj=None, database=None):
 
     :param series_obj: Series Object. If passed only exceptions for this show are refreshed.
     """
-    logger.info('Updating exception_cache and exception_season_cache')
+    progress = logger.debug if series_obj is not None else logger.info
+    progress('Updating exception_cache and exception_season_cache')
 
     # Empty the module level variables
     if not series_obj:
@@ -82,7 +83,7 @@ def refresh_exceptions_cache(series_obj=None, database=None):
         if series_exception not in exceptions_cache[series][season]:
             exceptions_cache[series][season].add(series_exception)
 
-    logger.info('Finished processing {x} scene exceptions.', x=len(exceptions))
+    progress('Finished processing {x} scene exceptions.', x=len(exceptions))
 
 
 def get_last_refresh(ex_list):
