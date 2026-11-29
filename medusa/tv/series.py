@@ -238,7 +238,8 @@ class Series(TV):
             app.showList.touch(self, key)
 
     def __init__(self, indexer, indexerid, lang='', quality=None,
-                 season_folders=None, enabled_subtitles=None, *, existing_show_ids=None):
+                 season_folders=None, enabled_subtitles=None, *, existing_show_ids=None,
+                 db_row=None, imdb_rows=None, database=None):
         """Instantiate a Series with database information based on indexerid.
 
         :param indexer:
@@ -305,7 +306,10 @@ class Series(TV):
         if duplicate:
             raise MultipleShowObjectsException("Can't create a show if it already exists")
 
-        self._load_from_db()
+        if db_row is None:
+            self._load_from_db()
+        else:
+            self._load_from_db(db_row=db_row, imdb_rows=imdb_rows, database=database)
 
     @classmethod
     def find_series(cls, predicate=None):
@@ -1570,21 +1574,27 @@ class Series(TV):
 
         return root_ep
 
-    def _load_from_db(self):
+    def _load_from_db(self, db_row=None, imdb_rows=None, database=None):
         if not self.dirty:
             return True
 
         log.debug('{id}: Loading show info from database',
                   {'id': self.series_id})
 
-        main_db_con = db.DBConnection()
-        sql_results = main_db_con.select(
-            'SELECT *'
-            ' FROM tv_shows'
-            ' WHERE indexer = ?'
-            ' AND indexer_id = ?',
-            [self.indexer, self.series_id]
-        )
+        main_db_con = database if database is not None else db.DBConnection()
+        if db_row is not None and (db_row['indexer'], db_row['indexer_id']) == (self.indexer, self.series_id):
+            sql_results = [db_row]
+        else:
+            # Preserve the ordinary lookup if malformed IDs were normalized by
+            # the constructor rather than matching the supplied database row.
+            imdb_rows = None
+            sql_results = main_db_con.select(
+                'SELECT *'
+                ' FROM tv_shows'
+                ' WHERE indexer = ?'
+                ' AND indexer_id = ?',
+                [self.indexer, self.series_id]
+            )
 
         if not sql_results:
             log.debug('{id}: Unable to find the show in the database',
@@ -1647,7 +1657,7 @@ class Series(TV):
             self.init_search_templates(database=main_db_con, lazy=True)
 
         # Get IMDb_info from database
-        sql_results = main_db_con.select(
+        sql_results = imdb_rows if imdb_rows is not None else main_db_con.select(
             'SELECT * '
             'FROM imdb_info'
             ' WHERE indexer = ?'
