@@ -32,6 +32,9 @@ jobs:
     - name: Install themes dependencies
       working-directory: ./themes-default/slim
       run: yarn install --ignore-scripts
+    - name: Install image optimization binaries
+      working-directory: ./themes-default/slim
+      run: npm rebuild gifsicle mozjpeg optipng-bin pngquant-bin
     - name: Check themes builds
       run: |
         mv ./.github/build-themes-check.sh ./themes-default/slim
