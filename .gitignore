@@ -26,6 +26,7 @@ server.key
 /tests/failed.db
 /tests/data/
 .pytest_cache
+.ruff_cache/
 
 #  Compiled source   #
 ######################

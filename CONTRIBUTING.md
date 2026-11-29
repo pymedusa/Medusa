@@ -47,6 +47,34 @@ please use the str.format() method. The following formats are allowed:
 'Did not find any results for show {show} on provider {provider}'.format(show=show, provider=provider)
 ```
 
+## Backend quality checks
+
+Install the pinned developer tools with `python -m pip install -r lint_requirements.txt`.
+Run `python scripts/check_backend.py` (or `tox -e quality`) before submitting backend changes.
+The same check runs in the Backend quality workflow for PRs to `develop` and `master`.
+These are development dependencies only; they are not loaded by the application.
+
+Ruff checks first-party backend code, scripts and tests for correctness, common bugs,
+FastAPI mistakes, async mistakes and performance patterns. Vendored `ext`/`lib` code
+and frontend assets are excluded. Existing Flake8 checks remain available.
+`python -m ruff format <file>` provides optional formatting with the project's
+single-quote style and 160-character line limit; this does not bulk-format legacy files.
+
+The repository has existing analyzer findings. Individual findings are recorded in
+`scripts/quality-baselines/`; the CI gate rejects new findings, including extra copies
+of an existing finding. A passing gate means **no new findings**, not a clean codebase.
+Entries match the file, rule, message and source line, so unrelated line insertions
+do not invalidate the baseline. Replacing an issue with an identical issue on the same
+source text in the same file is indistinguishable; the raw report remains available.
+
+- `python scripts/check_backend.py --tool ruff --report` shows all findings and exits
+  nonzero when any exist.
+- `python scripts/check_backend.py --prune-baseline` removes resolved entries without
+  accepting new findings.
+- `python scripts/check_backend.py --tool ruff --update-baseline` explicitly records a
+  new baseline. Only use it after reviewing findings or a pinned tool upgrade; commit
+  and review its diff. CI never updates baselines or ignores analyzer failures.
+
 ## Frontend development
 
 The frontend uses React, TypeScript and TanStack in `apps/web`. See its [development guide](apps/web/README.md) for installation, build and test commands. Use the pinned pnpm version, keep one component per file, preserve existing visual layouts and URL contracts, and commit rebuilt `static/web` assets with changes. Run `pnpm check` and the browser regression tests before submitting frontend changes. Use Conventional Commits for focused changes.

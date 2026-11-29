@@ -1,0 +1,2051 @@
+{
+  "schema": 1,
+  "tool": "ruff",
+  "version": "0.17.6",
+  "findings": [
+    {
+      "path": "medusa/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.app.app` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.app import app",
+      "count": 1
+    },
+    {
+      "path": "medusa/__main__.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "cur_show.next_airdate",
+      "count": 1
+    },
+    {
+      "path": "medusa/__main__.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "cur_show.prev_airdate",
+      "count": 1
+    },
+    {
+      "path": "medusa/__main__.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise SystemExit('Unable to create data directory: %s' % app.DATA_DIR)",
+      "count": 1
+    },
+    {
+      "path": "medusa/__main__.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Exception as error:",
+      "count": 2
+    },
+    {
+      "path": "medusa/clients/nzb/nzbget.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching nzbget history. Error: {error}')",
+      "count": 2
+    },
+    {
+      "path": "medusa/clients/nzb/sab.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching sabnzbd history. Error: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/clients/nzb/sab.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching sabnzbd queue. Error: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/clients/torrent/deluge.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching torrent info_hash {info_hash}. Error: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/clients/torrent/deluged.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching torrent info_hash {info_hash}. Error: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/clients/torrent/qbittorrent.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching torrent. Error: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/clients/torrent/rtorrent.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Unable to authenticate with rtorrent client: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/clients/torrent/utorrent.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise DownloadClientConnectionException(f'Error while fetching torrent. Error: {error}')",
+      "count": 1
+    },
+    {
+      "path": "medusa/config.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except ValueError:",
+      "count": 1
+    },
+    {
+      "path": "medusa/databases/main_db.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn('Deprecated: Use inc_major_version or inc_minor_version instead', DeprecationWarning)",
+      "count": 1
+    },
+    {
+      "path": "medusa/db.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn('Deprecated: Use the version property', DeprecationWarning)",
+      "count": 1
+    },
+    {
+      "path": "medusa/failed_processor.py",
+      "rule": "B006",
+      "message": "Do not use mutable data structures for argument defaults",
+      "source": "def __init__(self, dir_name, resource, episodes=[]):",
+      "count": 1
+    },
+    {
+      "path": "medusa/failed_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise FailedPostProcessingFailedException()",
+      "count": 1
+    },
+    {
+      "path": "medusa/failed_processor.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "segment.append(parse_result.series.get_episode(parse_result.season_number, episode))",
+      "count": 1
+    },
+    {
+      "path": "medusa/generic_update_queue.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Exception as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/helpers/__init__.py",
+      "rule": "B020",
+      "message": "Loop control variable `elem` overrides iterable it iterates",
+      "source": "for elem in elem:",
+      "count": 1
+    },
+    {
+      "path": "medusa/helpers/anidb.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise AnidbAdbaConnectionException(error)",
+      "count": 1
+    },
+    {
+      "path": "medusa/helpers/externals.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except KeyError as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/helpers/externals.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "sql_l.append(['INSERT OR IGNORE '",
+      "count": 1
+    },
+    {
+      "path": "medusa/helpers/ffmpeg.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise FfmpegBinaryException(f'Error trying to access binary for {self.ffmpeg}, error: {error}')",
+      "count": 2
+    },
+    {
+      "path": "medusa/helpers/ffmpeg.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise FfprobeBinaryException(f'Error trying to access binary for {self.ffmpeg}, error: {error}')",
+      "count": 2
+    },
+    {
+      "path": "medusa/helpers/utils.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except KeyError:",
+      "count": 1
+    },
+    {
+      "path": "medusa/image_cache.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn('Deprecated use get_artwork instead', DeprecationWarning)",
+      "count": 5
+    },
+    {
+      "path": "medusa/image_cache.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn('Deprecated use get_path instead', DeprecationWarning)",
+      "count": 5
+    },
+    {
+      "path": "medusa/indexers/base.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn('The debug argument to tvdbv2_api.__init__ will be removed in the next version. '",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/base.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerAttributeNotFound('Cannot find attribute {0!r}'.format(key))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "parsed.port",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerShowIncomplete(",
+      "count": 3
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 4
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerShowNotFound('Could not get any results searching for {series} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Could not get actors for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Could not get any results searching for {series} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Could not get images for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Could not get title releases for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/imdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Error connecting to Imdb api. Caused by: {0!r}'.format(error))",
+      "count": 2
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B020",
+      "message": "Loop control variable `images` overrides iterable it iterates",
+      "source": "for image_type, images in viewitems({'poster': images['posters'], 'fanart': images['backdrops']}):",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerException(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerException(\"Could not get external id's. Cause: {cause}\".format(cause=error))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerException('Could not get actors. Cause: {cause}'.format(cause=error))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerException('Could not get latest series season updates for series {series}. Cause: {cause}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerException('Could not get latest updates. Cause: {cause}'.format(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerShowNotFound(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Error trying to get images. Cause: {cause}'.format(cause=error))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Indexer TMDB is unavailable at this time. Cause: {cause}'.format(cause=e))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Show info retrieval failed using indexer TMDB. Cause: {cause!r}'.format(",
+      "count": 2
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Show search failed using indexer TMDB. Cause: {cause}'.format(cause=error))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "E713",
+      "message": "Test for membership should be `not in`",
+      "source": "if not season['season_number'] in _images['season']['original']:",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except (AttributeError, RequestException) as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tmdb/api.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "new_list.append(show.indexerid)",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerAuthFailed(",
+      "count": 3
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerShowNotFound(",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable(",
+      "count": 2
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Error connecting to TVDB API. Reason: {0}'.format(error.reason))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('TVDB web show search returned an invalid response')",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable(error.reason)",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvdbv2/api.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "new_list.append(show.indexerid)",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvmaze/api.py",
+      "rule": "B009",
+      "message": "Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "if hasattr(item, 'season_number') and getattr(item, 'episode_number') is None:",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvmaze/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerException('Show episodes search failed in getting a result with error: {0!r}'.format(e))",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/tvmaze/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerShowNotFound(",
+      "count": 2
+    },
+    {
+      "path": "medusa/indexers/tvmaze/api.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUnavailable('Show search failed in getting a result with error: {0!r}'.format(error))",
+      "count": 2
+    },
+    {
+      "path": "medusa/indexers/tvmaze/api.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "new_list.append(show.indexerid)",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/ui.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn(\"the UI's log parameter is deprecated, instead use\\n\"",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/ui.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUserAbort(\"User aborted ('q' quit command)\")",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/ui.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUserAbort('User aborted (EOF received)')",
+      "count": 1
+    },
+    {
+      "path": "medusa/indexers/ui.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerUserAbort('User aborted (^c keyboard interupt)')",
+      "count": 1
+    },
+    {
+      "path": "medusa/init/__init__.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise bencodepy.BencodeDecodeError('not a valid bencoded string')",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/expected_patch.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "ret.append(match.span)",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/expected_patch.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "ret.append({",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/properties.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "to_remove.append(bl)",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `absolute_candidate`",
+      "source": "and match is not absolute_candidate",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `absolute_episode`",
+      "source": "and match.value == absolute_episode.value",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `absorbed`",
+      "source": "match.name == 'absolute_episode' and match.value == absorbed",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `candidate`",
+      "source": "to_remove = matches.named('source', predicate=lambda m: m.value in candidate.value)",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `episode`",
+      "source": "predicate=lambda match: match.initiator is episode.initiator,",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `filepart`",
+      "source": "match.end <= filepart.end",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `filepart`",
+      "source": "match.end <= filepart.end and match.name in self.affected_names))",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `filepart`",
+      "source": "predicate=lambda match: match.name == 'title' and match.end <= filepart.end)",
+      "count": 3
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `invalid_sources`",
+      "source": "to_remove = matches.named('source', predicate=lambda m: m.value in invalid_sources)",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `season`",
+      "source": "and match.parent is not season.parent",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `season`",
+      "source": "to_remove.extend(matches.named('season', predicate=lambda match: match.value == season.value))",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `title`",
+      "source": "and str(title.value).startswith(str(match.value))",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "B023",
+      "message": "Function definition does not bind loop variable `values`",
+      "source": "to_remove.extend(matches.named('title', predicate=lambda match: match.value != values[0].value))",
+      "count": 1
+    },
+    {
+      "path": "medusa/name_parser/rules/rules.py",
+      "rule": "PERF402",
+      "message": "Use `list` or `list.copy` to create a copy of a list",
+      "source": "to_remove.append(title)",
+      "count": 1
+    },
+    {
+      "path": "medusa/notifiers/__init__.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except (RequestException, socket.gaierror, socket.timeout) as error:",
+      "count": 3
+    },
+    {
+      "path": "medusa/notifiers/libnotify.py",
+      "rule": "F401",
+      "message": "`gi.repository.Notify` imported but unused; consider using `importlib.util.find_spec` to test for availability",
+      "source": "from gi.repository import Notify  # @UnusedImport",
+      "count": 1
+    },
+    {
+      "path": "medusa/notifiers/prowl.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "apis.append(api)",
+      "count": 2
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException('Unable to copy the files to their new home')",
+      "count": 2
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException('Unable to hard link the files to their new home')",
+      "count": 1
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException('Unable to move and link the files to their new home')",
+      "count": 2
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException('Unable to move the files to their new home')",
+      "count": 2
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException(u\"Unable to post-process an episode if the show dir '{0}' \"",
+      "count": 1
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException(u'Unable to create episode: {0!r}'.format(e))",
+      "count": 1
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException(u'Unable to create the show directory: {location}. '",
+      "count": 1
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise EpisodePostProcessingFailedException(u'Unable to delete the existing files. '",
+      "count": 1
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except (OSError, IOError) as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/post_processor.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "files.append(os.path.join(root, filename))",
+      "count": 1
+    },
+    {
+      "path": "medusa/process_tv.py",
+      "rule": "B006",
+      "message": "Do not use mutable data structures for argument defaults",
+      "source": "def __init__(self, path, process_method=None, failed=False, episodes=[], process_single_resource=False):",
+      "count": 1
+    },
+    {
+      "path": "medusa/process_tv.py",
+      "rule": "B006",
+      "message": "Do not use mutable data structures for argument defaults",
+      "source": "proc_type='auto', ignore_subs=False, episodes=[], client_type=None, process_single_resource=False):",
+      "count": 1
+    },
+    {
+      "path": "medusa/process_tv.py",
+      "rule": "B009",
+      "message": "Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "return getattr(self, '_input_path')",
+      "count": 1
+    },
+    {
+      "path": "medusa/process_tv.py",
+      "rule": "B010",
+      "message": "Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "setattr(self, '_input_path', resolved_path)",
+      "count": 1
+    },
+    {
+      "path": "medusa/process_tv.py",
+      "rule": "B010",
+      "message": "Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "setattr(self, '_video_files', value)",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/__init__.py",
+      "rule": "B007",
+      "message": "Loop control variable `loader` not used within loop body",
+      "source": "for loader, name, is_pkg in pkgutil.iter_modules(package.__path__):",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/__init__.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "provider_dict = dict(list(zip([x.get_id() for x in initial_list], initial_list)))",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/__init__.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "new_list.append(provider_dict[cur_module])",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/nzb/binsearch.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "col = dict(list(zip(labels, row('td'))))",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/nzb/newznab.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "providers_dict = dict(list(zip([provider.name for provider in providers_list], providers_list)))",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/nzb/newznab.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "categories.append({'id': subcat['id'], 'name': subcat['name']})",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/__init__.py",
+      "rule": "B007",
+      "message": "Loop control variable `loader` not used within loop body",
+      "source": "for loader, name, is_pkg in pkgutil.iter_modules(package.__path__):",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/html/iptorrents.py",
+      "rule": "B034",
+      "message": "`re.sub` should pass `count` and `flags` as keyword arguments to avoid confusion due to unintuitive argument positions",
+      "source": "data = re.sub(r'(?im)<button.+?<[/]button>', '', response.text, 0)",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/html/morethantv.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "additional_strings.append(re.sub(r'(.*)S0?', r'\\1Season ', search_string))",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/html/tokyotoshokan.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for top, bot in zip(torrent_rows[a::2], torrent_rows[a + 1::2]):",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/json/eztv.py",
+      "rule": "B007",
+      "message": "Loop control variable `search_string` not used within loop body",
+      "source": "for search_string in search_strings[mode]:",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/json/privatehd.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise AuthException('Could not get auth token')",
+      "count": 1
+    },
+    {
+      "path": "medusa/providers/torrent/torznab/torznab.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "categories.append({'id': subcat['id'], 'name': subcat['name']})",
+      "count": 1
+    },
+    {
+      "path": "medusa/queues/event_queue.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Empty:",
+      "count": 1
+    },
+    {
+      "path": "medusa/queues/show_queue.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "self.show.validate_location",
+      "count": 1
+    },
+    {
+      "path": "medusa/queues/show_queue.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise SaveSeriesException(",
+      "count": 4
+    },
+    {
+      "path": "medusa/queues/show_queue.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise SaveSeriesException('Unable to load series from indexer: {0!r}'.format(error))",
+      "count": 2
+    },
+    {
+      "path": "medusa/scene_exceptions.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Exception as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/download_handler.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "conflicts = [statement[1][1] for statement, cursor in zip(batch, cursors)",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/download_handler.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except DownloadClientConnectionException as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/episode_updater.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "series_obj.next_airdate",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/episode_updater.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "series_obj.prev_airdate",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/episode_updater.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "series_obj.xem_numbering",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/show_updater.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except CantRefreshShowException as e:",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/trakt_checker.py",
+      "rule": "B007",
+      "message": "Loop control variable `episode` not used within loop body",
+      "source": "for indexer_id, indexer, show_name, start_year, season, episode in trakt_data:",
+      "count": 2
+    },
+    {
+      "path": "medusa/schedulers/trakt_checker.py",
+      "rule": "B007",
+      "message": "Loop control variable `indexer` not used within loop body",
+      "source": "for indexer_id, indexer, show_name, start_year, season, episode in trakt_data:",
+      "count": 2
+    },
+    {
+      "path": "medusa/schedulers/trakt_checker.py",
+      "rule": "B007",
+      "message": "Loop control variable `season` not used within loop body",
+      "source": "for indexer_id, indexer, show_name, start_year, season, episode in trakt_data:",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/trakt_checker.py",
+      "rule": "B007",
+      "message": "Loop control variable `show_name` not used within loop body",
+      "source": "for indexer_id, indexer, show_name, start_year, season, episode in trakt_data:",
+      "count": 2
+    },
+    {
+      "path": "medusa/schedulers/trakt_checker.py",
+      "rule": "B007",
+      "message": "Loop control variable `start_year` not used within loop body",
+      "source": "for indexer_id, indexer, show_name, start_year, season, episode in trakt_data:",
+      "count": 2
+    },
+    {
+      "path": "medusa/schedulers/trakt_checker.py",
+      "rule": "B009",
+      "message": "Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "if imdb_id and getattr(trakt_show, 'imdb') == imdb_id:",
+      "count": 1
+    },
+    {
+      "path": "medusa/schedulers/utils.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise KeyError('Scheduler not found')",
+      "count": 1
+    },
+    {
+      "path": "medusa/search/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "manual_search_results.append(True)",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "E741",
+      "message": "Ambiguous variable name: `l`",
+      "source": "predicate=lambda l: filter_logline(l, min_level=min_level,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "a_quality_id.append(quality_map[quality])",
+      "count": 4
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "allowed_qualities.append(mapped_quality[quality])",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "genre_list.append(genre)",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "i_quality_id.append(quality_map[quality])",
+      "count": 4
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "preferred_qualities.append(mapped_quality[quality])",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "results.append({INDEXER_IDS[_indexer]: int(cur_series['id']),",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "cur_args.append(arg.lower())",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "messages.append({'title': cur_notification.title,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v1/core.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "season_list.append(int(row['season']))",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "basic=Depends(http_basic),",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "bearer=Depends(http_bearer),",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "header_key=Depends(api_key_header),",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "query_key=Depends(api_key_query),",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B009",
+      "message": "Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "return getattr(o, 'name')",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise HTTPException(401, 'Invalid token.')",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/base.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise HTTPException(401, 'Token has expired.')",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/episode_patching.py",
+      "rule": "B007",
+      "message": "Loop control variable `data` not used within loop body",
+      "source": "for position, (slug, data) in enumerate(entries):",
+      "count": 2
+    },
+    {
+      "path": "medusa/server/api/v2/internal.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except IndexerException as error:",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/log.py",
+      "rule": "B012",
+      "message": "`return` inside `finally` blocks cause exceptions to be silenced",
+      "source": "return",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/log.py",
+      "rule": "B026",
+      "message": "Star-arg unpacking after a keyword argument is strongly discouraged",
+      "source": "log.log(level, message, exc_info=False, *args, **kwargs)",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/series_mass_edit.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "missing_options.append(req_option)",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/api/v2/series_operation.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "series.validate_location  # @UnusedVariable",
+      "count": 2
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigAnime` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigAnime,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigBackupRestore` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigBackupRestore,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigGeneral` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigGeneral,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigNotifications` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigNotifications,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigPostProcessing` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigPostProcessing,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigProviders` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigProviders,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigSearch` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigSearch,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.ConfigSubtitles` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ConfigSubtitles,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.Config` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "Config,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.ErrorLogs` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ErrorLogs,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.History` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "History,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.PageTemplate` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "PageTemplate,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.Schedule` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "Schedule,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.WebController` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "WebController,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.WebFileBrowser` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "WebFileBrowser,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.WebRoot` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "WebRoot,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.get_lookup` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "get_lookup,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.mako_cache` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "mako_cache,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.mako_lookup` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "mako_lookup,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.mako_path` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "mako_path,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.HomeAddShows` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "HomeAddShows,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.HomeChangeLog` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "HomeChangeLog,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.HomeIRC` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "HomeIRC,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.HomeNews` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "HomeNews,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.HomePostProcess` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "HomePostProcess,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.Home` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "Home,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.manage.ManageSearches` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "ManageSearches,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.manage.Manage` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "Manage,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.anime.ConfigAnime` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.anime import ConfigAnime",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.backup_restore.ConfigBackupRestore` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.backup_restore import ConfigBackupRestore",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.general.ConfigGeneral` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.general import ConfigGeneral",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.handler.Config` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.handler import Config",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.notifications.ConfigNotifications` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.notifications import ConfigNotifications",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.post_processing.ConfigPostProcessing` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.post_processing import ConfigPostProcessing",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.providers.ConfigProviders` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.providers import ConfigProviders",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.search.ConfigSearch` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.search import ConfigSearch",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/config/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.config.subtitles.ConfigSubtitles` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.config.subtitles import ConfigSubtitles",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.PageTemplate` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "PageTemplate,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.WebController` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "WebController,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.WebRoot` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "WebRoot,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.get_lookup` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "get_lookup,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.mako_cache` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "mako_cache,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.mako_lookup` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "mako_lookup,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.base.mako_path` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "mako_path,",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.error_logs.ErrorLogs` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.core.error_logs import ErrorLogs",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.file_browser.WebFileBrowser` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.core.file_browser import WebFileBrowser",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.history.Downloads` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.core.history import Downloads, History",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.history.History` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.core.history import Downloads, History",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.core.schedule.Schedule` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.core.schedule import Schedule",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/authentication.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "def login_page(request: Request, user=Depends(current_web_user)):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/authentication.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "def require_web_user(request: Request, user=Depends(current_web_user)):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/calendar.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "def calendar_user(request: Request, user=Depends(current_web_user)):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/calendar.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "def get_calendar(request: Request, future: int = 52, past: int = 52, user=Depends(calendar_user)):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/core/token.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "def get_token(user=Depends(require_web_user)):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.add_recommended.HomeAddRecommended` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.add_recommended import HomeAddRecommended",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.add_shows.HomeAddShows` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.add_shows import HomeAddShows",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.change_log.HomeChangeLog` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.change_log import HomeChangeLog",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.handler.Home` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.handler import Home",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.irc.HomeIRC` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.irc import HomeIRC",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.news.HomeNews` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.news import HomeNews",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/home/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.home.post_process.HomePostProcess` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.home.post_process import HomePostProcess",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/manage/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.manage.handler.Manage` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.manage.handler import Manage",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/manage/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.server.web.manage.searches.ManageSearches` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.server.web.manage.searches import ManageSearches",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/router.py",
+      "rule": "B007",
+      "message": "Loop control variable `action` not used within loop body",
+      "source": "for name, action in inspect.getmembers(controller, callable):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/router.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "def spa(request: Request, response: Response, user=Depends(require_web_user)):",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/router.py",
+      "rule": "B008",
+      "message": "Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable",
+      "source": "user=Depends(require_web_user), arguments=Depends(web_arguments)):",
+      "count": 2
+    },
+    {
+      "path": "medusa/server/web/router.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "alias = parts[0] + ''.join(separator + part for separator, part in zip(separators, parts[1:]))",
+      "count": 1
+    },
+    {
+      "path": "medusa/server/web/router.py",
+      "rule": "F401",
+      "message": "`medusa.app` imported but unused",
+      "source": "from medusa import app",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/anidb.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except MissingTvdbMapping:",
+      "count": 1
+    },
+    {
+      "path": "medusa/show/recommendations/anilist.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Exception:",
+      "count": 1
+    },
+    {
+      "path": "medusa/subtitle_providers/subtitulamos.py",
+      "rule": "E741",
+      "message": "Ambiguous variable name: `l`",
+      "source": "languages = {Language('por', 'BR')} | {Language(l) for l in [",
+      "count": 1
+    },
+    {
+      "path": "medusa/subtitle_providers/wizdom.py",
+      "rule": "E741",
+      "message": "Ambiguous variable name: `l`",
+      "source": "languages = {Language.fromalpha2(l) for l in ['he']}",
+      "count": 1
+    },
+    {
+      "path": "medusa/subtitles.py",
+      "rule": "E741",
+      "message": "Ambiguous variable name: `l`",
+      "source": "result_list = [l.opensubtitles for l in video.subtitle_languages if hasattr(l, 'opensubtitles') and l.opensubtitles]",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.tv.base.TV` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.tv.base import TV",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.tv.cache.Cache` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.tv.cache import Cache",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.tv.episode.Episode` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.tv.episode import Episode",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.tv.indexer.Indexer` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.tv.indexer import Indexer",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/__init__.py",
+      "rule": "F401",
+      "message": "`medusa.tv.series.Series` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "from medusa.tv.series import Series",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/cache.py",
+      "rule": "B007",
+      "message": "Loop control variable `index` not used within loop body",
+      "source": "for index, item in enumerate(data['entries'] or []):",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "B010",
+      "message": "Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "setattr(my_ep, 'episodename', '')",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn(",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise NoNFOException('Error in NFO format')",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise error",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for episode, key in zip(dirty, keys):",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "values.update(zip(('indexer', 'showid', 'season', 'episode'), key))",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/episode.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "sql_l.append(rel_ep.get_sql())",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/series.py",
+      "rule": "B009",
+      "message": "Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.",
+      "source": "self.externals['imdb_id'] = ImdbIdentifier(getattr(indexed_show, 'id')).series_id",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/series.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "self.validate_location  # Let's get the exception out of the way asap.",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/series.py",
+      "rule": "B028",
+      "message": "No explicit `stacklevel` keyword argument found",
+      "source": "warnings.warn(",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/series.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise IndexerAttributeNotFound(",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/series.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise SaveSeriesException(",
+      "count": 1
+    },
+    {
+      "path": "medusa/tv/series.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except OSError as error:",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_artwork.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except (HTTPError, URLError, TimeoutError) as error:",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_banners.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except (HTTPError, URLError, TimeoutError) as error:",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_banners.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except (OSError, ValueError) as error:",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_library.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for episode, (season, number) in zip(fixture['episodes'], fixture['episodeNumbers']):",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_library.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "rows.append((show.indexer, show.series_id, show.series_id * 100 + episode,",
+      "count": 1
+    },
+    {
+      "path": "setup.py",
+      "rule": "PERF401",
+      "message": "Use `list.extend` to create a transformed list",
+      "source": "result.append(folder)",
+      "count": 1
+    },
+    {
+      "path": "setup.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "result.append(folder)",
+      "count": 1
+    },
+    {
+      "path": "tests/__init__.py",
+      "rule": "F401",
+      "message": "`medusa` imported but unused; consider removing, adding to `__all__`, or using a redundant alias",
+      "source": "import medusa",
+      "count": 1
+    },
+    {
+      "path": "tests/apiv2/test_history_pagination.py",
+      "rule": "PERF401",
+      "message": "Use a list comprehension to create a transformed list",
+      "source": "records.append((20261128000000 + number // 2, 4, 1 if number % 5 else 4, 'release-group',",
+      "count": 1
+    },
+    {
+      "path": "tests/apiv2/test_log_pagination.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except ValueError:",
+      "count": 1
+    },
+    {
+      "path": "tests/apiv2/test_series_projection.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for show, template_list in zip(library.shows, manager_lists):",
+      "count": 1
+    },
+    {
+      "path": "tests/apiv2/test_statistics_queries.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for row, (indexer, first_status) in zip(result['stats'], ((1, WANTED), (3, DOWNLOADED), (4, UNAIRED))):",
+      "count": 1
+    },
+    {
+      "path": "tests/clients/test_rss.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for (e1, e2) in zip(elem1, elem2):",
+      "count": 1
+    },
+    {
+      "path": "tests/clients/test_rss.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for (e1, e2) in zip(result_et, expected_et):",
+      "count": 1
+    },
+    {
+      "path": "tests/conftest.py",
+      "rule": "B006",
+      "message": "Do not use mutable data structures for argument defaults",
+      "source": "def create(title, body=None, locked=False, number=1, labels=[], **kwargs):",
+      "count": 1
+    },
+    {
+      "path": "tests/conftest.py",
+      "rule": "B904",
+      "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
+      "source": "raise ConstructorError('while constructing a mapping', node.start_mark,",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('', '')` repeated",
+      "source": "('', ''): '',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('.', '')` repeated",
+      "source": "('.', ''): '.',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('.', 'avi')` repeated",
+      "source": "('.', 'avi'): '.',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('.bashrc', '')` repeated",
+      "source": "('.bashrc', ''): '.bashrc',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('.bashrc', 'avi')` repeated",
+      "source": "('.bashrc', 'avi'): '.bashrc',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('file.mkv', '')` repeated",
+      "source": "('file.mkv', ''): 'file.',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('file.mkv', 'avi')` repeated",
+      "source": "('file.mkv', 'avi'): 'file.avi',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('file.name.mkv', '')` repeated",
+      "source": "('file.name.mkv', ''): 'file.name.',",
+      "count": 2
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('file.name.mkv', 'avi')` repeated",
+      "source": "('file.name.mkv', 'avi'): 'file.name.avi',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('filename', '')` repeated",
+      "source": "('filename', ''): 'filename',",
+      "count": 1
+    },
+    {
+      "path": "tests/helper/test_common.py",
+      "rule": "F601",
+      "message": "Dictionary key literal `('filename', 'avi')` repeated",
+      "source": "('filename', 'avi'): 'filename',",
+      "count": 1
+    },
+    {
+      "path": "tests/legacy/search_tests.py",
+      "rule": "E713",
+      "message": "Test for membership should be `not in`",
+      "source": "if not word.lower() in title.lower():",
+      "count": 1
+    },
+    {
+      "path": "tests/legacy/xem_tests.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Exception as error:  # pylint: disable=broad-except",
+      "count": 1
+    },
+    {
+      "path": "tests/legacy/xem_tests.py",
+      "rule": "PERF203",
+      "message": "`try`-`except` within a loop incurs performance overhead",
+      "source": "except Exception:  # pylint: disable=broad-except",
+      "count": 1
+    },
+    {
+      "path": "tests/name_parser/parse_air_by_date.py",
+      "rule": "F401",
+      "message": "`medusa.helpers` imported but unused",
+      "source": "from medusa import helpers",
+      "count": 1
+    },
+    {
+      "path": "tests/name_parser/parse_air_by_date.py",
+      "rule": "F401",
+      "message": "`medusa.scene_exceptions` imported but unused",
+      "source": "import medusa.scene_exceptions",
+      "count": 1
+    },
+    {
+      "path": "tests/notifiers/test_emailnotify.py",
+      "rule": "F401",
+      "message": "`six.text_type` imported but unused",
+      "source": "from six import text_type",
+      "count": 1
+    },
+    {
+      "path": "tests/test_history_write_batching.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "for row, call in zip(rows, message.call_args_list):",
+      "count": 1
+    },
+    {
+      "path": "tests/test_logger.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "1 // 0",
+      "count": 3
+    },
+    {
+      "path": "tests/test_logger.py",
+      "rule": "B018",
+      "message": "Found useless expression. Either assign it to a variable or remove it.",
+      "source": "123 // 0",
+      "count": 1
+    },
+    {
+      "path": "tests/test_logger.py",
+      "rule": "E741",
+      "message": "Ambiguous variable name: `l`",
+      "source": "assert [l.line for l in expected] == [l.line for l in actual]",
+      "count": 2
+    },
+    {
+      "path": "tests/test_ttl_cache.py",
+      "rule": "B905",
+      "message": "`zip()` without an explicit `strict=` parameter",
+      "source": "cells = dict(zip(cached.__code__.co_freevars, cached.__closure__))",
+      "count": 1
+    }
+  ]
+}
