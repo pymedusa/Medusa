@@ -375,7 +375,8 @@ BENCHMARK_READ_API = re.compile(
 def allows_benchmark_read(path):
     """Allow passive UI routes, static assets and explicit read API v2 resources."""
     path = path.rstrip('/') or '/'
-    return (path in BENCHMARK_PAGES or path in ('/token', '/favicon.ico')
+    return (path in BENCHMARK_PAGES or path in ('/token', '/favicon.ico', '/openapi.json', '/docs',
+                                             '/docs/oauth2-redirect', '/redoc')
             or path.startswith(BENCHMARK_ASSETS)
             or BENCHMARK_READ_API.fullmatch(path) is not None)
 

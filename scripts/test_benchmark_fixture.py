@@ -67,6 +67,9 @@ class BenchmarkFixtureTests(unittest.TestCase):
         for path in ('/home/pauseShow', '/home/setStatus', '/api/key/', '/api/v1/key', '/api/v2/search'):
             self.assertFalse(allows_benchmark_read(path), path)
         self.assertTrue(allows_benchmark_read('/api/v2/series/tvmaze83/episodes'))
+        for path in ('/docs', '/docs/', '/docs/oauth2-redirect', '/redoc', '/openapi.json'):
+            self.assertTrue(allows_benchmark_read(path), path)
+        self.assertFalse(allows_benchmark_read('/docs/other-action'))
         with self.assertRaises(OSError):
             offline_only('socket.connect', (None, ('8.8.8.8', 443)))
         offline_only('socket.connect', (None, ('127.0.0.1', 8083)))
