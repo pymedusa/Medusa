@@ -1550,8 +1550,11 @@ class Series(TV):
             else:
                 cur_ep.update_status_quality(filepath)
 
-                with cur_ep.lock:
-                    cur_ep.check_for_meta_files()
+                # The root is checked after create_meta_files below. Related
+                # episodes still need their own metadata flags refreshed.
+                if root_ep is not None:
+                    with cur_ep.lock:
+                        cur_ep.check_for_meta_files()
 
             if root_ep is None:
                 root_ep = cur_ep
