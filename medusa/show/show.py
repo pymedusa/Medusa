@@ -41,6 +41,7 @@ from medusa.helper.exceptions import (
 )
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.show.statistics_cache import overall_statistics, statistics_context
+from medusa.show.library import ShowList
 
 
 log = BraceAdapter(logging.getLogger(__name__))
@@ -135,6 +136,9 @@ class Show(object):
 
         if series_id is None or series is None or len(series) == 0:
             return None
+
+        if series is app.showList and isinstance(series, ShowList):
+            return series.find(indexer_id, series_id)
 
         # indexer_ids = [show_id] if not isinstance(show_id, list) else show_id
         results = [show for show in series if show.indexer == indexer_id and show.indexerid == series_id]

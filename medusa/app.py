@@ -8,6 +8,8 @@ import random
 import sys
 from threading import Lock
 
+from medusa.show.library import ShowList
+
 
 CUSTOMIZABLE_LOGS = [
     'Missed file: {missed_file}',
@@ -124,7 +126,7 @@ class MedusaApp(object):
         self.post_processor_scheduler = None
         self.post_processor_queue_scheduler = None
 
-        self.showList = []
+        self.showList = ShowList()
 
         self.providerList = []
         self.newznabProviderList = []
