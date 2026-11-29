@@ -90,18 +90,35 @@ class SearchTemplates(object):
     def _clean(self):
         """Clean up templates when there is no scene exception for it anymore."""
         # Get the default title search string for Episode and Season
-        self.main_db_con.action("""
-            DELETE from search_templates
+        where = """
             WHERE indexer = ?
             AND series_id = ?
             AND `default` = 1
             AND title not in (select title from scene_exceptions where indexer = ? and series_id = ?)
             AND title != ?
-        """, [
+        """
+        args = [
             self.show_obj.indexer, self.show_obj.series_id,
             self.show_obj.indexer, self.show_obj.series_id,
             self.show_obj.name,
-        ])
+        ]
+        # An unchanged library should not acquire a SQLite write transaction
+        # for every show simply because it is being loaded at startup.
+        if self.main_db_con.select('SELECT 1 FROM search_templates ' + where + ' LIMIT 1', args):
+            self.main_db_con.action('DELETE FROM search_templates ' + where, args)
+
+    def _upsert_default(self, values, keys):
+        """Write missing or changed defaults without rewriting identical rows."""
+        rows = self.main_db_con.select(
+            'SELECT * FROM search_templates WHERE ' + ' AND '.join(column + ' = ?' for column in keys),
+            list(keys.values()),
+        )
+        # Compare every matching row: legacy databases may contain duplicates.
+        # Keep enabled/custom fields out of the comparison and update, just as
+        # in the original upsert, so user choices survive regeneration.
+        if rows and all(all(row[column.strip('`')] == value for column, value in values.items()) for row in rows):
+            return
+        self.main_db_con.upsert('search_templates', values, keys)
 
     def _generate_episode_search_pattern(self, exception):
         """Insert default search template into db."""
@@ -131,7 +148,7 @@ class SearchTemplates(object):
         )
 
         # use a custom update/insert method to get the data into the DB
-        self.main_db_con.upsert('search_templates', new_values, control_values)
+        self._upsert_default(new_values, control_values)
 
     def _generate_season_search_pattern(self, exception):
         """Add the default search template to db."""
@@ -157,7 +174,7 @@ class SearchTemplates(object):
         }
 
         # use a custom update/insert method to get the data into the DB
-        self.main_db_con.upsert('search_templates', new_values, control_values)
+        self._upsert_default(new_values, control_values)
 
     def save(self, template):
         """Validate template and save to db."""
