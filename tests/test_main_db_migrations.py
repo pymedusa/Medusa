@@ -119,7 +119,7 @@ def test_scene_migration_preserves_absolute_rows_and_separates_indexer_collision
     insert_scene_fixture(database)
     before = database.select('SELECT * FROM scene_numbering ORDER BY rowid')
     db.upgradeDatabase(database, main_db.AddSeriesLookupIndexes)
-    assert database.version == (44, 23)
+    assert database.version == (44, 24)
     assert database.select('SELECT * FROM scene_numbering ORDER BY rowid') == before
     database.action('INSERT INTO scene_numbering VALUES (3,83,1,1,8,9,1,11)')
     assert database.select('SELECT scene_episode FROM scene_numbering WHERE indexer=1 AND indexer_id=83 AND season=1 AND episode=1') == [{'scene_episode': 3}]
@@ -256,3 +256,39 @@ def test_template_index_failure_rolls_back_schema_and_version(database, monkeypa
         main_db.AddSearchTemplateLookupIndexes(database).execute()
     assert database.version == (44, 22)
     assert database.select("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'") == []
+
+
+def test_schedule_index_preserves_rows_and_seeks_dates(database):
+    """Keep duplicates/specials while making global non-special date windows seekable."""
+    database.mass_action([
+        ['UPDATE db_version SET db_minor_version = 23'],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,airdate) VALUES (1,3,83,1,1,700000)'],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,airdate) VALUES (2,3,83,1,1,700000)'],
+        ['INSERT INTO tv_episodes (episode_id,indexer,showid,season,episode,airdate) VALUES (3,3,83,0,1,700000)'],
+    ])
+    before = database.select('SELECT * FROM tv_episodes ORDER BY episode_id')
+    migration = main_db.AddScheduleDateIndex(database)
+    migration.execute()
+    assert migration.test()
+    assert database.version == (44, 24)
+    assert 'idx_schedule_airdate (airdate>? AND airdate<?)' in query_plan(
+        database, 'SELECT * FROM tv_episodes WHERE season != 0 AND airdate >= ? AND airdate < ?', [700000, 700002])
+    migration.execute()
+    assert database.select('SELECT * FROM tv_episodes ORDER BY episode_id') == before
+
+
+def test_schedule_index_failure_rolls_back_schema_and_version(database, monkeypatch):
+    """A version-update failure must also undo the newly created index."""
+    database.action('UPDATE db_version SET db_minor_version = 23')
+    original = database._execute
+
+    def fail_version(query, args=None, **kwargs):
+        if query == 'UPDATE db_version SET db_minor_version = 24':
+            raise sqlite3.OperationalError('injected migration failure')
+        return original(query, args, **kwargs)
+
+    monkeypatch.setattr(database, '_execute', fail_version)
+    with pytest.raises(sqlite3.OperationalError, match='injected migration failure'):
+        main_db.AddScheduleDateIndex(database).execute()
+    assert database.version == (44, 23)
+    assert database.select("SELECT name FROM sqlite_master WHERE name='idx_schedule_airdate'") == []

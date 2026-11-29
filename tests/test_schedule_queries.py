@@ -108,3 +108,22 @@ def test_schedule_empty_or_invalid_categories_do_not_query(schedule_database):
     for categories in ([], ['invalid']):
         assert select_schedule_candidates(schedule_database, categories, True, True, 10, 17, 3) == []
     assert schedule_database.calls == []
+
+
+@pytest.mark.parametrize('indexed', [False, True])
+@pytest.mark.parametrize('categories', [['soon'], ['today', 'soon'], ['later'], ['soon', 'later']])
+def test_next_dates_retain_padding_and_distant_calendar_episodes(schedule_database, indexed, categories):
+    """Bounded next-date selection keeps padded rows and leaves calendars unbounded."""
+    database = schedule_database
+    database.connection.execute("INSERT INTO tv_shows VALUES (3,100,'20:00','','Network 3',0,1,60,'Distant','Continuing')")
+    database.connection.execute("INSERT INTO tv_episodes VALUES (3,100,1,1,?,3,'','Distant')", [database.today + 500])
+    if indexed:
+        database.connection.execute('CREATE INDEX idx_schedule_airdate ON tv_episodes(airdate,indexer,showid) WHERE season != 0')
+    original = reference_candidates(database)
+    for grouped in (False, True):
+        rows = select_schedule_candidates(database, categories, grouped, True,
+                                          database.today, database.today + 7, database.today - 7)
+        for shift in range(-2, 3):
+            def visible(row):
+                return not grouped or category(row['airdate'] + shift, database.today) in categories
+            assert identities(list(filter(visible, rows))) == identities(list(filter(visible, original)))

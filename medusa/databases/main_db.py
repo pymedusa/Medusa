@@ -1124,3 +1124,20 @@ class AddSearchTemplateLookupIndexes(AddHistoryAndSceneProjectionIndexes):
             ['CREATE INDEX IF NOT EXISTS idx_scene_exception_identity ON scene_exceptions (indexer, series_id, title)'],
             ['UPDATE db_version SET db_minor_version = 23'],
         ])
+
+
+class AddScheduleDateIndex(AddSearchTemplateLookupIndexes):
+    """Seek global schedule windows without scanning every show's episodes."""
+
+    def test(self):
+        """Test if the version is at least 44.24."""
+        return self.connection.version >= (44, 24)
+
+    def execute(self):
+        """Preserve episode rows and atomically index non-special air dates."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_schedule_airdate '
+             'ON tv_episodes (airdate, indexer, showid) WHERE season != 0'],
+            ['UPDATE db_version SET db_minor_version = 24'],
+        ])
