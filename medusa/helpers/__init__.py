@@ -291,9 +291,13 @@ def copy_file(src_file, dest_file):
     try:
         shutil.copyfile(src_file, dest_file)
     except (SpecialFileError, Error) as error:
-        log.warning('Error copying file: {error}', {'error': error})
+        log.warning('Unable to copy "{source}" to "{destination}": {error}',
+                    {'source': src_file, 'destination': dest_file, 'error': error})
     except OSError as error:
-        msg = BraceMessage('OSError: {0!r}', error)
+        msg = BraceMessage('Unable to copy "{0}" to "{1}": {2!r}', src_file, dest_file, error)
+        if error.errno == errno.EIO:
+            msg = BraceMessage('{0}. The operating system reported an input/output error. '
+                               'Check the underlying storage or mount and system logs.', msg)
         if error.errno == errno.ENOSPC:
             # Only warn if device is out of space
             log.warning(msg)

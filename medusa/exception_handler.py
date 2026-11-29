@@ -21,6 +21,11 @@ def handle(err, message='', *args, **kwargs):
             logger.warning('{m}Out of disk space: {error_msg}'.format(m=m, error_msg=err))
         elif err.errno == errno.EACCES:
             logger.warning('{m}Permission denied: {error_msg}'.format(m=m, error_msg=err))
+        elif err.errno == errno.EIO:
+            logger.exception(
+                '{m}The operating system reported an input/output error: {error_msg}. '
+                'Check the underlying storage or mount and system logs.'.format(m=m, error_msg=err)
+            )
         else:
             logger.exception('{m}Environment error: {error_msg}'.format(m=m, error_msg=err))
     else:
