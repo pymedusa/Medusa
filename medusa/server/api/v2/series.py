@@ -68,6 +68,7 @@ class SeriesHandler(ApiController):
             if sorting and any(field == 'runtime' for field, _ in sorting) and all(
                     field in sort_attributes or field == 'runtime' for field, _ in sorting):
                 page, limit = self._get_page(), self._get_limit()
+                assert limit is not None  # _get_limit validates a positive numeric limit.
                 series = Series.find_series(predicate=filter_series)
                 start = (page - 1) * limit
                 if start or limit < len(series):

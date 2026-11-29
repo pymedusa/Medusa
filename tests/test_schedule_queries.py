@@ -124,6 +124,6 @@ def test_next_dates_retain_padding_and_distant_calendar_episodes(schedule_databa
         rows = select_schedule_candidates(database, categories, grouped, True,
                                           database.today, database.today + 7, database.today - 7)
         for shift in range(-2, 3):
-            def visible(row):
+            def visible(row, grouped=grouped, shift=shift):
                 return not grouped or category(row['airdate'] + shift, database.today) in categories
             assert identities(list(filter(visible, rows))) == identities(list(filter(visible, original)))

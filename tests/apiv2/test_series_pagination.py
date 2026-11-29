@@ -196,10 +196,10 @@ async def test_runtime_sort_follows_in_place_imdb_edits(monkeypatch, http_client
     for number, runtime in enumerate([10, 20, 30], 1):
         show = Series(1, number, quality=1)
         show.runtime = runtime
-        show.to_json = Mock(side_effect=lambda show=show, **kw: {'id': show.series_id, 'runtime': show.imdb_runtime or show.runtime})
+        show.to_json = Mock(side_effect=lambda show=show, **_kwargs: {'id': show.series_id, 'runtime': show.imdb_runtime or show.runtime})
         app.showList.append(show)
     monkeypatch.setattr(series_api, 'build_series_projections',
-                        lambda shows, **kw: {(show.indexer, show.series_id): {} for show in shows})
+                        lambda shows, **_kwargs: {(show.indexer, show.series_id): {} for show in shows})
     url = create_url('/series', sort='runtime', limit=1, page=2)
     assert (await http_client.get(url, **auth_headers)).json()[0]['id'] == 2
     app.showList[0].imdb_info['runtimes'] = 25
