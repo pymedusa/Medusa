@@ -149,3 +149,37 @@ async def test_full_collection_retains_original_serialization_order(series_libra
     assert response.status_code == 200
     assert serialized == [0, 1, 2, 3]
     assert [row['id']['slug'] for row in response.json()] == ['tvmaze2', 'tvmaze3', 'tvmaze4', 'tvmaze1']
+
+
+@pytest.mark.anyio
+async def test_tracked_library_pages_reuse_order_and_follow_live_edits(monkeypatch, http_client, create_url, auth_headers):
+    """Use real change tracking through HTTP, including pagination headers."""
+    from medusa.show.library import ShowList
+    from medusa.tv.series import Series
+
+    monkeypatch.setattr(app, 'showList', ShowList())
+    monkeypatch.setattr(Series, '_load_from_db', Mock())
+    monkeypatch.setattr(app, 'ADD_TITLE_WITH_YEAR', False)
+    for number, name in enumerate(['Zulu', 'Alpha', 'Beta'], 1):
+        show = Series(1, number, quality=1)
+        show.name = name
+        show.to_json = lambda show=show, **kwargs: {'name': show.name, 'title': show.title, 'id': show.series_id}
+        app.showList.append(show)
+    monkeypatch.setattr(series_api, 'build_series_projections',
+                        lambda shows, **kwargs: {(show.indexer, show.series_id): {} for show in shows})
+    first = await http_client.get(create_url('/series', limit=1), **auth_headers)
+    assert first.json()[0]['name'] == 'Alpha'
+    assert first.headers['X-Pagination-Count'] == '3'
+    monkeypatch.setattr(Series, 'find_series', Mock(side_effect=AssertionError('rescanned warm page')))
+    second = await http_client.get(create_url('/series', limit=1, page=2), **auth_headers)
+    assert second.json()[0]['name'] == 'Beta'
+    app.showList[0].name = 'Aardvark'
+    edited = await http_client.get(create_url('/series', limit=1), **auth_headers)
+    assert edited.json()[0]['name'] == 'Aardvark'
+    app.showList[0].paused = 1
+    filtered = await http_client.get(create_url('/series', limit=1, paused='false'), **auth_headers)
+    assert filtered.json()[0]['name'] == 'Alpha'
+    assert filtered.headers['X-Pagination-Count'] == '2'
+    app.showList.pop(1)
+    removed = await http_client.get(create_url('/series', limit=1), **auth_headers)
+    assert removed.headers['X-Pagination-Count'] == '2'

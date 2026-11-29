@@ -18,6 +18,7 @@ from medusa.server.api.v2.base import (
     set_nested_value
 )
 from medusa.server.api.v2.series_projection import build_series_projections
+from medusa.show.library import ShowList
 from medusa.tv.series import SaveSeriesException, Series, SeriesIdentifier
 
 from six import itervalues, viewitems
@@ -53,7 +54,6 @@ class SeriesHandler(ApiController):
         if not series_slug:
             detailed = self._parse_boolean(self.request.query_params.get('detailed', default=False))
             episodes = self._parse_boolean(self.request.query_params.get('episodes', default=False))
-            series = Series.find_series(predicate=filter_series)
             # These attributes are emitted unchanged by Series.to_json. Sort the
             # existing objects, then serialize only the requested page. Other
             # fields retain the full JSON sorting path (including its errors).
@@ -67,6 +67,15 @@ class SeriesHandler(ApiController):
                 page = self._get_page()
                 limit = self._get_limit()
                 start = (page - 1) * limit
+                if isinstance(app.showList, ShowList):
+                    selected = app.showList.page(
+                        [(sort_attributes[field], reverse) for field, reverse in sorting or []],
+                        arg_paused, start, limit, app.ADD_TITLE_WITH_YEAR,
+                    )
+                    if selected is not None:
+                        shows, total = selected
+                        return self._paginate(self._serialize(shows, detailed, episodes), total=total)
+                series = Series.find_series(predicate=filter_series)
                 if start or limit < len(series):
                     for field, reverse in reversed(sorting or []):
                         series.sort(key=attrgetter(sort_attributes[field]), reverse=reverse)
@@ -74,6 +83,8 @@ class SeriesHandler(ApiController):
                     return self._paginate(data, total=len(series))
                 # A full-library response cannot skip serialization. Retain its
                 # original access order rather than changing database locality.
+            else:
+                series = Series.find_series(predicate=filter_series)
 
             data = self._serialize(series, detailed, episodes)
             return self._paginate(data, sort='title')
