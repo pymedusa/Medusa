@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import stat
+import threading
 import traceback
 from builtins import object
 
@@ -35,6 +36,9 @@ from six import iteritems
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
+
+# Queued downloads and synchronous requests can scan overlapping directories.
+_post_process_lock = threading.Lock()
 
 
 class PostProcessQueueItem(generic_queue.QueueItem):
@@ -147,6 +151,11 @@ class PostProcessQueueItem(generic_queue.QueueItem):
 
     def process_path(self):
         """Process for when we have a valid path."""
+        with _post_process_lock:
+            return self._process_path()
+
+    def _process_path(self):
+        """Resolve and process the path while holding the shared processing lock."""
         process_results = ProcessResult(
             self.path, self.process_method,
             failed=self.failed, episodes=self.episodes,
@@ -237,7 +246,7 @@ class PostProcessorRunner(object):
             log.warning(result, {'path': path})
             return result.format(path=path)
 
-        if app.post_processor_scheduler.action.amActive:
+        if not _post_process_lock.acquire(blocking=False):
             result = 'Post-processor is already running.'
             log.info(result)
             return result
@@ -256,6 +265,7 @@ class PostProcessorRunner(object):
 
         finally:
             self.amActive = False
+            _post_process_lock.release()
 
 
 class ProcessResult(object):

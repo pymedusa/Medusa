@@ -315,12 +315,10 @@ def move_file(src_file, dest_file):
     :param dest_file: Path of destination file
     :type dest_file: str
     """
-    try:
-        shutil.move(src_file, dest_file)
-        fix_set_group_id(dest_file)
-    except OSError:
-        copy_file(src_file, dest_file)
-        os.unlink(src_file)
+    # shutil.move already copies across filesystems and only removes the source
+    # after that copy succeeds. Propagate failures without retrying or unlinking.
+    shutil.move(src_file, dest_file)
+    fix_set_group_id(dest_file)
 
 
 def link(src, dst):
