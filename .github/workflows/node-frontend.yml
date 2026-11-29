@@ -8,6 +8,15 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+    paths:
+      - '.github/workflows/node-frontend.yml'
+      - '.github/build-themes-check.sh'
+      - 'themes-default/**'
+      - 'themes/**'
+      - '.yarnrc'
+      - '.codecov.yml'
+      - '.gitattributes'
+      - '.gitignore'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -8,6 +8,21 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+    paths:
+      - '.github/workflows/api-tests.yml'
+      - 'dredd/**'
+      - 'medusa/**'
+      - 'ext/**'
+      - 'ext3/**'
+      - 'lib/**'
+      - 'lib3/**'
+      - '*.py'
+      - 'requirements.txt'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.yarnrc'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
