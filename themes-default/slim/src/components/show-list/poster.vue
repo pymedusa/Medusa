@@ -101,7 +101,7 @@ export default {
                         const { sortArticle } = stateLayout;
 
                         if (sortArticle) {
-                            return row.title;
+                            return row.title.toLowerCase();
                         }
 
                         return row.title.replace(/^((?:a(?!\s+to)n?)|the)\s/i, '').toLowerCase();
