@@ -65,3 +65,37 @@ def test_normal_construction_still_rejects_existing_shows(startup):
     with pytest.raises(MultipleShowObjectsException):
         Series(1, 83)
     assert Series(3, 83).indexer == 3
+
+
+def test_show_restoration_reuses_one_database_wrapper_per_show(monkeypatch):
+    """Metadata helpers share a load's wrapper without pinning later DB loads."""
+    from collections import defaultdict
+    from medusa.tv import series as series_module
+    from medusa import scene_exceptions
+
+    monkeypatch.setattr(app, 'showList', [])
+    monkeypatch.setattr(app, 'QUALITY_DEFAULT', 1)
+    monkeypatch.setattr(app, 'SUBTITLES_DEFAULT', 0)
+    monkeypatch.setattr(scene_exceptions, 'exceptions_cache', defaultdict(lambda: defaultdict(set)))
+
+    def database(name):
+        row = defaultdict(str, show_id=1, indexer=1, show_name=name, notify_list='{}')
+
+        def select(query, args=None):
+            if 'FROM tv_shows' in query:
+                return [row]
+            if 'FROM imdb_info' in query:
+                return [{'title': name}]
+            return []
+
+        return Mock(select=Mock(side_effect=select))
+
+    first, second = database('First DB'), database('Second DB')
+    factory = Mock(side_effect=[first, second])
+    monkeypatch.setattr(series_module.db, 'DBConnection', factory)
+    one, two = Series(1, 83), Series(1, 84)
+    assert factory.call_count == 2
+    assert (one.name, one.imdb_info['title']) == ('First DB', 'First DB')
+    assert (two.name, two.imdb_info['title']) == ('Second DB', 'Second DB')
+    assert one.search_templates.main_db_con is first
+    assert two.search_templates.main_db_con is second

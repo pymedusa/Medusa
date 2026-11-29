@@ -189,7 +189,7 @@ def save_externals_to_db(indexer, series_id, externals):
         main_db_con.mass_action(sql_l)
 
 
-def load_externals_from_db(indexer=None, indexer_id=None):
+def load_externals_from_db(indexer=None, indexer_id=None, database=None):
     """Load and recreate the indexers external id's.
 
     :param indexer: Optional pass indexer id, else use the current shows indexer.
@@ -199,7 +199,7 @@ def load_externals_from_db(indexer=None, indexer_id=None):
     """
     externals = {}
 
-    main_db_con = db.DBConnection()
+    main_db_con = database if database is not None else db.DBConnection()
     sql = ('SELECT indexer, indexer_id, mindexer, mindexer_id '
            'FROM indexer_mapping '
            'WHERE (indexer = ? AND indexer_id = ?) '

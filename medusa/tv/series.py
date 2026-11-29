@@ -1631,15 +1631,14 @@ class Series(TV):
             self.release_required_exclude = bool(sql_results[0]['rls_require_exclude'])
 
             # Load external id's from indexer_mappings table.
-            self.externals = load_externals_from_db(self.indexer, self.series_id)
+            self.externals = load_externals_from_db(self.indexer, self.series_id, database=main_db_con)
 
             self.show_lists = sql_results[0]['show_lists'] or 'series'
 
             # Load search templates
-            self.init_search_templates()
+            self.init_search_templates(database=main_db_con)
 
         # Get IMDb_info from database
-        main_db_con = db.DBConnection()
         sql_results = main_db_con.select(
             'SELECT * '
             'FROM imdb_info'
@@ -2152,10 +2151,10 @@ class Series(TV):
                 .format(title=self.name)
             )
 
-    def init_search_templates(self):
+    def init_search_templates(self, database=None):
         """Load search templates."""
-        refresh_exceptions_cache(self)
-        self._search_templates = SearchTemplates(self)
+        refresh_exceptions_cache(self, database=database)
+        self._search_templates = SearchTemplates(self, database=database)
         self._search_templates.generate()
 
     def update_mapped_id_cache(self):

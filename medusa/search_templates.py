@@ -49,12 +49,12 @@ def _coerce_bool_int(value, default=0):
 class SearchTemplates(object):
     """Search template manager for a show."""
 
-    def __init__(self, show_obj=None):
+    def __init__(self, show_obj=None, database=None):
         """Initialize a search template object."""
         self.show_obj = show_obj
         self.templates = []
         self.search_separator = ' '
-        self.main_db_con = db.DBConnection()
+        self.main_db_con = database if database is not None else db.DBConnection()
 
     def generate(self):
         """
