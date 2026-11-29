@@ -1153,10 +1153,11 @@ def download_file(url, filename, session, method='GET', data=None, headers=None,
 
             try:
                 with io.open(filename, 'wb') as fp:
-                    for chunk in resp.iter_content(chunk_size=1024):
+                    # Keep memory bounded while avoiding tiny flushed writes on
+                    # network storage. Closing the file flushes it before return.
+                    for chunk in resp.iter_content(chunk_size=64 * 1024):
                         if chunk:
                             fp.write(chunk)
-                            fp.flush()
 
                 chmod_as_parent(filename)
             except OSError as msg:
