@@ -47,15 +47,19 @@ def _mappings(database, shows, table, identifier, absolute=False):
 
 
 def _templates(database, shows):
-    """Filter stale defaults without deleting rows or mutating shared managers."""
+    """Batch template reads, repairing deferred defaults only when necessary."""
     aliases = defaultdict(set)
     for row in _select(database, shows, 'scene_exceptions', 'series_id', 'title'):
         aliases[(int(row['indexer']), int(row['series_id']))].add(row['title'])
     names = {_identity(show): show.name for show in shows}
     grouped = defaultdict(list)
+    deferred = {_identity(show): show for show in shows if getattr(show, '_search_templates_deferred', False)}
+    persisted = defaultdict(list)
     columns = 'search_template_id, title, template, season, enabled, `default`, season_search'
     for row in _select(database, shows, 'search_templates', 'series_id', columns, order='search_template_id'):
         key = int(row['indexer']), int(row['series_id'])
+        if key in deferred:
+            persisted[key].append(row)
         title = row['title']
         # Equivalent to NOT COALESCE(the legacy cleanup DELETE predicate, 0),
         # including nullable aliases/titles and nonstandard default values.
@@ -67,6 +71,10 @@ def _templates(database, shows):
             'season': row['season'], 'enabled': bool(row['enabled']), 'default': bool(row['default']),
             'seasonSearch': bool(row['season_search']),
         })
+    for key, show in deferred.items():
+        repaired = show.projected_search_templates(persisted[key], database)
+        if repaired is not None:
+            grouped[key] = repaired
     return grouped
 
 

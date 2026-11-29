@@ -87,6 +87,23 @@ class SearchTemplates(object):
 
         return self.templates
 
+    def defaults_match(self, rows):
+        """Check batched persisted defaults without SQL or changing user choices."""
+        assert self.show_obj is not None
+        exceptions = [(self.show_obj.name, -1)]
+        exceptions.extend((alias.title, alias.season) for alias in self.show_obj.aliases)
+        for title, season in exceptions:
+            episode = [row for row in rows if row['default'] == 1 and row['title'] == title
+                       and row['season'] == season and row['season_search'] == 0]
+            expected = self._get_episode_search_strings(title, season)
+            if not episode or any(row['template'] != expected for row in episode):
+                return False
+            expected = self._get_season_search_strings(title)
+            if not any(row['default'] == 1 and row['title'] == title and row['season'] == season
+                       and row['season_search'] == 1 and row['template'] == expected for row in rows):
+                return False
+        return True
+
     def _clean(self):
         """Clean up templates when there is no scene exception for it anymore."""
         # Get the default title search string for Episode and Season
