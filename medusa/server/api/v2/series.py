@@ -63,6 +63,19 @@ class SeriesHandler(ApiController):
                 'airs': 'airs', 'language': 'lang', 'showType': 'show_type',
             }
             sorting = self._get_sort(default='title')
+            # Computed values can be sorted before serialization too, but must
+            # not use cached views: IMDb dictionaries can change in place.
+            if sorting and any(field == 'runtime' for field, _ in sorting) and all(
+                    field in sort_attributes or field == 'runtime' for field, _ in sorting):
+                page, limit = self._get_page(), self._get_limit()
+                series = Series.find_series(predicate=filter_series)
+                start = (page - 1) * limit
+                if start or limit < len(series):
+                    for field, reverse in reversed(sorting):
+                        key = (lambda show: show.imdb_runtime or show.runtime) if field == 'runtime' else attrgetter(sort_attributes[field])
+                        series.sort(key=key, reverse=reverse)
+                    return self._paginate(self._serialize(series[start:start + limit], detailed, episodes), total=len(series))
+                return self._paginate(self._serialize(series, detailed, episodes), sort='title')
             if all(field in sort_attributes for field, _ in (sorting or [])):
                 page = self._get_page()
                 limit = self._get_limit()

@@ -23,7 +23,7 @@ def series_library(monkeypatch):
             indexer_name='tvmaze' if identifier % 2 else 'tvdb',
             classification='Reality' if paused else 'Scripted', status='Continuing',
             airs='20:00', lang='en' if paused else 'nl', show_type='series',
-            episodes={1: {1: object()}}, dirty=True,
+            episodes={1: {1: object()}}, dirty=True, runtime=runtime, imdb_runtime=None,
         )
         body = {
             'id': {'slug': f'tvmaze{identifier}'}, 'title': title, 'name': title,
@@ -92,13 +92,13 @@ async def test_paused_filter_precedes_pagination(series_library, http_client, cr
 
 @pytest.mark.anyio
 @pytest.mark.parametrize('sort', ['runtime', '-runtime,title'])
-async def test_computed_sorts_keep_full_serialization_fallback(
+async def test_computed_sorts_only_serialize_selected_page(
         series_library, http_client, create_url, auth_headers, sort):
-    """Keep derived and mixed sorting on the existing serialized representation."""
+    """Sort derived and mixed keys without building discarded JSON objects."""
     response = await http_client.get(create_url('/series', sort=sort, limit=1), **auth_headers)
     assert response.status_code == 200
     assert response.json()[0]['runtime'] == (40 if sort.startswith('-') else 10)
-    assert all(show.to_json.call_count == 1 for show in series_library)
+    assert sum(show.to_json.call_count for show in series_library) == 1
 
 
 @pytest.mark.anyio
@@ -183,3 +183,29 @@ async def test_tracked_library_pages_reuse_order_and_follow_live_edits(monkeypat
     app.showList.pop(1)
     removed = await http_client.get(create_url('/series', limit=1), **auth_headers)
     assert removed.headers['X-Pagination-Count'] == '2'
+
+
+@pytest.mark.anyio
+async def test_runtime_sort_follows_in_place_imdb_edits(monkeypatch, http_client, create_url, auth_headers):
+    """Computed sorting stays fresh without adding untracked cached views."""
+    from medusa.show.library import ShowList
+    from medusa.tv.series import Series
+
+    monkeypatch.setattr(app, 'showList', ShowList())
+    monkeypatch.setattr(Series, '_load_from_db', Mock())
+    for number, runtime in enumerate([10, 20, 30], 1):
+        show = Series(1, number, quality=1)
+        show.runtime = runtime
+        show.to_json = Mock(side_effect=lambda show=show, **kw: {'id': show.series_id, 'runtime': show.imdb_runtime or show.runtime})
+        app.showList.append(show)
+    monkeypatch.setattr(series_api, 'build_series_projections',
+                        lambda shows, **kw: {(show.indexer, show.series_id): {} for show in shows})
+    url = create_url('/series', sort='runtime', limit=1, page=2)
+    assert (await http_client.get(url, **auth_headers)).json()[0]['id'] == 2
+    app.showList[0].imdb_info['runtimes'] = 25
+    assert (await http_client.get(url, **auth_headers)).json()[0]['id'] == 1
+    app.showList[0].imdb_info['runtimes'] = 0
+    app.showList[0].runtime = 35
+    assert (await http_client.get(url, **auth_headers)).json()[0]['id'] == 3
+    assert not app.showList._ordered
+    assert sum(s.to_json.call_count for s in app.showList) == 3
