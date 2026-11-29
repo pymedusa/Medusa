@@ -1,0 +1,1 @@
+import{lt as e}from"./index-MK4QYAvd.js";var t=e();function n({columns:e,hidden:n,onToggle:r}){return(0,t.jsxs)(`details`,{className:`library-column-chooser`,children:[(0,t.jsx)(`summary`,{children:`Columns`}),(0,t.jsx)(`div`,{children:e.map(e=>(0,t.jsxs)(`label`,{children:[(0,t.jsx)(`input`,{type:`checkbox`,checked:!n.includes(e),onChange:()=>r(e)}),e]},e))})]})}export{n as t};

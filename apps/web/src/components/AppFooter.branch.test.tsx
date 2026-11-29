@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { AppFooter } from "./AppFooter";
 
 vi.mock("../lib/api", () => ({ api: vi.fn() }));
-vi.mock("../generated/api", () => ({ useStatsHandlerGet0: () => ({ data: undefined }) }));
+vi.mock("../lib/use-statistics", () => ({ useStatistics: () => ({ data: undefined }) }));
 vi.mock("../lib/use-clock", () => ({ useClock: () => "fixture time" }));
 afterEach(cleanup);
 beforeEach(() => vi.resetAllMocks());

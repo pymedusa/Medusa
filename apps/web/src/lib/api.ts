@@ -6,6 +6,8 @@ export const webRoot =
 let accessToken: string | null = null;
 let pendingToken: Promise<string> | null = null;
 export class ApiError extends Error {
+  error?: string;
+  detail?: unknown;
   constructor(
     message: string,
     public status: number,
@@ -18,7 +20,7 @@ export function clearSession() {
   accessToken = null;
   pendingToken = null;
 }
-async function read<T>(response: Response): Promise<T> {
+export async function readResponse<T>(response: Response): Promise<T> {
   if (response.ok && (response.status === 204 || response.headers.get("content-length") === "0"))
     return undefined as T;
   const text = await response.text();
@@ -32,7 +34,7 @@ async function read<T>(response: Response): Promise<T> {
   }
   if (!response.ok) {
     const error = value as { error?: string; detail?: unknown };
-    throw new ApiError(
+    const failure = new ApiError(
       typeof error?.error === "string"
         ? error.error
         : typeof error?.detail === "string"
@@ -40,6 +42,11 @@ async function read<T>(response: Response): Promise<T> {
           : `Request failed (${response.status})`,
       response.status,
     );
+    // Retain documented error bodies for generated consumers as well as the
+    // message/status used by existing UI error handling and retry policies.
+    if (typeof error?.error === "string") failure.error = error.error;
+    if (error?.detail !== undefined) failure.detail = error.detail;
+    throw failure;
   }
   return value as T;
 }
@@ -54,7 +61,7 @@ export async function sessionToken(): Promise<string> {
         response.status === 403
       )
         throw new ApiError("Please sign in to continue.", 401);
-      const value = await read<string>(response);
+      const value = await readResponse<string>(response);
       if (typeof value !== "string" || value.split(".").length !== 3)
         throw new ApiError("Please sign in to continue.", 401);
       accessToken = value;
@@ -69,7 +76,7 @@ export async function webRequest<T>(path: string, options: RequestInit = {}): Pr
   const headers = new Headers(options.headers);
   if (typeof options.body === "string" && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
-  return read<T>(
+  return readResponse<T>(
     await fetch(`${webRoot}/${path.replace(/^\//, "")}`, {
       ...options,
       headers,
@@ -106,7 +113,7 @@ export async function apiPage<T>(path: string): Promise<{ data: T[]; total: numb
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
   try {
-    const data = await read<T[]>(response);
+    const data = await readResponse<T[]>(response);
     const count = Number(response.headers.get("X-Pagination-Count"));
     return {
       data,

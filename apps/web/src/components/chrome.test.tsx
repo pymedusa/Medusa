@@ -32,7 +32,7 @@ vi.mock("../features/settings/useConfiguration", () => ({
   useConfiguration: () => ({ data: state.configuration }),
 }));
 vi.mock("../lib/use-system-info", () => ({ useSystemInfo: () => ({ data: state.system }) }));
-vi.mock("../generated/api", () => ({ useStatsHandlerGet0: () => ({ data: state.stats }) }));
+vi.mock("../lib/use-statistics", () => ({ useStatistics: () => ({ data: state.stats }) }));
 vi.mock("../lib/use-clock", () => ({ useClock: () => "2026-11-28 12:34" }));
 vi.mock("../lib/use-live-events", () => ({
   useLiveEvents: () => ({ notice: state.notice, connected: state.connected }),

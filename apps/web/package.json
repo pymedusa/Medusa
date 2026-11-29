@@ -13,7 +13,7 @@
         "test": "vitest run",
         "test:e2e": "playwright test",
         "check": "pnpm format:check && pnpm lint && pnpm check:components && pnpm typecheck && pnpm test:coverage && pnpm build",
-        "generate:api": "orval --config orval.config.ts",
+        "generate:api": "openapi-ts",
         "check:components": "node scripts/check-components.mjs",
         "test:coverage": "vitest run --coverage && node scripts/check-component-coverage.mjs"
     },
@@ -35,6 +35,7 @@
     },
     "devDependencies": {
         "@axe-core/playwright": "4.14.1",
+        "@hey-api/openapi-ts": "0.99.0",
         "@playwright/test": "1.65.1",
         "@tailwindcss/vite": "4.3.5",
         "@tanstack/devtools-vite": "0.8.7",
@@ -51,7 +52,6 @@
         "@vitejs/plugin-react": "6.3.0",
         "@vitest/coverage-v8": "5.1.2",
         "jsdom": "31.0.1",
-        "orval": "8.49.0",
         "oxfmt": "0.80.0",
         "oxlint": "1.95.0",
         "oxlint-plugin-react-doctor": "0.9.23",

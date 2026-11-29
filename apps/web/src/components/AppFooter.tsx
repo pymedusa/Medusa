@@ -1,11 +1,11 @@
 import { formatDuration } from "../lib/display-time";
 import { AppLink } from "./AppLink";
-import { useStatsHandlerGet0 } from "../generated/api";
+import { useStatistics } from "../lib/use-statistics";
 import { useSystemInfo } from "../lib/use-system-info";
 import { useClock } from "../lib/use-clock";
 export function AppFooter() {
   const now = useClock();
-  const stats = useStatsHandlerGet0({ query: { queryKey: ["stats"] } });
+  const stats = useStatistics();
   const system = useSystemInfo();
   return (
     <footer className="app-footer">
