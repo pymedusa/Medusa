@@ -361,3 +361,74 @@ def test_numbering_refresh_preserves_fresh_absolute_fallback(episode_library, ab
     fresh = Episode(library.show, 1, 2, db_row=row)
     assert fresh.scene_absolute_number == expected
     assert episode.name == 'Pending edit' and episode.dirty
+
+
+@pytest.mark.parametrize('scene', [False, True])
+def test_new_database_episode_keeps_normalization_and_edit_tracking(episode_library, scene):
+    """Fresh row hydration retains property setters, clean state and later edits."""
+    show = episode_library.show
+    show.scene = scene
+    row = {**episode_library.base, 'description': None, 'quality': '8', 'status': '4',
+           'scene_season': '7', 'scene_episode': '8', 'scene_absolute_number': '9'}
+    numbering = SimpleNamespace(relative=lambda *args: (10, 11), absolute=lambda number: number)
+    episode = Episode(show, 1, 1, db_row=row, numbering=numbering)
+    assert episode.description == ''
+    assert episode.quality == 8 and episode.status == 4
+    assert episode.subtitles == ['en', 'nl']
+    assert episode.scene_season == (10 if scene else 7)
+    assert episode.scene_episode == (11 if scene else 8)
+    assert episode.scene_absolute_number == 9
+    assert not episode.dirty
+    episode.status = 5
+    assert episode.dirty
+    episode.reset_dirty()
+    episode.name = 'An unsaved worker edit'
+    assert episode.dirty
+
+
+@pytest.mark.parametrize('persist', [False, True])
+def test_database_episode_tracks_metadata_changes_after_hydration(episode_library, monkeypatch, persist):
+    """Filesystem discoveries must dirty the episode after its clean DB load."""
+    def check_metadata(episode):
+        assert not episode.dirty
+        assert episode._defer_save is not persist
+        episode.hasnfo = True
+        assert episode.dirty
+        return True
+
+    monkeypatch.setattr(Episode, 'check_for_meta_files', check_metadata)
+    episode = Episode(episode_library.show, 1, 1, db_row=episode_library.base, persist=persist)
+    assert episode.hasnfo and episode.dirty
+    assert not episode._defer_save
+
+
+@pytest.mark.parametrize('failure', ['defaults', 'row', 'metadata'])
+def test_failed_database_constructor_restores_edit_tracking(episode_library, monkeypatch, failure):
+    """Partially initialized objects cannot retain a disabled dirty tracker."""
+    row = dict(episode_library.base)
+    season = 1
+    if failure == 'defaults':
+        season = 'invalid season'
+    elif failure == 'row':
+        row['airdate'] = 0
+    else:
+        def fail_metadata(episode):
+            raise ValueError('metadata failed')
+
+        monkeypatch.setattr(Episode, 'check_for_meta_files', fail_metadata)
+    episode = Episode.__new__(Episode)
+    with pytest.raises(ValueError):
+        episode.__init__(episode_library.show, season, 1, db_row=row, persist=False)
+    episode.reset_dirty()
+    episode.name = 'Changed after failed construction'
+    assert episode.dirty
+    assert not episode._defer_save
+
+
+def test_database_row_ignored_when_initialization_is_disabled(episode_library):
+    """Uninitialized worker episodes retain their ordinary dirty defaults."""
+    episode = Episode(episode_library.show, 1, 1, db_row={}, initialize=False)
+    assert episode.name == '' and episode.dirty
+    episode.reset_dirty()
+    episode.name = 'New worker episode'
+    assert episode.dirty
