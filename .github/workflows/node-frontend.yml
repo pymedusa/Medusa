@@ -27,6 +27,12 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt
+      - name: Verify OpenAPI snapshot and generated client are current
+        run: |
+          python scripts/export_openapi.py --output apps/web/openapi.json
+          pnpm --filter @medusa/web generate:api
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/generated
+          test -z "$(git ls-files --others --exclude-standard -- apps/web/src/generated)"
       - run: pnpm --filter @medusa/web exec playwright install --with-deps chromium
       - name: Start isolated Medusa instance
         run: |

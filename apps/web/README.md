@@ -16,7 +16,32 @@ For frontend development, run Medusa on port 8081, then `pnpm dev`. TanStack Dev
 
 The application uses TanStack Router for original URLs such as `/home/displayShow?showslug=tvdb123`, Query for server state, DB for the live show collection, Form for editable forms, and Table for tabular results. Each component lives in its own file. Browser sessions obtain an API token in memory; the existing signed-cookie authentication and API contracts remain unchanged. WebSocket updates invalidate cached data, including the DB collection.
 
-`openapi.json` is exported from FastAPI. `pnpm --filter @medusa/web generate:api` generates the typed statistics client; the remaining resource endpoints use the shared authenticated transport until they have explicit response models. Do not generate clients with guessed response schemas.
+Hey API generates the internal TypeScript client in `src/generated` from the checked-in FastAPI `openapi.json`. It includes request/response/error types, Fetch SDK functions, and TanStack Query options and named query-key factories for the documented API v2 operations. No separate npm package or running server is needed. Regenerate from the repository root after changing backend contracts:
+
+```sh
+# Use the Python environment with Medusa's requirements installed.
+python scripts/export_openapi.py --output apps/web/openapi.json
+pnpm --filter @medusa/web generate:api
+pnpm check
+```
+
+Commit the schema, generated sources, and rebuilt `static/web` together. CI re-exports the schema and regenerates the client to detect drift. Do not hand-edit generated files. The version-specific `.pnpmfile.cjs` hook gives Hey API its required TypeScript 6 JavaScript compiler API; application type-checking still uses TypeScript 7.
+
+`src/lib/generated-client-config.ts` configures the generated client before its first request. It shares the existing in-memory session token, handles `web_root`, sends Bearer credentials only in the authorization header, and preserves `ApiError` status/message and documented error fields. SDK results retain response headers for pagination. The footer's `useStatistics` hook now uses generated options; the other existing hooks still use the handwritten transport and can migrate separately.
+
+Use the generated options with native TanStack hooks, keeping named parameters in the options object:
+
+```tsx
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { getSeriesListOptions, updateSeriesMutation } from "./generated/@tanstack/react-query.gen";
+
+const shows = useQuery(getSeriesListOptions({ query: { page: 1, limit: 100, paused: true } }));
+const update = useMutation(updateSeriesMutation());
+// In an event handler:
+update.mutate({ path: { series_slug: "tvdb123" }, body: { config: { paused: true } } });
+```
+
+Keep invalidation, optimistic updates, and pagination policy in application hooks. Generated queries use their own object keys; invalidate them with their generated key factories (for example, `getSeriesListQueryKey()`), not handwritten string prefixes. Infinite-query helpers are deliberately disabled because pagination contracts vary by resource. Dynamic provider payloads and field projections retain their documented broad types; do not replace them with guessed shapes.
 
 Checks include Oxfmt, Oxlint with React Doctor, TypeScript, Vitest, a component-file check, and the production build. The lint configuration omits identity-allocation hints for inline JSX props and SSR-only rules for this client application; correctness, hooks, query, and accessibility rules remain enabled.
 
