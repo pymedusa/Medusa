@@ -12,7 +12,8 @@ def linux_without_psutil(monkeypatch):
     """Exercise the dependency-free Linux current-memory path."""
     monkeypatch.setattr(helpers, 'Process', None)
     monkeypatch.setattr(helpers.platform, 'system', lambda: 'Linux')
-    monkeypatch.setattr(helpers.os, 'sysconf', lambda key: 4096)
+    # Windows has no sysconf; this fixture emulates Linux on every CI host.
+    monkeypatch.setattr(helpers.os, 'sysconf', lambda key: 4096, raising=False)
 
 
 def test_current_and_peak_are_distinct(linux_without_psutil, monkeypatch):
