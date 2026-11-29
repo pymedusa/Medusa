@@ -25,6 +25,7 @@ from medusa.server.api.v2.alias_source import (
 )
 from medusa.server.api.v2.auth import AuthHandler
 from medusa.server.api.v2.router import build_api_router
+from medusa.server.api.v2.contracts import configure_api_schema
 from medusa.server.api.v2.config import ConfigHandler
 from medusa.server.api.v2.episode_history import EpisodeHistoryHandler
 from medusa.server.api.v2.episodes import EpisodeHandler
@@ -305,6 +306,7 @@ class AppWebServer(threading.Thread):
             self.app.add_middleware(GZipMiddleware, minimum_size=1024)
 
         configure_api_errors(self.app)
+        configure_api_schema(self.app)
         configure_api_middleware(self.app, root + '/api/v2')
 
         # Register on the owning application so FastAPI does not retain another

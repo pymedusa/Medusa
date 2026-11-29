@@ -317,7 +317,7 @@ PAGINATION_HEADERS['Link'] = {'schema': {'type': 'string'}, 'description': 'Avai
 
 
 def response(model=None, description='Successful response', paged=False):
-    result = {'description': description}
+    result: dict[str, Any] = {'description': description}
     if model is not None:
         result['model'] = model
     if paged:

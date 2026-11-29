@@ -4,6 +4,7 @@ from __future__ import unicode_literals
 
 from fastapi import FastAPI
 from medusa.server.api.v2.router import build_api_router
+from medusa.server.api.v2.contracts import configure_api_schema
 from medusa.server.core import configure_api_errors, get_api_controllers
 import pytest
 
@@ -18,6 +19,7 @@ def app():
     medusa_app.APP_VERSION = '0.0.0'
     application = FastAPI()
     configure_api_errors(application)
+    configure_api_schema(application)
     application.include_router(build_api_router(get_api_controllers(), prefix=''))
     return application
 

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from medusa.server.api.v2.base import require_api_auth
+from medusa.server.api.v2.contracts import route_contract
 from medusa.server.api.v2.models import BODY_MODELS, BODY_OPTIONAL
 
 
@@ -78,10 +79,12 @@ def build_api_router(controllers, prefix='/api/v2', router=None):
                 endpoint.__signature__ = inspect.Signature(parameters)
                 dependencies = [] if controller.name == 'authenticate' else [Depends(require_api_auth)]
                 route_name = '{}_{}_{}'.format(controller.__name__, method.lower(), count)
+                contract = route_contract(controller, method, count)
+                route_name = contract.pop('operation_id', route_name)
                 router.add_api_route(path_prefix + path, endpoint, methods=[method], dependencies=dependencies,
                                      tags=[parent.name if parent else controller.name],
                                      operation_id=route_name, response_class=response_class,
-                                     response_model=response_model)
+                                     response_model=response_model, **contract)
                 # Preserve URLs with trailing slashes without redirecting POST bodies.
                 router.add_api_route(path_prefix + path + '/', endpoint, methods=[method], dependencies=dependencies,
                                      include_in_schema=False, response_class=response_class,
