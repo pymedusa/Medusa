@@ -20,7 +20,7 @@ basePath: /api/v2
 consumes:
   - "application/json"
 produces:
-  - "application/json; charset=UTF-8"
+  - "application/json"
   - "text/plain; charset=UTF-8"
   - "image/jpeg"
 security: [ { x-api-key: [] }, { Bearer: []  } ]
@@ -829,7 +829,7 @@ paths:
             items:
               $ref: '#/definitions/Log'
           examples:
-            'application/json; charset=UTF-8':
+            'application/json':
               - $ref: '#/definitions/Log/example'
               - $ref: '#/definitions/Log/example'
               - $ref: '#/definitions/Log/example'
@@ -856,9 +856,27 @@ paths:
               thread: ''
           x-expect:
             no-body: true
-        400:
-          $ref: '#/responses/error'
-          description: Invalid request
+        422:
+          description: FastAPI validation rejects a log body without a message
+          schema:
+            type: object
+            required: [detail]
+            properties:
+              detail:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  required: [loc, msg, type]
+                  properties:
+                    loc:
+                      type: array
+                      items:
+                        type: string
+                    msg:
+                      type: string
+                    type:
+                      type: string
           x-request:
             body:
               level: error
