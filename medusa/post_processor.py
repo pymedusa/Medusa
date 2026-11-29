@@ -200,7 +200,7 @@ class PostProcessor(object):
             ))
             return self.EXISTS_LARGER if new_size < old_size else self.EXISTS_SMALLER
 
-    def list_associated_files(self, file_path, subfolders=False, subtitles_only=False, refine=False):
+    def list_associated_files(self, file_path, subfolders=False, subtitles_only=False, refine=False, *, inventory=None):
         """
         For a given file path search for associated files and return their absolute paths.
 
@@ -210,13 +210,20 @@ class PostProcessor(object):
         :param refine: refine the associated files with additional options
         :return: A list containing all files which are associated to the given file
         """
-        files = self._search_files(file_path, subfolders=subfolders)
+        if inventory is None:
+            files = self._search_files(file_path, subfolders=subfolders)
+        else:
+            files = inventory[0]
+            if not subfolders:
+                files = [path for path in files if os.path.dirname(path) == os.path.dirname(file_path)]
 
         # file path to the video file that is being processed (without extension)
         processed_file_name = os.path.splitext(os.path.basename(file_path))[0].lower()
 
         processed_names = (processed_file_name,)
-        processed_names += tuple((_f for _f in (self._rar_basename(file_path, files),) if _f))
+        archive_name = (self._rar_basename(file_path, files) if inventory is None
+                        else self._rar_basename(file_path, files, inventory[1]))
+        processed_names += (archive_name,) if archive_name else ()
 
         associated_files = set()
         for found_file in files:
@@ -234,7 +241,7 @@ class PostProcessor(object):
                 continue
 
             file_name = os.path.basename(found_file).lower()
-            if file_name.startswith(processed_names):
+            if file_name.startswith(processed_names) and (inventory is None or os.path.isfile(found_file)):
                 associated_files.add(found_file)
 
         if associated_files:
@@ -321,14 +328,24 @@ class PostProcessor(object):
         return files
 
     @staticmethod
-    def _rar_basename(file_path, files):
+    def _rar_basename(file_path, files, archive_members=None):
         """Return the lowercase basename of the source rar archive if found."""
         videofile = os.path.basename(file_path)
-        rars = (x for x in files if os.path.isfile(x) and rarfile.is_rarfile(x))
-
-        for rar in rars:
+        # This cache belongs only to one combined file operation. Preserve
+        # content-based detection, including archives with unusual extensions.
+        archive_members = {} if archive_members is None else archive_members
+        for rar in files:
+            if rar in archive_members:
+                content = archive_members[rar]
+                if videofile in content:
+                    return os.path.splitext(os.path.basename(rar))[0].lower() + '.'
+                continue
             try:
-                content = rarfile.RarFile(rar).namelist()
+                content = ()
+                if os.path.isfile(rar) and rarfile.is_rarfile(rar):
+                    with rarfile.RarFile(rar) as archive:
+                        content = archive.namelist()
+                archive_members[rar] = content
             except NeedFirstVolume:
                 continue
             except RarError as error:
@@ -440,10 +457,14 @@ class PostProcessor(object):
             return
 
         other_files = []
+        inventory = None
+        if associated_files and subtitles:
+            inventory = (self._search_files(file_path, subfolders=True), {})
         if associated_files:
-            other_files += self.list_associated_files(file_path, refine=True)
+            other_files += self.list_associated_files(file_path, refine=True, inventory=inventory)
         if subtitles:
-            other_files += self.list_associated_files(file_path, subfolders=True, subtitles_only=True, refine=True)
+            other_files += self.list_associated_files(file_path, subfolders=True, subtitles_only=True,
+                                                     refine=True, inventory=inventory)
             # Remove possible duplicates
             if associated_files:
                 other_files = list(set(other_files))
