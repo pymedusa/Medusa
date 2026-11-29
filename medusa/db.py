@@ -19,14 +19,17 @@
 from __future__ import unicode_literals
 
 
+import atexit
 import os
 import re
 import sqlite3
 import threading
 import time
 import warnings
+import weakref
 from builtins import object
 from builtins import str
+from pathlib import Path
 
 from medusa import app, logger
 from medusa.helper.exceptions import ex
@@ -37,6 +40,7 @@ from six import itervalues, text_type
 db_cons = {}
 db_locks = {}
 _db_registry_lock = threading.Lock()
+_readers = weakref.WeakSet()
 
 
 class StaleRecordError(Exception):
@@ -429,6 +433,105 @@ class DBConnection(object):
         self.action('UPDATE [%s] SET %s = ?' % (table, column), (default,))
 
 
+class ReadOnlyDBConnection(DBConnection):
+    """An independently locked reader owned by a bounded aggregate cache.
+
+    Reader-local data_version observes every committed writer, including the
+    application's shared connection. No connection pool or journal-mode change
+    is needed, and closing this reader releases its SQLite page cache.
+    """
+
+    def __init__(self, database):
+        self.filename = database.filename
+        self.suffix = database.suffix
+        self.row_type = 'dict'
+        self._db_key = database.path
+        self._source_connection = database.connection
+        self._read_lock = threading.RLock()
+        self._file_identity = None
+        self.connection = None
+        with _db_registry_lock:
+            _readers.add(self)
+
+    def _ensure_connection(self):
+        """Reopen after close or an atomic database-file replacement."""
+        stat = os.stat(self.path)
+        identity = stat.st_dev, stat.st_ino
+        if self.connection is not None and self._file_identity == identity:
+            return
+        self.close()
+        # Resolve replacement races without pinning a connection to an old file.
+        for _ in range(3):
+            before = os.stat(self.path)
+            connection = sqlite3.connect(Path(self.path).as_uri() + '?mode=ro',
+                                         timeout=20, check_same_thread=False, isolation_level=None, uri=True)
+            try:
+                after = os.stat(self.path)
+                if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                    connection.close()
+                    continue
+                connection.execute('PRAGMA query_only = ON')
+                connection.execute('PRAGMA cache_size = -2048')
+                connection.text_factory = DBConnection._unicode_text_factory
+                self.connection = connection
+                self._file_identity = after.st_dev, after.st_ino
+                self._set_row_factory()
+                return
+            except BaseException:
+                connection.close()
+                self.connection = None
+                self._file_identity = None
+                raise
+        raise sqlite3.OperationalError('Database was repeatedly replaced while opening a statistics reader')
+
+    def _run_transaction(self, operation, begin=False):
+        if begin:
+            raise sqlite3.OperationalError('Statistics readers cannot start write transactions')
+        with self._read_lock:
+            self._ensure_connection()
+            return operation()
+
+    @property
+    def change_token(self):
+        """Track commits on this stable reader, never on a borrowed connection."""
+        with self._read_lock:
+            self._ensure_connection()
+            connection = self.connection
+            assert connection is not None
+            cursor = connection.cursor()
+            cursor.row_factory = None
+            try:
+                version = cursor.execute('PRAGMA data_version').fetchone()[0]
+                schema = cursor.execute('PRAGMA schema_version').fetchone()[0]
+                # total_changes conservatively observes rolled-back local edits;
+                # data_version separately observes COMMIT after a cache fill
+                # made while the writer's transaction was still uncommitted.
+                return (self.path, connection, self._file_identity,
+                        self._source_connection, self._source_connection.total_changes, version, schema)
+            finally:
+                cursor.close()
+
+    def close(self):
+        """Drain an active read before releasing the connection."""
+        with self._read_lock:
+            if self.connection is not None:
+                self.connection.close()
+                self.connection = None
+            self._file_identity = None
+
+
+def close_readers(path=None):
+    """Release aggregate readers before shutdown, restore or schema migration."""
+    with _db_registry_lock:
+        readers = tuple(_readers)
+    for reader in readers:
+        if path is None or reader.path == os.path.realpath(path):
+            reader.close()
+
+
+atexit.register(close_readers)
+
+
 def sanityCheckDatabase(connection, sanity_check):
     sanity_check(connection).check()
 
@@ -452,6 +555,7 @@ def upgradeDatabase(connection, schema):
     :param connection: Existing DB Connection to use
     :param schema: New schema to upgrade to
     """
+    close_readers(connection.path)
     logger.log(u'Checking database structure...' + connection.filename, logger.DEBUG)
     _processUpgrade(connection, schema)
 

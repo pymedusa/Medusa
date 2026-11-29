@@ -154,7 +154,7 @@ class Show(object):
         """Aggregate episode counters in SQLite without materializing episode rows."""
         database = DBConnection()
 
-        def load():
+        def load(reader):
             today = date.today().toordinal()
             downloaded = (DOWNLOADED, ARCHIVED)
             snatched = (SNATCHED, SNATCHED_PROPER, SNATCHED_BEST)
@@ -163,7 +163,7 @@ class Show(object):
             def placeholders(values):
                 return ','.join('?' for _ in values)
 
-            totals = database.select(
+            totals = reader.select(
                 'SELECT '
                 f'COALESCE(SUM(status IN ({placeholders(downloaded)})), 0) AS downloaded, '
                 f'COALESCE(SUM(status IN ({placeholders(snatched)})), 0) AS snatched, '
@@ -180,7 +180,7 @@ class Show(object):
                 },
             }
 
-        return overall_statistics.get(database, lambda: statistics_context(date.today().toordinal()), load)
+        return overall_statistics.get_isolated(database, lambda: statistics_context(date.today().toordinal()), load)
 
     @staticmethod
     def pause(indexer_id, series_id, pause=None):

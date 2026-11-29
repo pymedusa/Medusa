@@ -168,9 +168,9 @@ def per_show_stats(show_slug=None):
     if show_slug is not None:
         sql_result = _read_per_show_rows(database, date.today().toordinal(), show_slug)
     else:
-        sql_result = per_show_statistics.get(
+        sql_result = per_show_statistics.get_isolated(
             database, lambda: statistics_context(date.today().toordinal()),
-            lambda: _read_per_show_rows(database, date.today().toordinal()),
+            lambda reader: _read_per_show_rows(reader, date.today().toordinal()),
         )
 
     stats_data = {}

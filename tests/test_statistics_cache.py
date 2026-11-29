@@ -46,6 +46,8 @@ def library(tmp_path, monkeypatch):
 
     monkeypatch.setattr(db.DBConnection, '_execute', tracked)
     yield SimpleNamespace(database=database, queries=queries, show=show, today=today)
+    show_module.overall_statistics.close()
+    stats.per_show_statistics.close()
     for connection in db.db_cons.values():
         connection.close()
 
@@ -228,3 +230,193 @@ def test_slow_snapshot_copy_does_not_block_new_cache_fill():
             release.set()
         assert old.result(timeout=2) == {'value': 1}
     assert cache.get(database, lambda: (), lambda: {}) == {'value': 2}
+
+
+def test_isolated_aggregate_does_not_hold_writer_lock(library):
+    """A real long-running SQLite SELECT must not stall normal or filtered reads."""
+    entered, release = Event(), Event()
+    cache = StatisticsCache()
+
+    def load(reader):
+        def blocked(value):
+            entered.set()
+            assert release.wait(5)
+            return value
+
+        reader.connection.create_function('blocked_status', 1, blocked)
+        return reader.select('SELECT SUM(blocked_status(status)) AS total FROM tv_episodes')
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        aggregate = pool.submit(cache.get_isolated, library.database, lambda: (), load)
+        try:
+            assert entered.wait(5)
+            ordinary = pool.submit(library.database.select, 'SELECT COUNT(*) AS count FROM tv_episodes')
+            assert ordinary.result(timeout=2) == [{'count': 2}]
+            filtered = pool.submit(stats.per_show_stats, 'tvmaze83')
+            assert filtered.result(timeout=2)['stats'][0]['seriesId'] == 83
+        finally:
+            release.set()
+        assert aggregate.result(timeout=5) == [{'total': 6}]
+    cache.close()
+
+
+def test_isolated_cache_observes_commit_after_uncommitted_fill(library):
+    """A writer's COMMIT changes reader data_version, not writer total_changes."""
+    cache = StatisticsCache()
+    calls = []
+
+    def read():
+        return cache.get_isolated(library.database, lambda: (), lambda reader: calls.append(True) or
+                                  reader.select('SELECT status FROM tv_episodes ORDER BY episode'))
+
+    try:
+        assert read()[0]['status'] == 3
+        library.database.connection.execute('UPDATE tv_episodes SET status=4')
+        # The separate reader sees committed rows, even after the writer has
+        # changed total_changes. That old snapshot must expire on COMMIT.
+        assert read()[0]['status'] == 3
+        library.database.connection.commit()
+        assert read()[0]['status'] == 4
+        assert read()[0]['status'] == 4
+        assert len(calls) == 3
+        library.database.connection.execute('UPDATE tv_episodes SET status=5')
+        assert read()[0]['status'] == 4
+        library.database.connection.rollback()
+        assert read()[0]['status'] == 4
+    finally:
+        cache.close()
+
+
+def test_isolated_fill_does_not_cache_a_concurrent_commit(library):
+    """A commit after fetching rows invalidates the fill's original token."""
+    cache = StatisticsCache()
+    calls = []
+
+    def load(reader):
+        calls.append(True)
+        rows = reader.select('SELECT status FROM tv_episodes ORDER BY episode')
+        if len(calls) == 1:
+            library.database.action('UPDATE tv_episodes SET status=4')
+        return rows
+
+    try:
+        assert cache.get_isolated(library.database, lambda: (), load)[0]['status'] == 3
+        assert cache.get_isolated(library.database, lambda: (), load)[0]['status'] == 4
+        assert cache.get_isolated(library.database, lambda: (), load)[0]['status'] == 4
+        assert len(calls) == 2
+    finally:
+        cache.close()
+
+
+def test_isolated_reader_is_read_only_bounded_and_reopens_after_close(library):
+    """Readers cannot write; closing their SQLite cache also invalidates snapshots."""
+    cache = StatisticsCache()
+    readers = []
+
+    def load(reader):
+        readers.append(reader)
+        return reader.select('SELECT status FROM tv_episodes ORDER BY episode')
+
+    try:
+        first = cache.get_isolated(library.database, lambda: (), load)
+        reader = readers[0]
+        connection = reader.connection
+        assert reader.select('PRAGMA cache_size') == [{'cache_size': -2048}]
+        with pytest.raises(sqlite3.OperationalError, match='readonly|read-only'):
+            reader.action('UPDATE tv_episodes SET status=4')
+        db.close_readers(library.database.path)
+        assert reader.connection is None
+        assert cache.get_isolated(library.database, lambda: (), load) == first
+        assert readers == [reader, reader]
+        assert reader.connection is not connection
+        assert len(db.db_cons) == 1  # Reader connections never enter the writer registry.
+    finally:
+        cache.close()
+
+
+def test_isolated_reader_replaces_source_and_schema(library):
+    """A reopened writer and a DDL commit cannot reuse an old result token."""
+    cache = StatisticsCache()
+    calls = []
+
+    def read(database):
+        return cache.get_isolated(database, lambda: (), lambda reader: calls.append(reader) or
+                                  reader.select('SELECT status FROM tv_episodes ORDER BY episode'))
+
+    try:
+        original = read(library.database)
+        old_reader = calls[0]
+        library.database.action('CREATE TABLE isolated_schema_change (value INTEGER)')
+        assert read(library.database) == original
+        assert len(calls) == 2
+        library.database.connection.close()
+        db.db_cons.pop(library.database.path)
+        replacement = db.DBConnection()
+        assert read(replacement) == original
+        assert old_reader.connection is None
+        assert calls[-1] is not old_reader
+    finally:
+        cache.close()
+
+
+def test_isolated_reader_reopens_after_atomic_file_replacement(library, tmp_path):
+    """A file replaced at the same path must not leave a reader on the old inode."""
+    import os
+
+    if os.name == 'nt':
+        pytest.skip('Windows forbids replacing the open writer file; restore closes readers explicitly')
+    cache = StatisticsCache()
+
+    def read():
+        return cache.get_isolated(library.database, lambda: (), lambda reader:
+                                  reader.select('SELECT status FROM tv_episodes ORDER BY episode'))
+
+    try:
+        assert read()[0]['status'] == 3
+        old_connection = cache._reader.connection
+        replacement_path = tmp_path / 'replacement.db'
+        with sqlite3.connect(replacement_path) as replacement:
+            replacement.execute('CREATE TABLE tv_episodes (status INTEGER, episode INTEGER)')
+            replacement.execute('INSERT INTO tv_episodes VALUES (9, 1)')
+        os.replace(replacement_path, library.database.path)
+        assert read() == [{'status': 9}]
+        assert cache._reader.connection is not old_connection
+    finally:
+        cache.close()
+
+
+def test_isolated_cache_closes_displaced_database_reader(library):
+    """Changing paths retains one reader per cache instead of growing a pool."""
+    cache = StatisticsCache()
+    other = db.DBConnection('other-stats.db')
+    other.action('CREATE TABLE tv_episodes (status INTEGER)')
+    other.action('INSERT INTO tv_episodes VALUES (9)')
+
+    def read(database):
+        return cache.get_isolated(database, lambda: (), lambda reader: reader.select('SELECT status FROM tv_episodes'))
+
+    try:
+        assert read(library.database)[0]['status'] == 3
+        first = cache._reader
+        assert read(other) == [{'status': 9}]
+        second = cache._reader
+        assert first.connection is None
+        assert read(library.database)[0]['status'] == 3
+        assert second.connection is None
+    finally:
+        cache.close()
+
+
+def test_migration_closes_reader_before_changing_schema(library, monkeypatch):
+    """The migration entry point drains readers before backup/schema operations."""
+    reader = db.ReadOnlyDBConnection(library.database)
+    reader.select('SELECT status FROM tv_episodes')
+    calls = []
+
+    def migrate(connection, schema):
+        assert reader.connection is None
+        calls.append(connection)
+
+    monkeypatch.setattr(db, '_processUpgrade', migrate)
+    db.upgradeDatabase(library.database, object)
+    assert calls == [library.database]
