@@ -477,12 +477,16 @@ exports[`ConfigGeneral.test.js renders 1`] = `
                     <option
                       value="4"
                     >
-                      v4
+                      v4 (requires your own key)
                     </option>
                   </select>
                    
                   <p>
                     Save changes to use the selected version for all TVDB shows. Existing library IDs are preserved.
+                  </p>
+                   
+                  <p>
+                    Medusa does not include a v4 key yet. Continue using v2, or enter your own approved project key to use v4.
                   </p>
                    
                   <p>

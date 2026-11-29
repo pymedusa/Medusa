@@ -1085,6 +1085,8 @@ class Application(object):
                 app.TVDB_API_VERSION = 2
             app.TVDB_V4_API_KEY = check_setting_str(app.CFG, 'General', 'tvdb_v4_api_key', '', censor_log='low', encrypted=True)
             app.TVDB_V4_PIN = check_setting_str(app.CFG, 'General', 'tvdb_v4_pin', '', censor_log='low', encrypted=True)
+            if app.TVDB_API_VERSION == 4 and not app.TVDB_V4_API_KEY.strip():
+                app.TVDB_API_VERSION = 2
 
             app.CACHE_RECOMMENDED_SHOWS = check_setting_int(app.CFG, 'Recommended', 'cache_shows', 1)
             app.CACHE_RECOMMENDED_TRAKT = check_setting_int(app.CFG, 'Recommended', 'cache_trakt', 1)

@@ -1014,10 +1014,13 @@ async def test_tvdb_version_setting_validates_choices(http_client, create_url, a
     """Persist supported versions and ignore invalid values without changing the selection."""
     app_config('WEB_PORT', 8081)
     app_config('TVDB_API_VERSION', 2)
+    app_config('TVDB_V4_API_KEY', '')
     instance = app_config('instance', Mock())
     monkeypatch.setattr(config_api.ws, 'Message', Mock())
     for version in (4, 2):
         body = {'tvdb': {'apiVersion': version}}
+        if version == 4:
+            body['tvdb']['apiKey'] = 'project-key'
         response = await http_client.fetch(create_url('/config/main'), method='PATCH', body=json.dumps(body), **auth_headers)
         assert json.loads(response.body) == body
         assert app.TVDB_API_VERSION == version
@@ -1027,3 +1030,27 @@ async def test_tvdb_version_setting_validates_choices(http_client, create_url, a
         assert json.loads(response.body) == {}
         assert app.TVDB_API_VERSION == 2
     assert instance.save_config.call_count == 2
+
+
+@pytest.mark.parametrize('version,key,settings', [
+    (2, '', {'apiVersion': 4}),
+    (2, '', {'apiVersion': 4, 'apiKey': '   ', 'subscriberPin': 'pin'}),
+    (4, 'project-key', {'apiKey': ''}),
+    (4, 'project-key', {'apiVersion': 3, 'apiKey': ''}),
+])
+@pytest.mark.gen_test
+async def test_tvdb_v4_requires_key_before_saving(
+        http_client, create_url, auth_headers, app_config, version, key, settings):
+    """Reject incomplete v4 configuration before applying any settings in the request."""
+    app_config('TVDB_API_VERSION', version)
+    app_config('TVDB_V4_API_KEY', key)
+    app_config('LAUNCH_BROWSER', True)
+    instance = app_config('instance', Mock())
+    with pytest.raises(HTTPError) as error:
+        await http_client.fetch(create_url('/config/main'), method='PATCH',
+                                body=json.dumps({'tvdb': settings, 'launchBrowser': False}), **auth_headers)
+    assert error.value.code == 400
+    assert app.TVDB_API_VERSION == version
+    assert app.TVDB_V4_API_KEY == key
+    assert app.LAUNCH_BROWSER
+    instance.save_config.assert_not_called()

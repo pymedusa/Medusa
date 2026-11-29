@@ -17,9 +17,11 @@ Under that model, Medusa users do not need individual subscriptions or subscribe
 PINs. The project's maintainer must obtain a v4 key approved for Medusa's usage.
 See the [key application instructions](https://support.thetvdb.com/kb/faq.php?id=81).
 
-This change does not include an approved Medusa v4 project key. Before releasing
-v4 support, obtain approval and validate it against the live service. Selecting
-v4 without a key reports a configuration error. V2 remains available independently.
+Medusa does not include a v4 project key yet. V4 is optional for deployments with
+their own approved key; obtaining a bundled Medusa key is a separate follow-up.
+Saving a v4 selection requires a nonempty project key. An existing configuration
+that selects v4 without a key starts with v2 instead. V2 remains available
+independently and requires no additional setup.
 
 Enter an approved key under **TheTVDB v4 project API key**, save, and retry the
 operation. Leave **TheTVDB subscriber PIN** blank for a licensed project key. The
@@ -53,10 +55,9 @@ supported by current Kodi scrapers (Kodi 19 and later). Older scrapers may need
 upgrading. V2 retains its existing episode guide format. Existing NFO files are
 not rewritten solely by installing this change.
 
-Automated tests mock HTTP responses from the documented API contracts. They
-cannot confirm a key's licensing, approval, quota, or real-server behavior. Before
-releasing v4, use an approved key to search for and add a show, refresh an existing
-show, verify a non-English show and DVD ordering, download series/season artwork,
-and run the scheduled updater. Verify that user subscriptions are unnecessary
-with Medusa's licensed project key, and that switching back to v2 retains the
-existing library.
+Automated tests mock HTTP responses from the documented API contracts; live v4
+validation remains outstanding. When adding Medusa's approved project key, use
+it to search for and add a show, refresh an existing show, verify a non-English
+show and DVD ordering, download series/season artwork, and run the scheduled
+updater. Verify that the project key works without user subscriptions and that
+switching back to v2 retains the existing library.

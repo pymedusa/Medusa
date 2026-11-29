@@ -53,7 +53,7 @@ from medusa.subtitles import (
     wanted_languages
 )
 
-from six import iteritems, itervalues, text_type
+from six import iteritems, itervalues, string_types, text_type
 from six.moves import map
 
 from tornado.escape import json_decode
@@ -593,6 +593,15 @@ class ConfigHandler(BaseRequestHandler):
             return self._not_found('Config not found')
 
         data = json_decode(self.request.body)
+
+        tvdb_settings = data.get('tvdb') or {}
+        if isinstance(tvdb_settings, dict):
+            version = tvdb_settings.get('apiVersion', app.TVDB_API_VERSION)
+            if not isinstance(version, int) or version not in (2, 4):
+                version = app.TVDB_API_VERSION
+            key = tvdb_settings.get('apiKey', app.TVDB_V4_API_KEY)
+            if version == 4 and (not isinstance(key, string_types) or not key.strip()):
+                return self._bad_request('TheTVDB v4 requires a project API key. Enter a key or select v2.')
 
         # Refuse a configuration with no listeners
         web_interface = data.get('webInterface') or {}
