@@ -184,3 +184,10 @@ def test_title_setting_changes_get_distinct_cached_views(library, monkeypatch):
     assert library.page([('title', False)], None, 0, 1, True)[0] == (library[1],)
     library[0].start_year = 1990
     assert library.page([('title', False)], None, 0, 1, True)[0] == (library[0],)
+
+
+@pytest.mark.parametrize('identifier', [[1], {'id': 1}])
+def test_unhashable_lookup_arguments_preserve_scan_behavior(library, identifier):
+    """Invalid identifiers previously returned no match rather than raising."""
+    assert Show.find_by_id(list(library), 1, identifier) is None
+    assert find(identifier) is None
