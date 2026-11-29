@@ -3,6 +3,7 @@ from copy import deepcopy
 from threading import Lock
 
 from medusa import app
+from medusa.show.library import ShowList
 
 
 class StatisticsCache:
@@ -42,6 +43,10 @@ class StatisticsCache:
 
 def statistics_context(today):
     """Include date rollover and unsaved show changes that affect statistics."""
+    if isinstance(app.showList, ShowList):
+        token = app.showList.token
+        if token is not None:
+            return today, token
     return today, tuple(
         (id(show), getattr(show, 'indexer', None), getattr(show, 'series_id', None),
          show.paused, show.status, getattr(show, 'airs', None), getattr(show, 'network', None))

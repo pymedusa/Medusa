@@ -118,3 +118,36 @@ def test_collection_copy_has_independent_generation_and_membership(library):
     duplicate.clear()
     assert len(library) == 3
     assert find(1) is library[0]
+
+
+def test_statistics_context_does_not_scan_tracked_library(library, monkeypatch):
+    """Repeated validation has constant cost and no per-show tuple allocations."""
+    from medusa.show.statistics_cache import statistics_context
+
+    before = statistics_context(700000)
+    monkeypatch.setattr(ShowList, '__iter__', Mock(side_effect=AssertionError('cache hit scanned shows')))
+    assert statistics_context(700000) == before
+    assert statistics_context(700001) != before
+
+
+def test_statistics_snapshot_tracks_unsaved_edits_and_library_replacement(library, monkeypatch):
+    """Relevant field edits, membership and generation changes refresh snapshots."""
+    from medusa.show.statistics_cache import StatisticsCache, statistics_context
+
+    cache = StatisticsCache()
+    database = SimpleNamespace(change_token=1)
+    loads = []
+
+    def read():
+        return cache.get(database, lambda: statistics_context(700000), lambda: loads.append(True) or {'count': len(loads)})
+
+    assert read() == read() == {'count': 1}
+    for field, value in [('paused', 1), ('status', 'Ended'), ('airs', '21:00'),
+                         ('network', 'Other'), ('indexerid', 99), ('indexer', 3)]:
+        before = len(loads)
+        setattr(library[0], field, value)
+        assert read() == read() == {'count': before + 1}
+    library[:] = list(reversed(library))
+    before = read()
+    monkeypatch.setattr(app, 'showList', ShowList(library))
+    assert read()['count'] == before['count'] + 1
