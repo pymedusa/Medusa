@@ -2365,14 +2365,16 @@ class Application(object):
         sql_results = main_db_con.select('SELECT indexer, indexer_id, location FROM tv_shows;')
 
         app.showList = []
+        loaded_show_ids = set()
         for sql_show in sql_results:
             try:
-                cur_show = Series(sql_show['indexer'], sql_show['indexer_id'])
+                cur_show = Series(sql_show['indexer'], sql_show['indexer_id'], existing_show_ids=loaded_show_ids)
                 # update previous and next episode cache
                 cur_show.prev_airdate
                 cur_show.next_airdate
 
                 app.showList.append(cur_show)
+                loaded_show_ids.add((cur_show.indexer, cur_show.series_id))
             except Exception as error:
                 exception_handler.handle(error, 'There was an error creating the show in {location}',
                                          location=sql_show['location'])
