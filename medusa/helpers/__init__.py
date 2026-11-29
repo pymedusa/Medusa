@@ -258,16 +258,23 @@ def list_media_files(path):
     :return: list of files
     :rtype: list of str
     """
-    if not dir or not os.path.isdir(path):
+    if not path or not os.path.isdir(path):
         return []
 
     files = []
-    for cur_file in os.listdir(path):
-        full_cur_file = os.path.join(path, cur_file)
+    # Reuse entry types supplied by the filesystem. DirEntry falls back to a
+    # metadata lookup when a filesystem does not supply them (including some
+    # network mounts). Close each iterator before descending into child folders
+    # so a deep tree does not retain an open directory handle at every level.
+    with os.scandir(path) as entries:
+        directory_entries = list(entries)
+    for entry in directory_entries:
+        cur_file = entry.name
+        full_cur_file = entry.path
 
         # if it's a folder do it recursively
-        if os.path.isdir(full_cur_file) and not cur_file.startswith('.') and not cur_file == 'Extras':
-            files += list_media_files(full_cur_file)
+        if entry.is_dir() and not cur_file.startswith('.') and not cur_file == 'Extras':
+            files.extend(list_media_files(full_cur_file))
 
         elif is_media_file(cur_file):
             files.append(full_cur_file)
