@@ -69,7 +69,25 @@ class SearchHandler(BaseRequestHandler):
             else:
                 return self._bad_request("Body required for search type '{0}'".format(identifier))
 
-        data = json_decode(self.request.body)
+        try:
+            data = json_decode(self.request.body)
+        except ValueError:
+            return self._bad_request('Search body must be a valid JSON object')
+        if not isinstance(data, dict):
+            return self._bad_request('Search body must be a JSON object')
+
+        # Validate the whole selection before dispatching any search or status updates.
+        if 'episodes' in data:
+            if not isinstance(data['episodes'], list):
+                return self._bad_request('The episodes field must be a list of episode identifiers')
+            for index, slug in enumerate(data['episodes']):
+                if (not isinstance(slug, str) or not EpisodeNumber.regex.fullmatch(slug)
+                        or EpisodeNumber.from_slug(slug) is None):
+                    return self._bad_request(
+                        'Invalid episodes[{0}]: expected an episode identifier such as '
+                        's01e02, e123 or 2024-02-29'.format(index)
+                    )
+
         if identifier == 'backlog':
             return self._search_backlog(data)
         if identifier == 'failed':
