@@ -218,6 +218,12 @@ class DownloadHandler(object):
             if not status:
                 continue
 
+            # A task can resume checking/downloading after its history was marked
+            # complete. Use the current state before touching its files.
+            ready = ClientStatusEnum.COMPLETED.value | ClientStatusEnum.FAILED.value | ClientStatusEnum.SEEDED.value
+            if not status.status & ready:
+                continue
+
             log.debug(
                 'Sending postprocess job for {client_type} with info_hash: {info_hash}'
                 '\nstatus: {status}\nclient: {client}'
