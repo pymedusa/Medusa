@@ -113,7 +113,11 @@ class BinSearchProvider(NZBProvider):
         with BS4Parser(data, 'html5lib') as html:
 
             # We need to store the post url, to be used with every result later on.
-            post_url = html.find('form', {'method': 'post'})['action']
+            download_form = html.find('form', {'method': 'post'})
+            post_url = download_form.get('action', '').strip() if download_form else ''
+            if not post_url:
+                log.warning('Unable to find a usable download form in the BinSearch response. Skipping response.')
+                return items
 
             table = html.find('table', class_='xMenuT')
             rows = table('tr') if table else []
