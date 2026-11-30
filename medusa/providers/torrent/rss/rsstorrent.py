@@ -16,6 +16,7 @@ from medusa import (
     helpers,
     tv,
 )
+from medusa.helper.common import convert_size
 from medusa.helper.exceptions import ex
 from medusa.providers.generic_provider import GenericProvider
 from medusa.providers.torrent.torrent_provider import TorrentProvider
@@ -56,6 +57,21 @@ class TorrentRssProvider(TorrentProvider):
 
         # Cache
         self.cache = TorrentRssCache(self, min_time=15)
+
+    def _get_size(self, item):
+        """Accept readable RSS sizes as well as integer byte counts."""
+        size = item.get('size') if isinstance(item, dict) else None
+        if isinstance(size, str):
+            match = re.fullmatch(r'\s*([0-9]+(?:\.[0-9]+)?)\s*([KMGTP]?B)\s*', size, re.IGNORECASE)
+            if match:
+                # Use the same binary units as other providers. Require the
+                # entire value to match so malformed sizes stay unknown.
+                try:
+                    return convert_size('{0} {1}'.format(*match.groups()), default=-1)
+                except OverflowError:
+                    return -1
+
+        return super(TorrentRssProvider, self)._get_size(item)
 
     def _get_title_and_url(self, item):
         """Get title and url from result."""
