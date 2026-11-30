@@ -275,7 +275,7 @@ def list_media_files(path):
 
 
 def copy_file(src_file, dest_file):
-    """Copy a file from source to destination.
+    """Copy a file from source to destination, propagating copy failures.
 
     :param src_file: Path of source file
     :type src_file: str
@@ -292,6 +292,7 @@ def copy_file(src_file, dest_file):
         shutil.copyfile(src_file, dest_file)
     except (SpecialFileError, Error) as error:
         log.warning('Error copying file: {error}', {'error': error})
+        raise
     except OSError as error:
         msg = BraceMessage('OSError: {0!r}', error)
         if error.errno == errno.ENOSPC:
@@ -300,6 +301,7 @@ def copy_file(src_file, dest_file):
         else:
             # Error for any other OSError
             log.error(msg)
+        raise
     else:
         try:
             shutil.copymode(src_file, dest_file)
