@@ -20,6 +20,7 @@ from collections import (
     OrderedDict, namedtuple
 )
 from itertools import chain, groupby
+from time import monotonic
 
 from medusa import (
     app,
@@ -627,13 +628,24 @@ class Series(TV):
         return self._next_aired
 
     @property
-    @ttl_cache(21600.0)
     def prev_airdate(self):
         """Return last aired episode airdate."""
+        cutoff = self._previous_airdate_cutoff()
+        cached = getattr(self, '_prev_airdate_cache', None)
+        now = monotonic()
+        if cached is None or cached[0] != cutoff or cached[1] <= now:
+            previous = self.prev_episode(cutoff)
+            self._prev_airdate_cache = (cutoff, now + 21600.0, previous)
+        else:
+            previous = cached[2]
         return (
-            sbdatetime.convert_to_setting(network_timezones.parse_date_time(self.prev_aired, self.airs, self.network))
-            if self.prev_aired > MILLIS_YEAR_1900 else None
+            sbdatetime.convert_to_setting(network_timezones.parse_date_time(previous, self.airs, self.network))
+            if previous > MILLIS_YEAR_1900 else None
         )
+
+    def invalidate_prev_airdate(self):
+        """Discard the cached previous airdate after episode changes commit."""
+        self._prev_airdate_cache = None
 
     @property
     @ttl_cache(21600.0)
@@ -1840,15 +1852,31 @@ class Series(TV):
             if options.get('whitelist'):
                 self.whitelist = options['whitelist']
 
-    def prev_episode(self):
+    def _previous_airdate_cutoff(self):
+        """Return the latest network calendar date whose airtime has passed."""
+        now = datetime.datetime.now(network_timezones.app_timezone)
+        if not self.airs or not self.network:
+            return now.date().toordinal()
+        # Parsing also loads the network timezone table when it is not cached yet.
+        airtime = network_timezones.parse_date_time(now.date().toordinal(), self.airs, self.network)
+        cutoff = now.astimezone(airtime.tzinfo).date().toordinal()
+        if cutoff != airtime.toordinal():
+            airtime = network_timezones.parse_date_time(cutoff, self.airs, self.network)
+        if airtime > now:
+            cutoff -= 1
+        return cutoff
+
+    def prev_episode(self, cutoff=None):
         """Return the last aired episode air date.
 
-        :return:
-        :rtype: datetime.date
+        :param cutoff: Latest eligible airdate ordinal, computed when omitted.
+        :return: Last aired episode's date ordinal, or zero if none exists.
+        :rtype: int
         """
         log.debug('{id}: Finding the episode which aired last', {'id': self.series_id})
 
-        today = datetime.date.today().toordinal()
+        if cutoff is None:
+            cutoff = self._previous_airdate_cutoff()
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select(
             'SELECT '
@@ -1860,15 +1888,16 @@ class Series(TV):
             'WHERE '
             '  indexer = ?'
             '  AND showid = ? '
-            '  AND airdate < ? '
+            '  AND airdate > 1 AND airdate <= ? '
             '  AND status <> ? '
             '  AND season > 0 '
             'ORDER BY'
             '  airdate '
             'DESC LIMIT 1',
-            [self.indexer, self.series_id, today, UNAIRED])
+            [self.indexer, self.series_id, cutoff, UNAIRED])
 
         if sql_results is None or len(sql_results) == 0:
+            self._prev_aired = 0
             log.debug('{id}: Could not find a previous aired episode', {'id': self.series_id})
         else:
             log.debug(

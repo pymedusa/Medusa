@@ -67,6 +67,7 @@ class EpisodeUpdater(object):
         )
 
         new_releases = []
+        updated_shows = {}
         series_obj = None
 
         for db_episode in episodes_from_db:
@@ -80,8 +81,7 @@ class EpisodeUpdater(object):
                 if not series_obj:
                     continue
 
-                # update previous and next episode cache
-                series_obj.prev_airdate
+                # Previous airdate is invalidated after status changes commit.
                 series_obj.next_airdate
 
                 # update xem_numbering
@@ -127,9 +127,12 @@ class EpisodeUpdater(object):
                     }
                 )
                 new_releases.append(cur_ep.get_sql())
+                updated_shows[(indexer_id, series_id)] = series_obj
 
         if new_releases:
             main_db_con = DBConnection()
-            main_db_con.mass_action(new_releases)
+            if main_db_con.mass_action(new_releases):
+                for updated_show in updated_shows.values():
+                    updated_show.invalidate_prev_airdate()
 
         self.amActive = False
