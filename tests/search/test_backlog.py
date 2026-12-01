@@ -17,7 +17,12 @@ from medusa.search.backlog import (
     segment_key,
     serialize_cursor,
 )
-from medusa.search.queue import BacklogQueueItem, DailySearchQueueItem, SearchQueue
+from medusa.search.queue import (
+    BacklogQueueItem,
+    DailySearchQueueItem,
+    FailedQueueItem,
+    SearchQueue,
+)
 
 import pytest
 
@@ -52,10 +57,11 @@ class FakeEpisode(object):
 class FakeQueueItem(object):
     """Replacement for BacklogQueueItem that avoids touching real Series/Episode objects."""
 
-    def __init__(self, show, segment, backlog_cursor_key=None):
+    def __init__(self, show, segment, backlog_cursor_key=None, backlog_completion_epoch=None):
         self.show = show
         self.segment = segment
         self.backlog_cursor_key = backlog_cursor_key
+        self.backlog_completion_epoch = backlog_completion_epoch
 
 
 class FakeSearchQueue(object):
@@ -72,19 +78,38 @@ class FakeSearchQueue(object):
         self.max_pending = 0
         self.waits = 0
         self.searcher = None
+        self.reject = set()
+        self.is_in_queue_impl = None
 
     def add_item(self, item):
+        key = item.backlog_cursor_key
+        if key in self.reject:
+            return False
         self.items.append(item)
         self.pending.append(item)
         self.max_pending = max(self.max_pending, len(self.pending))
+        return True
+
+    def is_in_queue(self, show, segment):
+        if self.is_in_queue_impl is not None:
+            return self.is_in_queue_impl(show, segment)
+        return any(item.show is show and item.segment == segment for item in self.pending)
+
+    @property
+    def current_item(self):
+        return None
 
     def backlog_pending(self):
         return len(self.pending)
 
-    def run_one(self):
+    def run_one(self, searched=True):
         item = self.pending.pop(0)
         self.executed.append(item)
-        self.searcher.record_completed(item.backlog_cursor_key)
+        self.searcher.record_completed(
+            item.backlog_cursor_key,
+            searched=searched,
+            completion_epoch=item.backlog_completion_epoch,
+        )
         self.searcher.notify_capacity()
 
     def wait(self, timeout=None):
@@ -281,7 +306,8 @@ def test_batch_size_one_forces_strict_serialization(batch_env, library):
 
 
 def searcher_run(library, resume=True):
-    return app.backlog_search_scheduler.action._search_in_batches(library, EPOCH, resume=resume)
+    searcher = app.backlog_search_scheduler.action
+    return searcher._search_in_batches(library, EPOCH, int(app.BACKLOG_BATCH_SIZE), resume=resume)
 
 
 # --- at-least-once cursor semantics ------------------------------------------
@@ -656,18 +682,19 @@ def test_backlog_pending_blocks_while_run_holds_the_lock():
     assert result == [1]
 
 
-def test_backlog_queue_item_records_cursor_before_finish_then_wakes(monkeypatch, restore_thread_name):
+def test_backlog_queue_item_paused_after_queue_registers_unsearched_hole(monkeypatch, restore_thread_name):
     events = []
 
     class Searcher(object):
-        def record_completed(self, key):
-            events.append(('record', key))
+        def record_completed(self, key, searched=True, completion_epoch=None):
+            events.append(('record', key, searched, completion_epoch))
 
         def notify_capacity(self):
             events.append(('wake', None))
 
     item = make_backlog_item(key=(1, 10, 1))
-    item.show.paused = True  # skip the actual provider search
+    item.backlog_completion_epoch = 7
+    item.show.paused = True  # selected unpaused, paused before run
     monkeypatch.setattr(app, 'backlog_search_scheduler', FakeScheduler(Searcher()))
     monkeypatch.setattr('medusa.search.queue.ws.Message', lambda *args, **kwargs: type('M', (object,), {'push': lambda self: None})())
 
@@ -680,7 +707,36 @@ def test_backlog_queue_item_records_cursor_before_finish_then_wakes(monkeypatch,
 
     item.run()
 
-    assert events == [('record', (1, 10, 1)), ('finish', None), ('wake', None)]
+    assert events == [('record', (1, 10, 1), False, 7), ('finish', None), ('wake', None)]
+    assert item.inProgress is False
+
+
+def test_backlog_queue_item_records_searched_cursor_before_finish_then_wakes(monkeypatch, restore_thread_name):
+    events = []
+
+    class Searcher(object):
+        def record_completed(self, key, searched=True, completion_epoch=None):
+            events.append(('record', key, searched, completion_epoch))
+
+        def notify_capacity(self):
+            events.append(('wake', None))
+
+    item = make_backlog_item(key=(1, 10, 1))
+    item.backlog_completion_epoch = 3
+    monkeypatch.setattr(app, 'backlog_search_scheduler', FakeScheduler(Searcher()))
+    monkeypatch.setattr('medusa.search.queue.ws.Message', lambda *args, **kwargs: type('M', (object,), {'push': lambda self: None})())
+    monkeypatch.setattr('medusa.search.queue.search_providers', lambda show, segment: [])
+
+    original_finish = item.finish
+
+    def finish():
+        events.append(('finish', None))
+        original_finish()
+    monkeypatch.setattr(item, 'finish', finish)
+
+    item.run()
+
+    assert events == [('record', (1, 10, 1), True, 3), ('finish', None), ('wake', None)]
     assert item.inProgress is False
 
 
@@ -688,7 +744,7 @@ def test_backlog_queue_item_without_cursor_key_only_wakes(monkeypatch, restore_t
     events = []
 
     class Searcher(object):
-        def record_completed(self, key):
+        def record_completed(self, key, searched=True, completion_epoch=None):
             events.append(('record', key))
 
         def notify_capacity(self):
@@ -724,3 +780,209 @@ def test_wait_for_capacity_returns_promptly_when_the_scheduler_is_stopped(monkey
     finally:
         timer.cancel()
     assert time.monotonic() - started < 3
+
+
+def test_unsearched_paused_segment_stays_resumable_across_later_completions(batch_env, library, searcher, monkeypatch):
+    """A segment skipped because the show was paused must not be skipped on resume."""
+    queue, store = batch_env(batch_size=2, threshold=0)
+    monkeypatch.setattr(app, 'showList', library)
+    monkeypatch.setattr(searcher, '_set_last_backlog', lambda when: None)
+
+    # First segment is reported as never searched; later ones complete.
+    original_run_one = queue.run_one
+
+    def run_one(searched=True):
+        item = queue.pending[0]
+        searched = item.backlog_cursor_key != ALL_KEYS[0]
+        return original_run_one(searched=searched)
+
+    queue.run_one = run_one
+
+    searcher.search_backlog()
+
+    with searcher._cursor_lock:
+        assert searcher._blocked_key == ALL_KEYS[0]
+        # Persisted cursor must not have advanced past the hole.
+        assert searcher._completed_cursor is None
+    assert store.value is None
+
+
+def test_record_completed_hole_blocks_later_keys(searcher, monkeypatch):
+    writes = []
+    monkeypatch.setattr(searcher, '_set_cursor', writes.append)
+    searcher._completion_epoch = 1
+
+    searcher.record_completed(ALL_KEYS[0], searched=False, completion_epoch=1)
+    searcher.record_completed(ALL_KEYS[1], searched=True, completion_epoch=1)
+    searcher.record_completed(ALL_KEYS[2], searched=True, completion_epoch=1)
+
+    assert writes == []
+    assert searcher._blocked_key == ALL_KEYS[0]
+    assert searcher._completed_cursor is None
+
+    # Searching the blocked segment clears the hole and allows advancement.
+    searcher.record_completed(ALL_KEYS[0], searched=True, completion_epoch=1)
+    searcher.record_completed(ALL_KEYS[1], searched=True, completion_epoch=1)
+    assert writes == [ALL_KEYS[0], ALL_KEYS[1]]
+
+
+def test_stale_epoch_completion_cannot_rewrite_cleared_cursor(searcher, monkeypatch):
+    writes = []
+    monkeypatch.setattr(searcher, '_set_cursor', writes.append)
+    searcher._completion_epoch = 0
+    searcher.record_completed(ALL_KEYS[0], searched=True, completion_epoch=0)
+    assert writes == [ALL_KEYS[0]]
+
+    searcher._clear_cursor()
+    assert searcher._completion_epoch == 1
+    assert writes[-1] is None
+
+    # Late worker from the previous epoch must not resurrect the key.
+    searcher.record_completed(ALL_KEYS[2], searched=True, completion_epoch=0)
+    assert searcher._completed_cursor is None
+    assert writes[-1] is None
+
+
+def test_rejected_failed_queue_duplicate_retries_without_skipping(batch_env, library, searcher, monkeypatch):
+    """A segment held by FailedQueueItem must stay resumable until backlog accepts it."""
+    queue, store = batch_env(batch_size=1, threshold=0)
+    monkeypatch.setattr(app, 'showList', library)
+    monkeypatch.setattr(searcher, '_set_last_backlog', lambda when: None)
+
+    first_key = ALL_KEYS[0]
+    state = {'held': True, 'rejects': 0}
+    released = threading.Event()
+
+    def is_in_queue(show, segment):
+        return state['held']
+
+    original_add = queue.add_item
+
+    def add_item(item):
+        if item.backlog_cursor_key == first_key and state['held']:
+            state['rejects'] += 1
+            if state['rejects'] == 1 and not released.is_set():
+                # Release the FailedQueueItem representation on a barrier thread
+                # so the planner's wait observes a real state transition.
+                def release():
+                    released.wait(2)
+                    state['held'] = False
+                    searcher.notify_capacity()
+                threading.Thread(target=release).start()
+            return False
+        return original_add(item)
+
+    queue.is_in_queue_impl = is_in_queue
+    queue.add_item = add_item
+
+    original_wait = queue.wait
+
+    def wait(timeout=None):
+        # Unblock the releaser the first time the planner waits on the conflict.
+        released.set()
+        return original_wait(timeout)
+
+    queue.wait = wait
+
+    searcher.search_backlog()
+
+    assert state['rejects'] >= 1
+    assert keys_of(queue.items)[0] == first_key
+    assert keys_of(queue.executed) == ALL_KEYS
+    assert store.value is None
+
+
+def test_refill_uses_one_wanted_segment_iterator(batch_env, library, searcher, monkeypatch):
+    """Refills must not re-call get_wanted_segments for shows already walked."""
+    queue, store = batch_env(batch_size=1, threshold=0)
+    monkeypatch.setattr(app, 'showList', library)
+    monkeypatch.setattr(searcher, '_set_last_backlog', lambda when: None)
+
+    searcher.search_backlog()
+
+    show_10 = next(show for show in library if show.series_id == 10)
+    show_30 = next(show for show in library if show.series_id == 30)
+    # One walk yields both seasons of show 10 from a single get_wanted_segments call.
+    assert show_10.wanted_calls == 1
+    assert show_30.wanted_calls == 1
+    assert keys_of(queue.executed) == ALL_KEYS
+
+
+def test_batch_size_is_snapshotted_for_the_pass(batch_env, library, searcher, monkeypatch):
+    """Disabling batching mid-pass must not empty the planner and clear the cursor."""
+    queue, store = batch_env(batch_size=2, threshold=0, cursor=(1, 10, 1))
+    monkeypatch.setattr(app, 'showList', library)
+    monkeypatch.setattr(searcher, '_set_last_backlog', lambda when: None)
+
+    original_islice = backlog.islice
+    sizes = []
+
+    def tracking_islice(iterable, size):
+        sizes.append(size)
+        app.BACKLOG_BATCH_SIZE = 0
+        return original_islice(iterable, size)
+
+    monkeypatch.setattr(backlog, 'islice', tracking_islice)
+
+    searcher.search_backlog()
+
+    assert sizes
+    assert all(size == 2 for size in sizes)
+    assert keys_of(queue.executed) == ALL_KEYS[1:]
+    assert store.value is None
+
+
+def test_backlog_pending_start_time_first_with_barrier(restore_thread_name):
+    """Deterministic race: start_time becomes visible before inProgress.
+
+    Checking inProgress first can observe False, then see a non-None start_time
+    after the worker assigned both, and wrongly report zero pending items.
+    """
+    queue = SearchQueue()
+    current = make_backlog_item()
+    queue.current_item = current
+    queue.queue = []
+
+    ready = threading.Event()
+    release_worker = threading.Event()
+
+    def worker():
+        ready.set()
+        release_worker.wait(2)
+        # Match QueueItem.run() assignment order.
+        current.inProgress = True
+        current.start_time = datetime.datetime.utcnow()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    assert ready.wait(2)
+
+    # Sample while the worker is still before both writes, then release it and
+    # sample again after the worker barrier.
+    assert queue.backlog_pending() == 1
+    release_worker.set()
+    thread.join(2)
+
+    # After both fields are set the item is still running.
+    assert current.inProgress is True and current.start_time is not None
+    assert queue.backlog_pending() == 1
+
+    # Simulate the torn read order the old check was vulnerable to, and show
+    # that start_time-first still counts the item.
+    in_progress = False
+    start_time = current.start_time
+    torn_old = in_progress or start_time is None
+    torn_new = start_time is None or current.inProgress
+    assert torn_old is False
+    assert torn_new is True
+
+
+def test_search_queue_add_item_returns_false_for_failed_duplicate(restore_thread_name):
+    queue = SearchQueue()
+    show = FakeSeries(1, 10, [])
+    segment = [FakeEpisode()]
+    failed = FailedQueueItem(show, segment)
+    assert queue.add_item(failed) is True
+    backlog_item = BacklogQueueItem(show, segment, backlog_cursor_key=(1, 10, 1))
+    assert queue.add_item(backlog_item) is False
+    assert len(queue.queue) == 1

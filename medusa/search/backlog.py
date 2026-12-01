@@ -140,6 +140,12 @@ class BacklogSearcher(object):
         # resumable pass. Only this value is ever persisted; the planner's own
         # position (already queued work) is deliberately kept in memory.
         self._completed_cursor = None
+        # Earliest keyed segment whose search did not run (paused / error).
+        # Later completions must not advance the persisted cursor past it.
+        self._blocked_key = None
+        # Bumped on every cursor clear so a late worker from an earlier pass
+        # cannot rewrite a stale key after an unthrottled clear.
+        self._completion_epoch = 0
         self._cursor_lock = threading.Lock()
 
         self._to_json = {
@@ -168,7 +174,7 @@ class BacklogSearcher(object):
         log.debug(u'amWaiting: {0}, amActive: {1}', self.amWaiting, self.amActive)
         return (not self.amWaiting) and self.amActive
 
-    def record_completed(self, cursor_key):
+    def record_completed(self, cursor_key, searched=True, completion_epoch=None):
         """Persist the cursor of a backlog search that actually ran.
 
         Called from the ``BacklogQueueItem`` thread, before the item is marked
@@ -177,11 +183,32 @@ class BacklogSearcher(object):
         carry a key, and advancement is monotonic in case a stale completion
         arrives. Persisting on completion (not on queueing) gives at-least-once
         semantics: after a crash a segment may be searched again, never skipped.
+
+        Segments whose search did not run (show paused after queueing, or the
+        provider call raised) register a hole via ``searched=False`` so later
+        completions cannot advance past them. Completions whose
+        ``completion_epoch`` no longer matches are ignored, which keeps a
+        cursor clear from an unthrottled pass from being undone by earlier
+        keyed work.
         """
         if cursor_key is None:
             return
 
         with self._cursor_lock:
+            if completion_epoch is not None and completion_epoch != self._completion_epoch:
+                return
+
+            if not searched:
+                if self._blocked_key is None or cursor_key < self._blocked_key:
+                    self._blocked_key = cursor_key
+                return
+
+            if self._blocked_key is not None and cursor_key > self._blocked_key:
+                return
+
+            if self._blocked_key == cursor_key:
+                self._blocked_key = None
+
             if self._completed_cursor is None or cursor_key > self._completed_cursor:
                 self._completed_cursor = cursor_key
                 self._set_cursor(cursor_key)
@@ -229,9 +256,13 @@ class BacklogSearcher(object):
             log.info(u'Running full backlog search on missed episodes for selected shows')
 
         completed = False
+        # Snapshot once for the whole pass. A mid-pass config write that
+        # disables batching must not make ``next_batch(..., 0)`` return empty
+        # and clear the resume cursor without queueing anything.
+        batch_size = int(app.BACKLOG_BATCH_SIZE)
 
         try:
-            if app.BACKLOG_BATCH_SIZE <= 0:
+            if batch_size <= 0:
                 completed = self._search_all(app.showList, from_date)
                 if completed and not limited:
                     # An unthrottled pass queues the whole library, so nothing
@@ -242,7 +273,8 @@ class BacklogSearcher(object):
             else:
                 # Only a full library pass keeps a persistent position; a limited
                 # (forced) pass always starts from the beginning.
-                completed = self._search_in_batches(app.showList, from_date, resume=not limited)
+                completed = self._search_in_batches(
+                    app.showList, from_date, batch_size, resume=not limited)
         finally:
             self.amActive = False
             self._reset_pi()
@@ -277,7 +309,7 @@ class BacklogSearcher(object):
 
         return True
 
-    def _search_in_batches(self, show_list, from_date, resume):
+    def _search_in_batches(self, show_list, from_date, batch_size, resume):
         """Queue wanted segments in bounded batches, refilling as searches complete.
 
         Each batch is queued only once the number of pending backlog searches
@@ -290,37 +322,81 @@ class BacklogSearcher(object):
         an item's search actually ran, giving at-least-once semantics: after a
         crash a segment may be searched again, but never skipped.
 
+        Wanted segments are consumed from one iterator for the whole pass, so a
+        refill never re-scans seasons already walked. ``batch_size`` and the
+        refill threshold are fixed for the pass.
+
         :return: ``True`` when the whole pass completed, ``False`` when interrupted.
         """
-        batch_size = int(app.BACKLOG_BATCH_SIZE)
         threshold = effective_refill_threshold(batch_size, app.BACKLOG_BATCH_REFILL_THRESHOLD)
 
         queued_cursor = self._get_cursor() if resume else None
         with self._cursor_lock:
             self._completed_cursor = queued_cursor
+            self._blocked_key = None
+            completion_epoch = self._completion_epoch
 
         if queued_cursor:
             log.info(u'Resuming backlog search from cursor {0}', serialize_cursor(queued_cursor))
+
+        # One stable walk of the library for the whole pass. Refills only take
+        # the next ``islice``; they do not call ``get_wanted_segments`` again
+        # for shows already visited.
+        segments = iter_wanted_segments(show_list, from_date, queued_cursor)
+        pending_retry = None
 
         while True:
             if not self._wait_for_capacity(threshold):
                 return self._interrupted()
 
-            batch = next_batch(show_list, from_date, queued_cursor, batch_size)
+            batch = []
+            if pending_retry is not None:
+                batch.append(pending_retry)
+                pending_retry = None
+
+            if len(batch) < batch_size:
+                batch.extend(list(islice(segments, batch_size - len(batch))))
+
             if not batch:
                 break
 
+            queued_count = 0
             for series_obj, season, segment, key in batch:
                 self.currentSearchInfo = {'title': '{series_name} Season {season}'.format(series_name=series_obj.name,
                                                                                           season=season)}
 
-                backlog_queue_item = BacklogQueueItem(series_obj, segment,
-                                                      backlog_cursor_key=key if resume else None)
-                app.search_queue_scheduler.action.add_item(backlog_queue_item)  # @UndefinedVariable
-                queued_cursor = key
+                backlog_queue_item = BacklogQueueItem(
+                    series_obj,
+                    segment,
+                    backlog_cursor_key=key if resume else None,
+                    backlog_completion_epoch=completion_epoch if resume else None,
+                )
+                # ``SearchQueue.add_item`` rejects a segment already represented
+                # by a FailedQueueItem (or another backlog item). That rejection
+                # must not advance the planner or count as backlog completion.
+                if not app.search_queue_scheduler.action.add_item(backlog_queue_item):  # @UndefinedVariable
+                    if not self._wait_for_segment_slot(series_obj, segment):
+                        return self._interrupted()
+                    if not app.search_queue_scheduler.action.add_item(backlog_queue_item):  # @UndefinedVariable
+                        # Keep the segment resumable: do not advance past it,
+                        # and retry it before consuming further iterator items.
+                        pending_retry = (series_obj, season, segment, key)
+                        break
 
-            log.info(u'Queued a backlog batch of {0} season segment(s), waiting for the search queue to drain',
-                     len(batch))
+                queued_cursor = key
+                queued_count += 1
+
+            if queued_count:
+                log.info(u'Queued a backlog batch of {0} season segment(s), waiting for the search queue to drain',
+                         queued_count)
+
+            if pending_retry is not None:
+                # Conflicting work is still holding the segment. Wait until that
+                # representation leaves the queue, then retry only this segment.
+                series_obj, season, segment, key = pending_retry
+                if not self._wait_for_segment_slot(series_obj, segment):
+                    return self._interrupted()
+                continue
 
         # The pass is only complete once the last queued searches actually ran;
         # clearing the cursor earlier would skip them after a restart.
@@ -328,14 +404,44 @@ class BacklogSearcher(object):
             return self._interrupted()
 
         if resume:
+            with self._cursor_lock:
+                blocked = self._blocked_key
+            if blocked is not None:
+                log.info(u'Backlog pass finished with unsearched segment {0}; keeping resume cursor',
+                         serialize_cursor(blocked))
+                return False
             self._clear_cursor()
 
         return True
 
+    def _wait_for_segment_slot(self, series_obj, segment):
+        """Block until ``show``/``segment`` is no longer represented in the search queue.
+
+        Used when a backlog item was rejected because a ``FailedQueueItem`` (or
+        another search item) already owns that segment. Returns ``False`` when
+        the scheduler is stopping.
+        """
+        search_queue = app.search_queue_scheduler.action
+        while not self._should_stop():
+            self._capacity.clear()
+            if not search_queue.is_in_queue(series_obj, segment):
+                current = search_queue.current_item
+                conflict = (
+                    current is not None
+                    and getattr(current, 'show', None) == series_obj
+                    and getattr(current, 'segment', None) == segment
+                )
+                if not conflict:
+                    return True
+            self._wait_for_wakeup()
+        return False
+
     def _clear_cursor(self):
         """Drop the persisted resume cursor once a full pass completed."""
         with self._cursor_lock:
+            self._completion_epoch += 1
             self._completed_cursor = None
+            self._blocked_key = None
             self._set_cursor(None)
 
     def _interrupted(self):

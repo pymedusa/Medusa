@@ -116,24 +116,36 @@ class SearchQueue(generic_queue.GenericQueue):
             current_item = self.current_item
 
         if isinstance(current_item, BacklogQueueItem):
+            # Match QueueItem.run() write order: check start_time before
+            # inProgress. Reading inProgress first can miss the window where the
+            # worker has already assigned start_time but the earlier read still
+            # saw inProgress as False, falsely reporting zero pending work.
             # Not started yet (start_time unset) or still running both count;
             # a finished item has start_time set and inProgress cleared.
-            if current_item.inProgress or current_item.start_time is None:
+            if current_item.start_time is None or current_item.inProgress:
                 pending += 1
 
         return pending
 
     def add_item(self, item):
-        """Add item to queue."""
+        """Add item to queue.
+
+        :return: ``True`` when the item was accepted, ``False`` when skipped as a
+            duplicate. Callers that advance a resume planner must only move past
+            segments that were actually accepted.
+        """
         if isinstance(item, (DailySearchQueueItem, ProperSearchQueueItem)):
             # daily searches and proper searches
             generic_queue.GenericQueue.add_item(self, item)
+            return True
         elif isinstance(item, (BacklogQueueItem, FailedQueueItem,
                                SnatchQueueItem, ManualSearchQueueItem)) \
                 and not self.is_in_queue(item.show, item.segment):
             generic_queue.GenericQueue.add_item(self, item)
+            return True
         else:
             log.debug('Item already in the queue, skipping')
+            return False
 
     def force_daily(self):
         """Force daily searched."""
@@ -564,12 +576,15 @@ class SnatchQueueItem(generic_queue.QueueItem):
 class BacklogQueueItem(generic_queue.QueueItem):
     """Backlog queue item class."""
 
-    def __init__(self, show, segment, backlog_cursor_key=None):
+    def __init__(self, show, segment, backlog_cursor_key=None, backlog_completion_epoch=None):
         """Initialize the class.
 
         :param backlog_cursor_key: Position of this segment in a resumable full
             backlog pass. Persisted once the search ran; ``None`` for targeted,
             limited or legacy backlog items, which never touch the cursor.
+        :param backlog_completion_epoch: Epoch captured when this item was
+            queued. Completions with a stale epoch are ignored after a cursor
+            clear so a late worker cannot rewrite a cleared resume position.
         """
         generic_queue.QueueItem.__init__(self, u'Backlog', BACKLOG_SEARCH)
         self.priority = generic_queue.QueuePriorities.LOW
@@ -580,6 +595,7 @@ class BacklogQueueItem(generic_queue.QueueItem):
         self.show = show
         self.segment = segment
         self.backlog_cursor_key = backlog_cursor_key
+        self.backlog_completion_epoch = backlog_completion_epoch
 
         self.to_json.update({
             'show': self.show.to_json(),
@@ -590,6 +606,7 @@ class BacklogQueueItem(generic_queue.QueueItem):
         """Run backlog search thread."""
         generic_queue.QueueItem.run(self)
         self.started = True
+        searched = False
 
         if not self.show.paused:
             try:
@@ -600,6 +617,9 @@ class BacklogQueueItem(generic_queue.QueueItem):
                 ws.Message('QueueItemUpdate', self.to_json).push()
 
                 search_result = search_providers(self.show, self.segment)
+                # A search that runs and finds nothing still counts as searched:
+                # only pauses and hard failures must keep the segment resumable.
+                searched = True
 
                 if search_result:
                     for result in search_result:
@@ -647,6 +667,7 @@ class BacklogQueueItem(generic_queue.QueueItem):
 
             # TODO: Remove the catch all exception.
             except Exception:
+                searched = False
                 self.success = False
                 log.debug(traceback.format_exc())
 
@@ -663,9 +684,15 @@ class BacklogQueueItem(generic_queue.QueueItem):
 
         # Record completion before finish(): once inProgress is cleared the
         # searcher may see the queue as drained, so the cursor must already be saved.
+        # Unsearched segments (paused after queueing, or provider error) must not
+        # advance the resume cursor; they register a hole instead.
         if backlog_searcher is not None and self.backlog_cursor_key is not None:
             try:
-                backlog_searcher.record_completed(self.backlog_cursor_key)
+                backlog_searcher.record_completed(
+                    self.backlog_cursor_key,
+                    searched=searched,
+                    completion_epoch=self.backlog_completion_epoch,
+                )
             except Exception as error:
                 log.exception('Unable to persist the backlog cursor {key!r}: {error!r}',
                               {'key': self.backlog_cursor_key, 'error': error})
