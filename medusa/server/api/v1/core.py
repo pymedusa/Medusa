@@ -82,6 +82,7 @@ from medusa.show.history import History
 from medusa.show.show import Show
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
+from medusa.tv.series import commit_episode_changes
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -938,7 +939,7 @@ class CMD_EpisodeSetStatus(ApiCall):
 
         if sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+            commit_episode_changes(main_db_con, sql_l, [show_obj])
 
         extra_msg = ''
         if start_backlog:

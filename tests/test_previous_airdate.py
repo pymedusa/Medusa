@@ -9,8 +9,9 @@ from dateutil import tz
 
 from medusa import common, network_timezones
 from medusa.schedulers import episode_updater as updater
+from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv import series as series_module
-from medusa.tv.series import Series
+from medusa.tv.series import Series, commit_episode_changes
 
 import pytest
 
@@ -25,15 +26,16 @@ def database(monkeypatch):
         CREATE TABLE tv_episodes (indexer INTEGER, showid INTEGER, season INTEGER,
                                  episode INTEGER, airdate INTEGER, status INTEGER);
     """)
-    db = Mock()
-    db.select.side_effect = lambda sql, args=None: connection.execute(sql, args or []).fetchall()
+    store = Mock()
+    store.select.side_effect = lambda sql, args=None: connection.execute(sql, args or []).fetchall()
 
     def write(queries):
         with connection:
-            return [connection.execute(sql, args) for sql, args in queries]
-    db.mass_action.side_effect = write
-    monkeypatch.setattr(updater, 'DBConnection', lambda: db)
-    monkeypatch.setattr(series_module.db, 'DBConnection', lambda: db)
+            return [connection.execute(*query) for query in queries]
+
+    store.mass_action.side_effect = write
+    monkeypatch.setattr(updater, 'DBConnection', lambda: store)
+    monkeypatch.setattr(series_module.db, 'DBConnection', lambda: store)
     yield connection
     connection.close()
 
@@ -89,9 +91,9 @@ def test_airdate_status_transition(database, monkeypatch, label, instant, zone, 
     database.execute('INSERT INTO tv_episodes VALUES (1, 12, 1, 2, ?, ?)', [date.fromisoformat(airdate).toordinal(), common.UNAIRED])
     episode = SimpleNamespace(season=1, status=common.UNAIRED, lock=threading.RLock(), pretty_name=lambda: 'Example S01E02')
     episode.get_sql = lambda: ('UPDATE tv_episodes SET status = ? WHERE indexer = 1 AND showid = 12 AND episode = 2', [episode.status])
-    show = SimpleNamespace(indexerid=12, paused=False, prev_airdate=None, next_airdate=None, xem_numbering=None,
+    show = SimpleNamespace(indexer=1, indexerid=12, paused=False, next_airdate=None, xem_numbering=None, invalidate_prev_airdate=Mock(),
                            get_episode=lambda *args: episode, airs=airs, network=network, runtime=60,
-                           airdate_offset=offset, default_ep_status=common.WANTED, name='Example', invalidate_prev_airdate=Mock())
+                           airdate_offset=offset, default_ep_status=common.WANTED, name='Example')
     monkeypatch.setattr(updater.Show, 'find_by_id', lambda *args: show)
     updater.EpisodeUpdater().run()
     actual = database.execute('SELECT status FROM tv_episodes').fetchone()[0]
@@ -107,8 +109,7 @@ def test_previous_episode_includes_finished_midnight_release(database, monkeypat
     old = date(2026, 11, 23)
     database.executemany('INSERT INTO tv_episodes VALUES (1, 12, 1, ?, ?, ?)',
                          [(1, old.toordinal(), common.DOWNLOADED), (2, latest.toordinal(), status)])
-    show = Series.__new__(Series)
-    show.__dict__.update(indexer=1, indexerid=12, _prev_aired=old.toordinal(), _airs='12:00 AM', network='Test Network')
+    show = make_series()
     actual = show.prev_episode()
     assert actual == latest.toordinal(), 'Expected latest aired date {}, received {}'.format(latest, date.fromordinal(actual))
 
@@ -135,13 +136,13 @@ def test_previous_date_uses_network_airtime(database, monkeypatch, instant, zone
 def make_series(airs='12:00 AM', indexer=1, series_id=12):
     """Build a series without indexer requests or application persistence."""
     show = Series.__new__(Series)
-    show.__dict__.update(indexer=indexer, indexerid=series_id, _prev_aired=0, _airs=airs,
+    show.__dict__.update(indexer=indexer, indexerid=series_id, _airs=airs, _prev_airdate_revision=None,
                          network='Test Network', _TV__ignored_properties=set(), _TV__dirty=False)
     return show
 
 
-def test_previous_date_clears_stale_result_and_excludes_specials(database, monkeypatch):
-    """Exclude unrelated and unaired episodes and reset an obsolete result."""
+def test_previous_date_excludes_ineligible_episodes(database, monkeypatch):
+    """Exclude specials, unknown airdates, unaired episodes and other shows."""
     freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
     today = date(2026, 11, 30).toordinal()
     database.executemany('INSERT INTO tv_episodes VALUES (?, ?, ?, 1, ?, ?)', [
@@ -152,12 +153,11 @@ def test_previous_date_clears_stale_result_and_excludes_specials(database, monke
         (1, 12, 1, 1, common.WANTED),
     ])
     show = make_series()
-    show._prev_aired = today - 7
     assert show.prev_episode() == 0
 
 
-def test_cached_previous_date_changes_at_airtime(database, monkeypatch):
-    """Expire the cached selection when a new airdate becomes eligible."""
+def test_previous_date_changes_at_airtime(database, monkeypatch):
+    """Include today's episode as soon as its network airtime passes."""
     freeze(monkeypatch, '2026-11-30T22:59:00-08:00', 'America/Los_Angeles')
     today = date(2026, 11, 30).toordinal()
     database.executemany('INSERT INTO tv_episodes VALUES (1, 12, 1, ?, ?, ?)',
@@ -169,24 +169,26 @@ def test_cached_previous_date_changes_at_airtime(database, monkeypatch):
 
 
 @pytest.mark.parametrize('write_result', ['committed', 'failed', 'uncommitted'])
-def test_updater_invalidates_previous_date_after_commit(database, monkeypatch, write_result):
-    """Invalidate the cached date only after the status transaction commits."""
+def test_previous_date_reflects_updater_commit(database, monkeypatch, write_result):
+    """Show the new previous date only when the status update succeeds."""
     freeze(monkeypatch, '2026-11-30T01:00:00-08:00', 'America/Los_Angeles')
     today = date(2026, 11, 30).toordinal()
     database.execute('INSERT INTO tv_shows VALUES (0, 0)')
-    database.executemany('INSERT INTO tv_episodes VALUES (1, 12, 1, ?, ?, ?)',
-                         [(1, today - 7, common.DOWNLOADED), (2, today, common.UNAIRED)])
-    show = make_series()
-    show.__dict__.update(paused=False, runtime=60, airdate_offset=0, default_ep_status=common.WANTED, name='Example')
+    shows = {}
+    for indexer in (1, 3):
+        database.executemany('INSERT INTO tv_episodes VALUES (?, 12, 1, ?, ?, ?)',
+                             [(indexer, 1, today - 7, common.DOWNLOADED), (indexer, 2, today, common.UNAIRED)])
+        show = make_series(indexer=indexer)
+        show.__dict__.update(paused=False, runtime=60, airdate_offset=0, default_ep_status=common.WANTED, name='Example')
+        episode = SimpleNamespace(season=1, lock=threading.RLock(), pretty_name=lambda: 'Example')
+        episode.get_sql = lambda ep=episode, idx=indexer: (
+            'UPDATE tv_episodes SET status = ? WHERE indexer = ? AND showid = 12 AND episode = 2', [ep.status, idx])
+        show.get_episode = Mock(return_value=episode)
+        shows[indexer] = show
+    monkeypatch.setattr(updater.Show, 'find_by_id', lambda _, idx, series_id: shows[idx])
     monkeypatch.setattr(Series, 'next_airdate', property(lambda self: None))
     monkeypatch.setattr(Series, 'xem_numbering', property(lambda self: None))
-    episode = SimpleNamespace(season=1, status=common.UNAIRED, lock=threading.RLock(), pretty_name=lambda: 'Example')
-    episode.get_sql = lambda: ('UPDATE tv_episodes SET status = ? WHERE indexer = 1 AND showid = 12 AND episode = 2', [episode.status])
-    show.get_episode = lambda *args: episode
-    monkeypatch.setattr(updater.Show, 'find_by_id', lambda *args: show)
-    assert show.prev_airdate.date().toordinal() == today - 7
-    invalidate = Mock(wraps=show.invalidate_prev_airdate)
-    show.invalidate_prev_airdate = invalidate
+    assert all(show.prev_airdate.date().toordinal() == today - 7 for show in shows.values())
     db = updater.DBConnection()
     if write_result == 'failed':
         db.mass_action.side_effect = OSError('write failed')
@@ -196,33 +198,113 @@ def test_updater_invalidates_previous_date_after_commit(database, monkeypatch, w
         db.mass_action.side_effect = lambda *args: []
         updater.EpisodeUpdater().run()
     else:
-        original = db.mass_action.side_effect
-
-        def commit(queries):
-            invalidate.assert_not_called()
-            return original(queries)
-        db.mass_action.side_effect = commit
         updater.EpisodeUpdater().run()
-    if write_result == 'committed':
-        invalidate.assert_called_once()
-        assert show.prev_airdate.date().toordinal() == today
-    else:
-        invalidate.assert_not_called()
-        assert show.prev_airdate.date().toordinal() == today - 7
-
-
-def test_previous_date_cache_avoids_repeated_queries(database, monkeypatch):
-    """Reuse the previous date without querying on every page render."""
-    freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
-    database.execute('INSERT INTO tv_episodes VALUES (1, 12, 1, 1, ?, ?)',
-                     [date(2026, 11, 29).toordinal(), common.DOWNLOADED])
-    show = make_series()
-    assert show.prev_airdate is not None
-    db = updater.DBConnection()
+    expected = today if write_result == 'committed' else today - 7
     db.select.reset_mock()
-    for _ in range(10):
-        assert show.prev_airdate is not None
-    db.select.assert_not_called()
+    assert all(show.prev_airdate.date().toordinal() == expected for show in shows.values())
+    assert db.select.call_count == (len(shows) if write_result == 'committed' else 0)
+
+
+def test_committed_episode_edits_refresh_only_affected_shows(database, monkeypatch):
+    """Single writes, corrections, moves and deletes update warm results on the next read."""
+    freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
+    first, second = make_series(indexer=1), make_series(indexer=3)
+    today = date(2026, 11, 30).toordinal()
+    store = updater.DBConnection()
+    assert first.prev_airdate is None and second.prev_airdate is None
+    commit_episode_changes(store, [('INSERT INTO tv_episodes VALUES (1, 12, 1, 1, ?, ?)', [today, common.DOWNLOADED])], [first])
+    assert first.prev_airdate.date().toordinal() == today
+    store.select.reset_mock()
+    assert second.prev_airdate is None
+    assert first.prev_airdate.date().toordinal() == today
+    store.select.assert_not_called()
+    commit_episode_changes(store, [('UPDATE tv_episodes SET airdate = ? WHERE indexer = 1', [today - 1])], [first])
+    assert first.prev_airdate.date().toordinal() == today - 1
+    commit_episode_changes(store, [('UPDATE tv_episodes SET indexer = 3 WHERE indexer = 1',)], [first, second])
+    assert first.prev_airdate is None
+    assert second.prev_airdate.date().toordinal() == today - 1
+    commit_episode_changes(store, [('DELETE FROM tv_episodes WHERE indexer = 3',)], [second])
+    assert second.prev_airdate is None
+
+
+def test_rolled_back_episode_edit_keeps_warm_result(database, monkeypatch):
+    """A later failed write rolls back both the data and the pending cache change."""
+    freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
+    show = make_series()
+    store = updater.DBConnection()
+    assert show.prev_airdate is None
+    with pytest.raises(sqlite3.OperationalError, match='no such column'):
+        commit_episode_changes(store, [
+            ('INSERT INTO tv_episodes VALUES (1, 12, 1, 1, ?, ?)', [date(2026, 11, 30).toordinal(), common.WANTED]),
+            ('UPDATE tv_episodes SET missing_column = 1',),
+        ], [show])
+    store.select.reset_mock()
+    assert show.prev_airdate is None
+    store.select.assert_not_called()
+
+
+def series_list_handler(**arguments):
+    """Run the actual list handler and paginator without a Tornado connection."""
+    handler = object.__new__(SeriesHandler)
+    handler.request = SimpleNamespace(query_arguments=arguments, path='/api/v2/series')
+    handler.get_argument = lambda key, default=None: arguments.get(key, default)
+    handler.set_header = Mock()
+    handler._ok = lambda data, headers: (data, headers)
+    return handler
+
+
+@pytest.mark.parametrize('arguments, expected, serialized', [
+    ({}, ['A1', 'A2'], ['A1', 'A2']),
+    ({'page': '2'}, ['B', 'C'], ['B', 'C']),
+    ({'sort': '-title'}, ['C', 'B'], ['C', 'B']),
+    ({'sort': 'sortField'}, ['C', 'A2'], ['B', 'A1', 'C', 'A2']),
+    ({'page': '3'}, [], []),
+])
+def test_series_page_serializes_visible_shows(monkeypatch, arguments, expected, serialized):
+    """Keep title order, filters and page totals while avoiding work for off-page shows."""
+    calls = []
+
+    def show(name, sort_value, paused=False):
+        def to_json(detailed, episodes):
+            calls.append(name)
+            assert detailed and episodes
+            return {'title': name[0], 'name': name, 'sortField': sort_value}
+        return SimpleNamespace(title=name[0], paused=paused, to_json=to_json)
+
+    shows = [show('B', 4), show('A1', 3), show('C', 1), show('A2', 2), show('D', 0, paused=True)]
+    monkeypatch.setattr(updater.app, 'showList', shows)
+    handler = series_list_handler(limit='2', paused='false', detailed='true', episodes='true', **arguments)
+    data, headers = handler.get(None)
+    assert [row['name'] for row in data] == expected
+    assert calls == serialized
+    assert headers['X-Pagination-Count'] == 4
+    assert headers['X-Pagination-Total'] == 2
+
+
+def test_series_list_reuses_previous_dates(database, monkeypatch, create_tvshow):
+    """Serialize shows sharing an ID independently, including a show without an eligible date."""
+    freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
+    today = date(2026, 11, 30).toordinal()
+    shows = [create_tvshow(indexer=i, indexerid=12, network='Test Network') for i in (1, 3)]
+    shows[0].airs = '12:00 AM'
+    shows[1].airs = '11:00 PM'
+    database.executemany('INSERT INTO tv_episodes VALUES (?, 12, 1, 1, ?, ?)',
+                         [(i, today, common.DOWNLOADED) for i in (1, 3)])
+    monkeypatch.setattr(updater.app, 'showList', shows)
+    for prop in ('next_airdate', 'poster', 'banner'):
+        monkeypatch.setattr(Series, prop, None)
+    monkeypatch.setattr(Series, 'aliases_to_json', [])
+    monkeypatch.setattr(Series, 'xem_numbering', {})
+    handler = series_list_handler()
+    result, _ = handler.get(None)
+    select = updater.DBConnection().select
+    assert select.call_count == len(shows)
+    select.reset_mock()
+    assert result == [show.to_json() for show in shows]
+    assert handler.get(None)[0] == result
+    select.assert_not_called()
+    assert result[0]['prevAirDate'] is not None
+    assert result[1]['prevAirDate'] is None
 
 
 @pytest.mark.parametrize('airs,network', [('', 'Test Network'), ('12:00 AM', '')])
@@ -239,19 +321,40 @@ def test_previous_date_without_schedule_uses_local_calendar(database, monkeypatc
 
 
 def test_previous_date_cache_expires(database, monkeypatch):
-    """Expire an unchanged calendar-date cache after its existing six-hour TTL."""
+    """Refresh after six hours even when the cutoff and episode status haven't changed."""
     freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
     clock = [0.0]
-    monkeypatch.setattr(series_module, 'monotonic', lambda: clock[0])
-    today = date(2026, 11, 30).toordinal()
-    database.execute('INSERT INTO tv_episodes VALUES (1, 12, 1, 1, ?, ?)', [today - 7, common.DOWNLOADED])
+    # ttl_cache captures monotonic when the method is decorated.
+    cached = Series._cached_prev_episode
+    clock_cell = cached.__closure__[cached.__code__.co_freevars.index('monotonic')]
+    monkeypatch.setattr(clock_cell, 'cell_contents', lambda: clock[0])
     show = make_series()
+    assert show.prev_airdate is None
+    clock[0] = 21599
+    assert show.prev_airdate is None
+    updater.DBConnection().select.assert_called_once()
+    clock[0] = 21600
+    assert show.prev_airdate is None
+    assert updater.DBConnection().select.call_count == 2
+
+
+def test_invalidation_during_previous_date_lookup(database, monkeypatch):
+    """A read that finishes after invalidation cannot overwrite the refreshed date."""
+    freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
+    show = make_series()
+    today = date(2026, 11, 30).toordinal()
+
+    def finish_old_read(cutoff):
+        commit_episode_changes(updater.DBConnection(), [('INSERT INTO tv_episodes VALUES (1, 12, 1, 1, ?, ?)',
+                                                     [today, common.DOWNLOADED])], [show])
+        show.prev_episode = Mock(return_value=today)
+        assert show.prev_airdate.date().toordinal() == today
+        return today - 7
+
+    show.prev_episode = finish_old_read
     assert show.prev_airdate.date().toordinal() == today - 7
-    database.execute('INSERT INTO tv_episodes VALUES (1, 12, 1, 2, ?, ?)', [today, common.DOWNLOADED])
-    clock[0] = 21599.0
-    assert show.prev_airdate.date().toordinal() == today - 7
-    clock[0] = 21600.0
     assert show.prev_airdate.date().toordinal() == today
+    show.prev_episode.assert_called_once()
 
 
 def test_previous_date_loads_network_timezone_before_selecting_calendar_date(database, monkeypatch):

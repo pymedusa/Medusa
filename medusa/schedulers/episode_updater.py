@@ -21,6 +21,7 @@ from medusa.network_timezones import (
 )
 from medusa.session.core import MedusaSession
 from medusa.show.show import Show
+from medusa.tv.series import commit_episode_changes
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -74,14 +75,13 @@ class EpisodeUpdater(object):
             indexer_id = db_episode['indexer']
             series_id = db_episode['showid']
             try:
-                if not series_obj or series_id != series_obj.indexerid:
+                if not series_obj or (series_obj.indexer, series_obj.indexerid) != (indexer_id, series_id):
                     series_obj = Show.find_by_id(app.showList, indexer_id, series_id)
 
                 # for when there is orphaned series in the database but not loaded into our show list
                 if not series_obj:
                     continue
 
-                # Previous airdate is invalidated after status changes commit.
                 series_obj.next_airdate
 
                 # update xem_numbering
@@ -130,9 +130,6 @@ class EpisodeUpdater(object):
                 updated_shows[(indexer_id, series_id)] = series_obj
 
         if new_releases:
-            main_db_con = DBConnection()
-            if main_db_con.mass_action(new_releases):
-                for updated_show in updated_shows.values():
-                    updated_show.invalidate_prev_airdate()
+            commit_episode_changes(main_db_con, new_releases, updated_shows.values())
 
         self.amActive = False
