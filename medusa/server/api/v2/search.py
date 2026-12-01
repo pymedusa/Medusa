@@ -14,7 +14,7 @@ from medusa.search.queue import (
 )
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.tv.episode import Episode, EpisodeNumber
-from medusa.tv.series import Series, SeriesIdentifier
+from medusa.tv.series import Series, SeriesIdentifier, commit_episode_changes
 
 from six import itervalues
 
@@ -155,7 +155,7 @@ class SearchHandler(BaseRequestHandler):
                     episode_updates.append(episode.to_json())
 
             if ep_sql_l:
-                if main_db_con.mass_action(ep_sql_l):
+                if commit_episode_changes(main_db_con, ep_sql_l, [series]):
                     for episode_data in episode_updates:
                         ws.Message('episodeUpdated', episode_data).push()
 
