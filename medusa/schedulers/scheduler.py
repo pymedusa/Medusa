@@ -75,11 +75,16 @@ class Scheduler(threading.Thread):
                     if should_run:
                         if not self.silent:
                             log.debug('Starting new thread: {name}', {'name': self.name})
-                        self.action.run(self.force)
-                        self.lastRun = datetime.datetime.now()
-
-                    if self.force:
-                        self.force = False
+                        try:
+                            self.action.run(self.force)
+                        except Exception as error:
+                            # The action has exited, even if it did not clear its busy flag.
+                            self.action.amActive = False
+                            exception_handler.handle(error)
+                        finally:
+                            # Failed attempts also wait for the next scheduled run.
+                            self.lastRun = datetime.datetime.now()
+                            self.force = False
 
                 time.sleep(1)
             # exiting thread
