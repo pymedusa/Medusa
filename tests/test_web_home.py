@@ -96,7 +96,7 @@ def show_actions(monkeypatch, app_config):
     ('undefined', 'Invalid show ID'),
     ('tvdb', 'Invalid show ID'),
     ('unknown123', 'Invalid show ID'),
-    ('tvdb999', 'Unable to find the specified show'),
+    ('tvdb999', 'Unable to find the specified show (indexer 1, series 999)'),
 ])
 async def test_show_action_rejects_invalid_or_missing_show(http_client, base_url, home_render, show_actions, method, action, slug, message):
     """Bad requests render an error without queueing work, modifying shows, or crashing."""
@@ -158,13 +158,30 @@ async def test_valid_show_action_preserves_behavior(http_client, base_url, home_
 
 
 @pytest.mark.gen_test
+@pytest.mark.parametrize('action', SHOW_ACTIONS)
+async def test_show_action_rejects_duplicate_shows(http_client, base_url, home_render, show_actions, app_config, action):
+    """Render a lookup error when the requested show is ambiguous."""
+    template, exceptions = home_render
+    show, queue, notifications, _ = show_actions
+    app_config('showList', [show, Mock(indexer=1, indexerid=123)])
+
+    response = await http_client.fetch(base_url + '/home/' + action + '?showslug=tvdb123', follow_redirects=False)
+
+    assert response.code == 200
+    template.render.assert_called_once_with(message='Multiple shows match (indexer 1, series 123)', subject='Error', title='')
+    exceptions.assert_not_called()
+    assert queue.mock_calls == []
+    assert notifications.mock_calls == []
+
+
+@pytest.mark.gen_test
 async def test_rescan_queue_error_preserves_notification_and_redirect(http_client, base_url, home_render, show_actions):
     """A known queue rejection still notifies the user and returns to the existing show."""
     from medusa.helper.exceptions import CantRefreshShowException
 
     template, exceptions = home_render
     show, queue, notifications, _ = show_actions
-    queue.refreshShow.side_effect = CantRefreshShowException('Already being rescanned')
+    queue.refreshShow.side_effect = CantRefreshShowException('Already being rescanned', (1, 123))
 
     response = await http_client.fetch(
         base_url + '/home/refreshShow?showslug=tvdb123', follow_redirects=False, raise_error=False)
@@ -172,6 +189,6 @@ async def test_rescan_queue_error_preserves_notification_and_redirect(http_clien
     assert response.code == 302
     assert response.headers['Location'] == '/home/displayShow?showslug=tvdb123'
     queue.refreshShow.assert_called_once_with(show, force=True)
-    notifications.error.assert_called_once_with('Unable to rescan this show.', 'Already being rescanned')
+    notifications.error.assert_called_once_with('Unable to rescan this show.', 'Already being rescanned (indexer 1, series 123)')
     template.render.assert_not_called()
     exceptions.assert_not_called()
