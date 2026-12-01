@@ -1208,10 +1208,11 @@ class Episode(TV):
         main_db_con = db.DBConnection()
         tv_series.commit_episode_changes(main_db_con, [(
             'DELETE FROM tv_episodes '
-            'WHERE indexer = ? AND showid = ?'
+            'WHERE showid = ?'
+            ' AND indexer = ?'
             ' AND season = ?'
             ' AND episode = ?',
-            [self.series.indexer, self.series.series_id, self.season, self.episode]
+            [self.series.series_id, self.series.indexer, self.season, self.episode]
         )], [self.series])
         raise EpisodeDeletedException()
 
