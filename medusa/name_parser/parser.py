@@ -385,7 +385,27 @@ class NameParser(object):
             new_episode_numbers, new_season_numbers = self._parse_air_by_date(result)
 
         elif result.series.is_anime or result.is_anime:
-            new_episode_numbers, new_season_numbers, new_absolute_numbers = self._parse_anime(result)
+            # GuessIt sets absolute_episode for bare episode numbers, so
+            # result.is_anime is True even for non-anime shows. Prefer the
+            # series path when a season scene exception supplies the season
+            # (e.g. alias "39-45 : Alias" → season 2).
+            season_exception = None
+            if (
+                not result.series.is_anime
+                and result.season_number is None
+                and result.series_name
+            ):
+                season_exception = scene_exceptions.get_season_from_name(
+                    result.series, result.series_name
+                )
+            if season_exception is not None:
+                new_episode_numbers, new_season_numbers, new_absolute_numbers = (
+                    self._parse_series(result)
+                )
+            else:
+                new_episode_numbers, new_season_numbers, new_absolute_numbers = (
+                    self._parse_anime(result)
+                )
 
         else:
             new_episode_numbers, new_season_numbers, new_absolute_numbers = self._parse_series(result)

@@ -203,6 +203,52 @@ def test_alias_is_used_as_expected_title(create_tvshow, monkeypatch):
     assert actual.get('episode') == 3
 
 
+def test_season_two_alias_survives_punctuation_variant_through_public_parse(
+    create_tvshow, monkeypatch
+):
+    """Flexible expected titles must keep the canonical alias for season mapping."""
+    from medusa.scene_exceptions import exceptions_cache, get_season_from_name
+
+    alias_title = '39-45 : Alias'
+    alias = TitleException(
+        title=alias_title,
+        season=2,
+        indexer=1,
+        series_id=39452,
+        custom=True,
+    )
+    series = create_tvshow(
+        indexerid=39452,
+        name='Numeric Season Alias Show',
+        _aliases=[alias],
+    )
+    # get_season_from_name reads exceptions_cache, not series.aliases.
+    exceptions_cache.clear()
+    exceptions_cache[(series.indexer, series.series_id)][2].add(alias)
+    monkeypatch.setattr(app, 'showList', [])
+    name_parser_cache.clear()
+
+    def passthrough_numbering(series_obj, episode, season=None):
+        return season, episode
+
+    monkeypatch.setattr('medusa.scene_numbering.get_indexer_numbering', passthrough_numbering)
+    # Use the real season-from-name lookup so the canonical alias value matters.
+    monkeypatch.setattr(
+        'medusa.scene_exceptions.get_season_from_name',
+        lambda series_obj, name: get_season_from_name(series_obj, name),
+    )
+
+    # Punctuation differs from the configured alias; flexible matching must still
+    # expose the canonical "39-45 : Alias" value to get_season_from_name.
+    release_name = '[Group] 39-45..Alias - 03.mkv'
+    result = NameParser(series=series).parse(release_name)
+
+    assert result.series is series
+    assert result.series_name == alias_title
+    assert result.season_number == 2
+    assert result.episode_numbers == [3]
+
+
 def test_the_100_still_parses_with_expected_title(create_tvshow, monkeypatch):
     series = create_tvshow(indexerid=12, name='The 100')
     monkeypatch.setattr(app, 'showList', [series])
@@ -267,7 +313,9 @@ def test_flexible_expected_title_used_for_numeric_range_title(title):
 
     flexible = gp._flexible_expected_title(title)
 
-    assert flexible == 're:39-+45-+Show-+Story'
+    assert '\x00' in flexible
+    assert flexible.startswith('re:' + title + '\x00')
+    assert flexible.split('\x00', 1)[1] == '39-+45-+Show-+Story'
 
 
 @pytest.mark.parametrize('title', [
@@ -300,7 +348,10 @@ def test_get_expected_titles_keeps_plain_titles_for_common_shows(create_tvshow):
     assert "re:11-+22-+63" not in expected
     assert "re:12-+Monkeys" not in expected
     assert "re:The-+100" not in expected
-    assert 're:39-+45-+Show-+Story' in expected
+    assert any(
+        item.startswith('re:' + NUMERIC_SHOW + '\x00') and item.endswith('39-+45-+Show-+Story')
+        for item in expected
+    )
 
 
 def test_alias_order_is_deterministic(create_tvshow):

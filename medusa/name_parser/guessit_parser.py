@@ -101,7 +101,11 @@ def _flexible_expected_title(title):
     if len(tokens) < 2:
         return None
 
-    return 're:' + '-+'.join(re.escape(token) for token in tokens)
+    # Encode the canonical title with the regex so flexible matches can keep
+    # that title as Match.value (see expected_patch.build_expected_function).
+    # Season aliases compare punctuation literally via get_season_from_name.
+    pattern = '-+'.join(re.escape(token) for token in tokens)
+    return 're:{0}\x00{1}'.format(title, pattern)
 
 
 def _append_expected_title(expected_titles, title):
