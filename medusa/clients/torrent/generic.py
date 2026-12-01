@@ -266,7 +266,7 @@ class GenericClient(object):
         if not self._set_torrent_label(result):
             log.error('{name}: Unable to set the label for Torrent', {'name': self.name})
 
-        if not self._set_torrent_ratio(result):
+        if result.ratio not in (None, '') and not self._set_torrent_ratio(result):
             log.error('{name}: Unable to set the ratio for Torrent', {'name': self.name})
 
         if not self._set_torrent_seed_time(result):

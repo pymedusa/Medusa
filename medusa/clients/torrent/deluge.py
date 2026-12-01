@@ -417,7 +417,7 @@ class DelugeAPI(GenericClient):
 
         ratio = result.ratio
         if not ratio:
-            return
+            return True
 
         # blank is default client ratio, so we also shouldn't set ratio
         if float(ratio) >= 0:
