@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from medusa import app
 from medusa.common import SKIPPED, WANTED
+from medusa.helper.exceptions import CantRefreshShowException, CantRemoveShowException, CantUpdateShowException
 from medusa.indexers.config import INDEXER_IMDB, INDEXER_TVDBV2, INDEXER_TVMAZE
 from medusa.indexers.exceptions import IndexerShowNotFound
 from medusa.queues import show_queue
@@ -98,6 +99,23 @@ def test_add_show_success_keeps_backlog_and_completion(add_show_job, default_sta
     assert job.events[-1][0] == 'QueueItemShow'
     assert job.events[-1][1]['success'] is True
     assert job.events[-1][1]['step'][-1] == 'finished'
+
+
+@pytest.mark.parametrize('operation, active_action, error_type', [
+    ('updateShow', show_queue.ShowQueueActions.UPDATE, CantUpdateShowException),
+    ('refreshShow', show_queue.ShowQueueActions.REFRESH, CantRefreshShowException),
+    ('removeShow', show_queue.ShowQueueActions.REMOVE, CantRemoveShowException),
+])
+def test_queue_rejection_identifies_show(operation, active_action, error_type):
+    """Include the indexer and series ID when a conflicting action is running."""
+    queue = show_queue.ShowQueue()
+    show = SimpleNamespace(name='Example', indexer=INDEXER_TVMAZE, indexerid=123, series_id=123)
+    queue.current_item = SimpleNamespace(action_id=active_action, show=show, local_only=False)
+
+    with pytest.raises(error_type) as raised:
+        getattr(queue, operation)(show)
+
+    assert raised.value.args[-1] == (INDEXER_TVMAZE, 123)
 
 
 def test_refresh_queue_item_logs_rescan_terminology(monkeypatch):

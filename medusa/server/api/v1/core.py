@@ -65,7 +65,13 @@ from medusa.helper.common import (
     timeFormat,
     try_int,
 )
-from medusa.helper.exceptions import CantUpdateShowException, ShowDirectoryNotFoundException
+from medusa.helper.exceptions import (
+    CantFindShowException,
+    CantRefreshShowException,
+    CantRemoveShowException,
+    CantUpdateShowException,
+    ShowDirectoryNotFoundException,
+)
 from medusa.helpers.quality import get_quality_string
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import INDEXER_TMDB, INDEXER_TVDBV2, INDEXER_TVMAZE
@@ -2272,10 +2278,10 @@ class CMD_ShowDelete(ApiCall):
 
     def run(self):
         """ Delete a show in Medusa """
-        error, show = Show.delete(INDEXER_TVDBV2, self.indexerid, self.remove_files)
-
-        if error:
-            return _responds(RESULT_FAILURE, msg=error)
+        try:
+            show = Show.delete(INDEXER_TVDBV2, self.indexerid, self.remove_files)
+        except (CantFindShowException, CantRemoveShowException) as error:
+            return _responds(RESULT_FAILURE, msg=str(error))
 
         return _responds(RESULT_SUCCESS, msg='{0} has been queued to be deleted'.format(show.name))
 
@@ -2449,10 +2455,10 @@ class CMD_ShowPause(ApiCall):
 
     def run(self):
         """ Pause or un-pause a show """
-        error, show = Show.pause(INDEXER_TVDBV2, self.indexerid, self.pause)
-
-        if error:
-            return _responds(RESULT_FAILURE, msg=error)
+        try:
+            show = Show.pause(INDEXER_TVDBV2, self.indexerid, self.pause)
+        except CantFindShowException as error:
+            return _responds(RESULT_FAILURE, msg=str(error))
 
         return _responds(RESULT_SUCCESS, msg='{0} has been {1}'.format(show.name, ('resumed', 'paused')[show.paused]))
 
@@ -2477,10 +2483,10 @@ class CMD_ShowRefresh(ApiCall):
 
     def run(self):
         """Rescan a show's files in Medusa."""
-        error, show = Show.refresh(INDEXER_TVDBV2, self.indexerid)
-
-        if error:
-            return _responds(RESULT_FAILURE, msg=error)
+        try:
+            show = Show.refresh(INDEXER_TVDBV2, self.indexerid)
+        except (CantFindShowException, CantRefreshShowException) as error:
+            return _responds(RESULT_FAILURE, msg=str(error))
 
         return _responds(RESULT_SUCCESS, msg='{0} has been queued to be rescanned'.format(show.name))
 
@@ -2777,16 +2783,13 @@ class CMD_ShowUpdate(ApiCall):
 
     def run(self):
         """ Update a show in Medusa """
-        show_obj = Show.find_by_id(app.showList, INDEXER_TVDBV2, self.indexerid)
-        if not show_obj:
-            return _responds(RESULT_FAILURE, msg='Show not found')
-
         try:
+            show_obj = Show.validate_indexer_id(INDEXER_TVDBV2, self.indexerid)
             app.show_queue_scheduler.action.updateShow(show_obj)
-            return _responds(RESULT_SUCCESS, msg='{0} has queued to be updated'.format(show_obj.name))
-        except CantUpdateShowException as error:
-            log.debug(u'API::Unable to update show: {0!r}', error)
-            return _responds(RESULT_FAILURE, msg='Unable to update {0}'.format(show_obj.name))
+        except (CantFindShowException, CantUpdateShowException) as error:
+            return _responds(RESULT_FAILURE, msg=str(error))
+
+        return _responds(RESULT_SUCCESS, msg='{0} has queued to be updated'.format(show_obj.name))
 
 
 class CMD_Shows(ApiCall):
