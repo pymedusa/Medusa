@@ -44,6 +44,7 @@ def _series(name, episodes, **kwargs):
     series.name = name
     series.is_anime = kwargs.get('is_anime', False)
     series.is_scene = kwargs.get('is_scene', False)
+    series.air_by_date = kwargs.get('air_by_date', False)
     series.indexer = kwargs.get('indexer', 1)
     series.series_id = kwargs.get('series_id', 100)
     series.get_all_episodes.return_value = episodes
@@ -1194,3 +1195,115 @@ def test_four_digit_season_explicit_conflict_not_overridden_by_title():
     match = matcher.match('Alpha.Chronicle.S2022E05.First.Contact.720p')
     assert match.matched is False
     assert match.reason == 'explicit_number_conflict'
+
+
+def test_underscore_separated_explicit_numbering_is_recognized():
+    """SxxExx after underscores must still veto a conflicting title match."""
+    target = _episode(1, 1, EPISODE_TITLE)
+    series = _series(SHOW_NAME, [target, _episode(1, 2, OTHER_EPISODE_TITLE)])
+    matcher = _matcher(series, [target])
+
+    assert extract_strong_numbering('Alpha_Chronicle_S01E02_First_Contact.mkv') == (1, [2])
+    match = matcher.match('Alpha_Chronicle_S01E02_First_Contact.mkv')
+    assert match.matched is False
+    assert match.reason == 'explicit_number_conflict'
+
+
+def test_episode_title_must_not_reuse_series_name_tokens():
+    """Series-only releases cannot satisfy an episode title carved from the series name."""
+    target = _episode(1, 1, 'Chronicle')
+    series = _series(SHOW_NAME, [target])
+    matcher = _matcher(series, [target])
+
+    match = matcher.match('Alpha.Chronicle.FR.mp4')
+    assert match.matched is False
+    assert match.reason == 'episode_title_not_found'
+
+
+def test_competing_longer_episode_title_rejects_prefix_match():
+    """A longer library title present in the release vetoes the shorter prefix."""
+    target = _episode(1, 1, EPISODE_TITLE)
+    longer = _episode(1, 2, 'First Contact Part Two')
+    series = _series(SHOW_NAME, [target, longer])
+    matcher = _matcher(series, [target])
+
+    match = matcher.match('Alpha.Chronicle.First.Contact.Part.Two.mkv')
+    assert match.matched is False
+    assert match.reason == 'competing_episode_title'
+
+
+def test_different_series_from_strict_parse_is_rejected():
+    """A confirmed spin-off/different series must not fall through to title matching."""
+    provider = GenericProvider('TestProvider')
+    target = _episode(1, 1, EPISODE_TITLE)
+    series = _series(SHOW_NAME, [target])
+    other = _series('Alpha Chronicle North', [target], series_id=200)
+    search_result = Mock()
+    search_result.name = 'Alpha.Chronicle.North.First.Contact.mkv'
+    search_result.add_cache_entry = True
+    search_result.result_wanted = True
+
+    parsed = Mock()
+    parsed.series = other
+    parsed.season_number = 1
+    parsed.episode_numbers = [1]
+    parsed.quality = None
+    parsed.release_group = None
+    parsed.version = -1
+
+    strict_parser = Mock()
+    strict_parser.parse.return_value = parsed
+    matcher = _matcher(series, [target])
+
+    with patch('medusa.providers.generic_provider.NameParser') as parser_cls:
+        parser_cls.return_value = strict_parser
+        assert provider._apply_contextual_manual_parse(
+            search_result, series, target, matcher) is False
+
+    assert search_result.result_wanted is False
+
+
+def test_air_date_strict_match_is_retained():
+    """Manual search keeps a strict air-date identity without SxxExx in the filename."""
+    provider = GenericProvider('TestProvider')
+    target = _episode(2010, 1, EPISODE_TITLE)
+    series = _series(SHOW_NAME, [target], air_by_date=True)
+    search_result = Mock()
+    search_result.name = 'Alpha.Chronicle.2010.11.23.HDTV.720p.x264-Group'
+    search_result.add_cache_entry = True
+    search_result.result_wanted = True
+
+    parsed = Mock()
+    parsed.series = series
+    parsed.season_number = 2010
+    parsed.episode_numbers = [1]
+    parsed.is_air_by_date = True
+    parsed.ab_episode_numbers = []
+    parsed.quality = None
+    parsed.release_group = None
+    parsed.version = -1
+
+    strict_parser = Mock()
+    strict_parser.parse.return_value = parsed
+    matcher = _matcher(series, [target])
+
+    with patch('medusa.providers.generic_provider.NameParser') as parser_cls, \
+            patch('medusa.providers.generic_provider.extract_strong_numbering', return_value=None):
+        parser_cls.return_value = strict_parser
+        assert provider._apply_contextual_manual_parse(
+            search_result, series, target, matcher) is True
+
+    assert search_result.actual_season == 2010
+    assert search_result.actual_episodes == [1]
+
+
+def test_year_numbered_sxxexx_not_replaced_by_broadcast_comma():
+    import medusa.name_parser.guessit_parser as guessit_parser
+
+    result = guessit_parser.guessit(
+        'Show Name S2022E04 - 11, 10 - Episode Title.mkv',
+        dict(contextual_manual=True),
+        cached=False,
+    )
+    assert result.get('season') == 2022
+    assert result.get('episode') == 4

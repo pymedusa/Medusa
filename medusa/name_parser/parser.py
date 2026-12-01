@@ -307,8 +307,10 @@ class NameParser(object):
                         ex_season = None
                 except (TypeError, ValueError):
                     ex_season = None
+        defaulted_season = False
         if ex_season is None:
             ex_season = 1
+            defaulted_season = True
             log.info(
                 "For the show {name} we could not parse a season number. We did match the title, so we'll asume season 1",
                 {'name': result.series.name}
@@ -319,10 +321,13 @@ class NameParser(object):
             # Prefer episode-title identification over parsed episode numbers.
             # A wrong release number must not win when the title uniquely identifies
             # the library episode (avoids inversions like ``05 - Episode Title`` -> E05).
+            # Do not use the assumed season-1 default to break title ties: an
+            # unnumbered release that only says the title must stay ambiguous when
+            # that title exists in multiple seasons.
             title_match, title_ambiguous = NameParser._match_episode_by_title(
                 result.series,
                 result.guess.get('episode_title'),
-                preferred_season=ex_season,
+                preferred_season=None if defaulted_season else ex_season,
                 preferred_episodes=result.episode_numbers,
             )
             if title_match is not None:

@@ -324,17 +324,21 @@ class GenericProvider(object):
                 {'release_name': release_name, 'error': error}
             )
 
+        if strict_succeeded and parsed_result.series and not self._parsed_result_matches_series(
+            parsed_result, series
+        ):
+            # A confirmed different series must not fall through to title matching
+            # for the requested show (spin-offs / similarly named series).
+            log.debug(
+                'Rejected release because strict parsing matched a different series: {release_name}',
+                {'release_name': release_name}
+            )
+            search_result.add_cache_entry = False
+            search_result.result_wanted = False
+            return False
+
         reliable = extract_strong_numbering(release_name)
         if strict_succeeded and reliable:
-            if not self._parsed_result_matches_series(parsed_result, series):
-                log.debug(
-                    'Rejected release because strict parsing matched a different series: {release_name}',
-                    {'release_name': release_name}
-                )
-                search_result.add_cache_entry = False
-                search_result.result_wanted = False
-                return False
-
             strong_season, strong_episodes = reliable
             expected_season, expected_episode = expected_release_numbering(series, target_episode)
             if strong_season == expected_season and expected_episode in strong_episodes:
@@ -361,6 +365,29 @@ class GenericProvider(object):
             search_result.add_cache_entry = False
             search_result.result_wanted = False
             return False
+
+        # Preserve reliable air-date and anime-absolute identities from strict
+        # parsing even when the filename has no SxxExx / 1x01 marker.
+        if (
+            strict_succeeded
+            and self._parsed_result_matches_series(parsed_result, series)
+            and parsed_result.season_number == target_episode.season
+            and target_episode.episode in (parsed_result.episode_numbers or [])
+        ):
+            if series.air_by_date and getattr(parsed_result, 'is_air_by_date', False):
+                log.info(
+                    'Matched release using air date for the requested episode: {release_name}',
+                    {'release_name': release_name}
+                )
+                self._apply_parsed_result_to_search_result(search_result, parsed_result)
+                return True
+            if series.is_anime and getattr(parsed_result, 'ab_episode_numbers', None):
+                log.info(
+                    'Matched release using anime absolute numbering for the requested episode: {release_name}',
+                    {'release_name': release_name}
+                )
+                self._apply_parsed_result_to_search_result(search_result, parsed_result)
+                return True
 
         advisory_parsed = None
         try:

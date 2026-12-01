@@ -2963,10 +2963,14 @@ class FrenchBroadcastEpisodeMarkers(Rule):
             return value if isinstance(value, int) else None
 
         season_n, episode_n = first_value('season'), first_value('episode')
-        if season_n is None or episode_n is None or not 1 <= season_n <= 50:
-            # Years-as-season (S2016E08) are not a valid broadcast pair.
+        if season_n is None or episode_n is None:
             return None
-        return season_n, episode_n
+        # Ordinary seasons and explicit year-numbered seasons (S2022E04) are
+        # both authoritative. Only refuse values outside those ranges so a
+        # broadcast comma/bis marker cannot replace them.
+        if 1 <= season_n <= 50 or season_n >= 1900:
+            return season_n, episode_n
+        return None
 
     def enabled(self, context):
         """Apply broadcast heuristics only during contextual manual parsing."""

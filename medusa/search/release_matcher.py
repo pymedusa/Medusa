@@ -19,38 +19,44 @@ log.logger.addHandler(logging.NullHandler())
 
 MIN_EPISODE_TITLE_LENGTH = 3
 
+# Separator-aware boundaries: `\b` fails between `_` and `S`/`E`, so
+# `Alpha_Chronicle_S01E02_Title` would miss the conflict check.
+_SEP_START = r'(?<![0-9A-Za-z])'
+_SEP_END = r'(?![0-9A-Za-z])'
+
 STRONG_EPISODE_PATTERNS = [
     # Multi-episode markers (S01E01E02, S01E01-E02) list every episode.
     # Four-digit seasons cover year-numbered shows (S2022E04).
     re.compile(
-        r'\bS(?P<season>\d{1,2}|\d{4})[ ._-]*E(?P<episode>\d{1,3})(?P<more>(?:-?E\d{1,3})*)(?![0-9A-Za-z])',
+        _SEP_START + r'S(?P<season>\d{1,2}|\d{4})[ ._-]*E(?P<episode>\d{1,3})'
+        r'(?P<more>(?:-?E\d{1,3})*)' + _SEP_END,
         re.IGNORECASE,
     ),
     re.compile(
-        r'\b(?P<season>\d{1,2})x(?P<episode>\d{1,3})\b',
+        _SEP_START + r'(?P<season>\d{1,2})x(?P<episode>\d{1,3})' + _SEP_END,
         re.IGNORECASE,
     ),
     re.compile(
-        r'\bseason[ ._-]*(?P<season>\d+).*?episode[ ._-]*(?P<episode>\d+)\b',
+        _SEP_START + r'season[ ._-]*(?P<season>\d+).*?episode[ ._-]*(?P<episode>\d+)' + _SEP_END,
         re.IGNORECASE,
     ),
     re.compile(
-        r'\bsaison[ ._-]*(?P<season>\d+).*?episode[ ._-]*(?P<episode>\d+)\b',
+        _SEP_START + r'saison[ ._-]*(?P<season>\d+).*?episode[ ._-]*(?P<episode>\d+)' + _SEP_END,
         re.IGNORECASE,
     ),
 ]
 
 # Season-only markers used as veto/constraint, never as sole acceptance proof.
 EXPLICIT_SEASON_PATTERNS = [
-    re.compile(r'\bseason[ ._-]*(?P<season>\d+)\b', re.IGNORECASE),
-    re.compile(r'\bsaison[ ._-]*(?P<season>\d+)\b', re.IGNORECASE),
+    re.compile(_SEP_START + r'season[ ._-]*(?P<season>\d+)' + _SEP_END, re.IGNORECASE),
+    re.compile(_SEP_START + r'saison[ ._-]*(?P<season>\d+)' + _SEP_END, re.IGNORECASE),
 ]
 
 SEASON_PACK_PATTERNS = [
-    re.compile(r'\bs(?P<season>\d{1,2})[ ._-]*complete\b', re.IGNORECASE),
-    re.compile(r'\bseason[ ._-]*(?P<season>\d+)[ ._-]*complete\b', re.IGNORECASE),
-    re.compile(r'\bsaison[ ._-]*(?P<season>\d+)[ ._-]*complete\b', re.IGNORECASE),
-    re.compile(r'\bseason[ ._-]*pack\b', re.IGNORECASE),
+    re.compile(_SEP_START + r's(?P<season>\d{1,2})[ ._-]*complete' + _SEP_END, re.IGNORECASE),
+    re.compile(_SEP_START + r'season[ ._-]*(?P<season>\d+)[ ._-]*complete' + _SEP_END, re.IGNORECASE),
+    re.compile(_SEP_START + r'saison[ ._-]*(?P<season>\d+)[ ._-]*complete' + _SEP_END, re.IGNORECASE),
+    re.compile(_SEP_START + r'season[ ._-]*pack' + _SEP_END, re.IGNORECASE),
 ]
 
 NON_VIDEO_EXTENSIONS = {
@@ -100,17 +106,31 @@ def normalize_to_tokens(text):
 
 def tokens_contain_sequence(haystack_tokens, needle_tokens):
     """Return True when needle_tokens appear as a contiguous token subsequence."""
+    return find_token_sequence(haystack_tokens, needle_tokens) is not None
+
+
+def find_token_sequence(haystack_tokens, needle_tokens):
+    """Return the start index of ``needle_tokens`` in ``haystack_tokens``, or ``None``."""
     if not needle_tokens:
-        return False
+        return None
 
     if len(needle_tokens) > len(haystack_tokens):
-        return False
+        return None
 
     width = len(needle_tokens)
     for index in range(len(haystack_tokens) - width + 1):
         if haystack_tokens[index:index + width] == needle_tokens:
-            return True
-    return False
+            return index
+    return None
+
+
+def token_spans_overlap(first_start, first_width, second_start, second_width):
+    """Return True when two token spans share at least one token index."""
+    if first_start is None or second_start is None:
+        return False
+    first_end = first_start + first_width
+    second_end = second_start + second_width
+    return first_start < second_end and second_start < first_end
 
 
 def extract_strong_numbering(release_name):
@@ -238,6 +258,7 @@ class ReleaseMatcher(object):
         self.requested_episodes = requested_episodes or []
         self.target_episode = self.requested_episodes[0] if len(self.requested_episodes) == 1 else None
         self._series_token_candidates = []
+        self._competing_title_tokens = []
         self._target_has_ambiguous_title = False
         if self.target_episode is not None:
             for name in _series_candidate_names(series, self.target_episode):
@@ -250,6 +271,44 @@ class ReleaseMatcher(object):
                 self._target_has_ambiguous_title = bool(
                     _duplicate_episode_titles(series, normalized_title, self.target_episode)
                 )
+                self._competing_title_tokens = self._collect_competing_title_tokens(
+                    normalized_title
+                )
+
+    def _collect_competing_title_tokens(self, normalized_title):
+        """Return token lists for longer library titles that contain the target title."""
+        target_tokens = normalize_to_tokens(self.target_episode.name)
+        if not target_tokens:
+            return []
+
+        competing = []
+        try:
+            all_episodes = self.series.get_all_episodes()
+        except (AttributeError, TypeError):
+            return competing
+
+        for episode in all_episodes:
+            if episode.season == 0:
+                continue
+            if (
+                episode.season == self.target_episode.season
+                and episode.episode == self.target_episode.episode
+            ):
+                continue
+            other_normalized = normalize_release_text(episode.name)
+            if len(other_normalized) < MIN_EPISODE_TITLE_LENGTH:
+                continue
+            if other_normalized == normalized_title:
+                continue
+            other_tokens = normalize_to_tokens(episode.name)
+            # A longer title that embeds the requested title as a prefix/subsequence
+            # (First Contact vs First Contact Part Two) must veto the shorter match.
+            if (
+                len(other_tokens) > len(target_tokens)
+                and tokens_contain_sequence(other_tokens, target_tokens)
+            ):
+                competing.append(other_tokens)
+        return competing
 
     def matches_series(self, release_name):
         """Return True when a known series alias appears as a token subsequence."""
@@ -294,10 +353,45 @@ class ReleaseMatcher(object):
         normalized_title = normalize_release_text(target.name)
         title_tokens = normalize_to_tokens(target.name)
         release_tokens = normalize_to_tokens(release_name)
-        title_present = (
-            len(normalized_title) >= MIN_EPISODE_TITLE_LENGTH
-            and tokens_contain_sequence(release_tokens, title_tokens)
-        )
+        # The episode title must appear outside every series-name occurrence so a
+        # series-only release cannot satisfy both checks with the same tokens
+        # (series "Alpha Chronicle", episode title "Chronicle").
+        title_present = False
+        if len(normalized_title) >= MIN_EPISODE_TITLE_LENGTH and title_tokens:
+            title_width = len(title_tokens)
+            title_starts = []
+            search_at = 0
+            while search_at <= len(release_tokens) - title_width:
+                relative = find_token_sequence(release_tokens[search_at:], title_tokens)
+                if relative is None:
+                    break
+                absolute = search_at + relative
+                title_starts.append(absolute)
+                search_at = absolute + 1
+
+            for title_start in title_starts:
+                overlaps_series = False
+                for candidate_tokens in self._series_token_candidates:
+                    series_width = len(candidate_tokens)
+                    series_at = 0
+                    while series_at <= len(release_tokens) - series_width:
+                        relative = find_token_sequence(
+                            release_tokens[series_at:], candidate_tokens
+                        )
+                        if relative is None:
+                            break
+                        series_start = series_at + relative
+                        if token_spans_overlap(
+                            title_start, title_width, series_start, series_width
+                        ):
+                            overlaps_series = True
+                            break
+                        series_at = series_start + 1
+                    if overlaps_series:
+                        break
+                if not overlaps_series:
+                    title_present = True
+                    break
 
         if strong:
             strong_season, strong_episodes = strong
@@ -307,10 +401,15 @@ class ReleaseMatcher(object):
                     'Matched release using explicit season and episode numbering: {release_name}',
                     {'release_name': release_name}
                 )
+                # Keep the full explicit multi-episode list when the advisory path
+                # confirms the requested episode is among them.
+                episodes = list(strong_episodes) if len(strong_episodes) > 1 else [target.episode]
+                if target.episode not in episodes:
+                    episodes = [target.episode]
                 return ReleaseMatch(
                     matched=True,
                     season=target.season,
-                    episodes=[target.episode],
+                    episodes=episodes,
                     method='explicit_numbering',
                     reason='explicit_numbering',
                 )
@@ -350,6 +449,14 @@ class ReleaseMatcher(object):
                 {'release_name': release_name}
             )
             return ReleaseMatch(matched=False, reason='ambiguous_episode_title')
+
+        for competing_tokens in self._competing_title_tokens:
+            if tokens_contain_sequence(release_tokens, competing_tokens):
+                log.debug(
+                    'Rejected release because a longer competing episode title is also present: {release_name}',
+                    {'release_name': release_name}
+                )
+                return ReleaseMatch(matched=False, reason='competing_episode_title')
 
         if guess_episodes:
             log.debug(
