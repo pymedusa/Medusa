@@ -178,3 +178,7 @@ class CantUpdateRecommendedShowsException(Exception):
 
 class DownloadClientConnectionException(Exception):
     """Connection exception raised while trying to communicate with the client api."""
+
+
+class DownloadClientSubmissionTimeout(Exception):
+    """The client did not confirm whether a download submission was accepted."""
