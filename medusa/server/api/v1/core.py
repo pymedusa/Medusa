@@ -1683,7 +1683,7 @@ class CMD_SearchIndexers(ApiCall):
             for _indexer in indexerApi().indexers if self.indexer == 0 else [int(self.indexer)]:
                 indexer_api_params = indexerApi(_indexer).api_params.copy()
 
-                if self.lang and not self.lang == app.INDEXER_DEFAULT_LANGUAGE:
+                if self.lang:
                     indexer_api_params['language'] = self.lang
 
                 indexer_api_params['actors'] = False
@@ -1709,7 +1709,7 @@ class CMD_SearchIndexers(ApiCall):
             for _indexer in indexerApi().indexers if self.indexer == 0 else [int(self.indexer)]:
                 indexer_api_params = indexerApi(_indexer).api_params.copy()
 
-                if self.lang and not self.lang == app.INDEXER_DEFAULT_LANGUAGE:
+                if self.lang:
                     indexer_api_params['language'] = self.lang
 
                 indexer_api_params['actors'] = False
