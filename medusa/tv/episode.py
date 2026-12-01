@@ -1975,6 +1975,8 @@ class Episode(TV):
 
         # move the ep file
         result = helpers.rename_ep_file(self.location, absolute_proper_path, absolute_current_path_no_ext_length)
+        if result and self.location != absolute_proper_path + file_ext:
+            notifiers.synoindex_notifier.move_file(self.location, absolute_proper_path + file_ext)
 
         # move related files
         for cur_related_file in related_files:
