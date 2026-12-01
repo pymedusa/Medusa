@@ -73,7 +73,7 @@ def test_successful_rename_updates_index(rename_case, monkeypatch, enabled, mult
         assert related.location == str(target)
     if enabled:
         commands = []
-        if target.parent != case.library:
+        if target.parent != case.library and os.name not in ('nt', 'ce'):
             commands.append(['/usr/syno/bin/synoindex', '-A', str(target.parent)])
         commands.append(['/usr/syno/bin/synoindex', '-N', str(target), str(case.source)])
         assert case.popen.call_args_list == [
