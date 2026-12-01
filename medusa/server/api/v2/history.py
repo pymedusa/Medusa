@@ -8,7 +8,7 @@ import re
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from os.path import basename
 
-from medusa import db
+from medusa import app, db
 from medusa.common import DOWNLOADED, FAILED, SNATCHED, SUBTITLED, statusStrings
 from medusa.indexers.utils import indexer_id_to_name
 from medusa.logger.adapters.style import BraceAdapter
@@ -282,13 +282,14 @@ class HistoryHandler(BaseRequestHandler):
                 WITH show_match_identities AS (
                     SELECT indexer, indexer_id
                     FROM tv_shows
-                    WHERE LOWER(show_name) LIKE LOWER(?)
+                    WHERE unicode_casefold(show_name) LIKE unicode_casefold(?)
+                       OR unicode_casefold(series_title(show_name, startyear, ?)) LIKE unicode_casefold(?)
                     UNION
                     SELECT indexer, series_id AS indexer_id
                     FROM scene_exceptions
-                    WHERE LOWER(title) LIKE LOWER(?)
+                    WHERE unicode_casefold(title) LIKE unicode_casefold(?)
             """
-            cte_params.extend([like_resource_title, like_resource_title])
+            cte_params.extend([like_resource_title, bool(app.ADD_TITLE_WITH_YEAR), like_resource_title, like_resource_title])
             cte_query += """
                 )
             """
@@ -307,7 +308,7 @@ class HistoryHandler(BaseRequestHandler):
                         resource_episode
                     ]
                 where_with_ops += [
-                    '(LOWER(resource) LIKE LOWER(?)'
+                    '(unicode_casefold(resource) LIKE unicode_casefold(?)'
                     + direct_identity
                     + ' OR EXISTS ('
                     ' SELECT 1 FROM show_match_identities sm'
@@ -324,7 +325,7 @@ class HistoryHandler(BaseRequestHandler):
                     direct_identity = ' OR (history.indexer_id = ? AND history.showid = ?)'
                     direct_identity_params = [resource_identifier.indexer.id, resource_identifier.id]
                 where_with_ops += [
-                    '(LOWER(resource) LIKE LOWER(?)'
+                    '(unicode_casefold(resource) LIKE unicode_casefold(?)'
                     + direct_identity
                     + ' OR EXISTS ('
                     ' SELECT 1 FROM show_match_identities sm'

@@ -8,6 +8,7 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlencode
 
+from medusa import app, db
 from medusa.common import DOWNLOADED, FAILED, Quality, SNATCHED, SUBTITLED
 from medusa.indexers.config import indexerConfig
 from medusa.schedulers.download_handler import ClientStatusEnum, status_strings
@@ -166,6 +167,7 @@ SERIES_SLUG_GUARDS = (
 def history_db(monkeypatch):
     connection = sqlite3.connect(':memory:', check_same_thread=False)
     connection.row_factory = sqlite3.Row
+    db.register_sqlite_functions(connection)
 
     class SharedMemoryDBConnection(object):
         def __init__(self, *_args, **_kwargs):
@@ -204,7 +206,7 @@ def history_db(monkeypatch):
         'size INTEGER, proper_tags TEXT, indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER, '
         'manually_searched INTEGER, info_hash TEXT, provider_type TEXT, client_status INTEGER, part_of_batch INTEGER)'
     )
-    connection.execute('CREATE TABLE tv_shows (indexer INTEGER, indexer_id INTEGER, show_name TEXT)')
+    connection.execute('CREATE TABLE tv_shows (indexer INTEGER, indexer_id INTEGER, show_name TEXT, startyear INTEGER)')
     connection.execute('CREATE TABLE scene_exceptions (indexer INTEGER, series_id INTEGER, title TEXT)')
     connection.commit()
 
@@ -454,6 +456,8 @@ async def test_series_slug_query_shape_avoids_constant_identity_union(
         assert history_where.count('AND history.season = ? AND history.episode = ?') == 2
 
     expected_args = [
+        '%%{0}%%'.format(resource_title_filter),
+        bool(app.ADD_TITLE_WITH_YEAR),
         '%%{0}%%'.format(resource_title_filter),
         '%%{0}%%'.format(resource_title_filter),
         '%%{0}%%'.format(resource_filter),
@@ -1716,6 +1720,7 @@ class _CorrectionInMemoryHistoryDB(object):
     def __init__(self):
         self.connection = sqlite3.connect(':memory:', check_same_thread=False)
         self.connection.row_factory = sqlite3.Row
+        db.register_sqlite_functions(self.connection)
         self.queries = []
         self.connection.execute(
             'CREATE TABLE history ('
@@ -1724,7 +1729,7 @@ class _CorrectionInMemoryHistoryDB(object):
             'provider_type, client_status, part_of_batch)'
         )
         self.connection.execute(
-            'CREATE TABLE tv_shows (indexer, indexer_id, show_name TEXT)'
+            'CREATE TABLE tv_shows (indexer, indexer_id, show_name TEXT, startyear INTEGER)'
         )
         self.connection.execute(
             'CREATE TABLE scene_exceptions (indexer, series_id, title TEXT)'
@@ -2159,3 +2164,69 @@ async def test_history_correction_compact_subtitled_sort_composes_with_resource_
         'tvdb101', 'tvdb103'
     ]
     assert response.headers['X-Pagination-Count'] == '4'
+
+
+@pytest.mark.gen_test
+@pytest.mark.parametrize('compact', [False, True])
+async def test_issue_11923_double_encoded_sort(
+        http_client, create_url, auth_headers, correction_compact_history_db, compact):
+    """The exact malformed sort from #11923 is ignored in both layouts."""
+    correction_compact_history_db.add_row('example', 1, date=100, indexer_id=1, showid=100, season=1, episode=1)
+    url = _history_url(create_url, compact=compact, page=1, limit=50, sort=['[{"field":"date","type":"desc"}]'])
+    response = await http_client.fetch(url, **auth_headers)
+    assert response.code == 200
+    assert response.headers['X-Pagination-Count'] == '1'
+    assert 'ORDER BY' not in correction_compact_history_db.queries[-1].upper()
+
+
+@pytest.mark.gen_test
+@pytest.mark.parametrize('compact', [False, True])
+@pytest.mark.parametrize('name, year, add_year, expected', [
+    ('My English Title', 2020, True, 'My English Title (2020)'),
+    ('My English Title', 2020, False, 'My English Title'),
+    ('My English Title', 0, True, 'My English Title'),
+    ('My English Title', None, True, 'My English Title'),
+    ('My English Title (2019)', 2020, True, 'My English Title (2019)'),
+])
+async def test_displayed_title_with_year(history_db, fetch_history, monkeypatch, compact, name, year, add_year, expected):
+    """Copying a rendered title finds its history using the same year rule as Series.title."""
+    monkeypatch.setattr(app, 'ADD_TITLE_WITH_YEAR', add_year)
+    history_db.execute('UPDATE tv_shows SET show_name = ?, startyear = ?', (name, year))
+    title = Series.title.fget(SimpleNamespace(name=name, start_year=year))
+    monkeypatch.setattr(Series, 'find_by_identifier', classmethod(
+        lambda cls, identifier, predicate=None: SimpleNamespace(title=title)))
+    _insert_history_row(history_db, DOWNLOADED, 'Unrelated.Release.S01E01.mkv')
+    initial = json.loads((await fetch_history(compact=compact)).body)
+    assert initial[0]['episodeTitle'].startswith(expected + ' - ')
+    for query in (title, initial[0]['episodeTitle']):
+        response = await fetch_history(query, compact=compact)
+        assert len(json.loads(response.body)) == 1
+
+
+@pytest.mark.gen_test
+@pytest.mark.parametrize('compact', [False, True])
+@pytest.mark.parametrize('source', ['title', 'alias', 'release'])
+@pytest.mark.parametrize('title, query', [('Élite', 'élite'), ('ТЕСТ', 'тест'), ('Straße', 'STRASSE')])
+async def test_unicode_case_insensitive_titles(history_db, fetch_history, source, title, query, compact):
+    """Unicode case folding applies consistently to names, aliases and release text."""
+    if source == 'title':
+        history_db.execute('UPDATE tv_shows SET show_name = ?', (title,))
+    elif source == 'alias':
+        history_db.execute('INSERT INTO scene_exceptions VALUES (1, 101, ?)', (title,))
+    resource = title + '.S01E01.mkv' if source == 'release' else 'Unrelated.Release.S01E01.mkv'
+    _insert_history_row(history_db, DOWNLOADED, resource)
+    assert len(json.loads((await fetch_history(title, compact=compact)).body)) == 1
+    assert len(json.loads((await fetch_history(query, compact=compact)).body)) == 1
+
+
+@pytest.mark.gen_test
+async def test_year_filter_preserves_series_identity(history_db, fetch_history, monkeypatch):
+    """A rendered year must distinguish same-name shows without dropping the episode constraint."""
+    monkeypatch.setattr(app, 'ADD_TITLE_WITH_YEAR', True)
+    history_db.execute('UPDATE tv_shows SET startyear = 2020')
+    history_db.execute('INSERT INTO tv_shows VALUES (1, 102, ?, 2021)', ('My English Title',))
+    wanted = _insert_history_row(history_db, DOWNLOADED, 'target.mkv', showid=101, episode=2)
+    _insert_history_row(history_db, DOWNLOADED, 'other-year.mkv', showid=102, episode=2)
+    _insert_history_row(history_db, DOWNLOADED, 'other-episode.mkv', showid=101, episode=3)
+    response = await fetch_history('My English Title (2020) - s01e02')
+    assert {row['id'] for row in json.loads(response.body)} == {wanted}
