@@ -2,6 +2,7 @@
 """Tests for medusa/indexers/imdb/api.py."""
 from __future__ import unicode_literals
 
+from medusa.indexers.exceptions import IndexerUnavailable
 from medusa.indexers.imdb.api import Imdb
 
 from mock.mock import MagicMock, patch
@@ -46,3 +47,44 @@ def test_get_episodes_does_not_scrape_imdb_html(imdb_api):
 
     # Then
     assert not imdb_api.config['session'].get.called
+
+
+@pytest.fixture
+def season_update_api(imdb_api, monkeypatch):
+    """Provide an IMDb library show with no locally stored episodes."""
+    imdb_api.indexer = 10
+    show = MagicMock()
+    show.get_all_episodes.return_value = []
+    monkeypatch.setattr('medusa.indexers.imdb.api.Show.find_by_id', MagicMock(return_value=show))
+    return imdb_api
+
+
+def test_empty_seasons_returns_requested_show_entry(season_update_api):
+    """A valid empty response must include the requested ID with no season updates."""
+    season_update_api.imdb_api.get_title_episodes.return_value = {'seasons': []}
+    cache = MagicMock()
+
+    assert season_update_api.get_last_updated_seasons([29713007], cache=cache) == {29713007: []}
+    season_update_api.imdb_api.get_title_episodes.assert_called_once_with('tt29713007')
+    cache.set_last_update_season.assert_not_called()
+
+
+@pytest.mark.parametrize('response', [None, {}, [], 'invalid', {'seasons': None}, {'seasons': {}}, {'seasons': ''}])
+def test_incomplete_season_response_raises_indexer_error(season_update_api, response):
+    """Incomplete responses must not be reported as successfully checked shows."""
+    season_update_api.imdb_api.get_title_episodes.return_value = response
+    cache = MagicMock()
+
+    with pytest.raises(IndexerUnavailable, match='invalid season data'):
+        season_update_api.get_last_updated_seasons([29713007], cache=cache)
+    cache.set_last_update_season.assert_not_called()
+
+
+def test_empty_show_does_not_omit_other_requested_shows(season_update_api):
+    """Return one result per requested show, including the show with no seasons."""
+    season_update_api.imdb_api.get_title_episodes.side_effect = [
+        {'seasons': []},
+        {'seasons': [{'season': 1, 'episodes': [{'episode': 1}]}]},
+    ]
+
+    assert season_update_api.get_last_updated_seasons([29713007, 123], cache=MagicMock()) == {29713007: [], 123: [1]}
