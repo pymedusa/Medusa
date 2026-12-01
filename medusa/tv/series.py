@@ -1254,14 +1254,9 @@ class Series(TV):
                 scanned_eps[cur_season] = {}
 
             if cur_episode == 0:
-                log.warning(
-                    u'{id}: Tried loading {show} {ep} from the database with an episode id set to 0.'
-                    u' We do not support that. Skipping to next episode.', {
-                        'id': cur_show_id,
-                        'show': cur_show_name,
-                        'ep': episode_num(cur_season, cur_episode),
-                    }
-                )
+                # Include stored zero episodes in reconciliation so a successful
+                # indexer refresh can remove records that no longer exist there.
+                scanned_eps[cur_season][cur_episode] = True
                 continue
 
             try:
@@ -1333,8 +1328,10 @@ class Series(TV):
 
             scanned_eps[season] = {}
             for episode in indexed_show[season]:
-                # need some examples of wtf episode 0 means to decide if we want it or not
                 if episode == 0:
+                    # Preserve existing records if the indexer actually lists them,
+                    # without importing unsupported episode-zero metadata.
+                    scanned_eps[season][episode] = True
                     continue
                 try:
                     ep = self.get_episode(season, episode)
