@@ -295,6 +295,8 @@ class ProcessResult(object):
         self.process_file = False
         # When multiple media folders/files processed. Flag postpone_any of any them was postponed.
         self.postpone_any = False
+        # Keep files requiring a filename correction out of cleanup and failed-download handling.
+        self._has_encoding_error = False
         self.episodes = episodes
         self.process_single_resource = process_single_resource
 
@@ -382,7 +384,8 @@ class ProcessResult(object):
     def log_and_output(self, message, level=logging.INFO, **kwargs):
         """Log helper for logging through CustomBraceAdapter and adding the output to self._output."""
         log.log(level, message, kwargs)
-        self._output.append(message.format(**kwargs))
+        # Escape undecodable filesystem bytes in text returned to the web UI.
+        self._output.append(message.format(**kwargs).encode('utf-8', 'backslashreplace').decode('utf-8'))
 
     def _get_single_file_resource(self, path):
         """Return a directly supplied file resource, if one exists."""
@@ -527,6 +530,9 @@ class ProcessResult(object):
 
     def _clean_up(self, path, proc_type, delete=False):
         """Clean up post-processed folder based on the checks below."""
+        if self._has_encoding_error:
+            return
+
         clean_folder = proc_type == 'manual' and delete
         if self.process_method == 'move' or clean_folder:
 
@@ -1021,6 +1027,23 @@ class ProcessResult(object):
         for video in video_files:
             file_path = os.path.join(path, video)
 
+            try:
+                file_path.encode('utf-8')
+                if self.resource_name:
+                    self.resource_name.encode('utf-8')
+            except UnicodeEncodeError:
+                self._has_encoding_error = True
+                self.succeeded = False
+                self.result = False
+                self.postpone_any = True
+                message = (
+                    'Skipping file {file_path!r}: its path or release name cannot be encoded as UTF-8. '
+                    'Rename the affected file or directory using valid Unicode and retry.'
+                )
+                self.log_and_output(message, level=logging.WARNING, file_path=file_path)
+                self.missed_files.append(message.format(file_path=file_path))
+                continue
+
             # Only extracted members need basename matching against archive history.
             history_name = os.path.basename(video) if video in archived_files else video
             if not force and self.already_postprocessed(history_name):
@@ -1110,6 +1133,9 @@ class ProcessResult(object):
 
     def process_failed(self, path, resource_name=None):
         """Process a download that did not complete correctly."""
+        if self._has_encoding_error:
+            return
+
         if not app.USE_FAILED_DOWNLOADS:
             return
 
