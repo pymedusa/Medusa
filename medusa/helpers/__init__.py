@@ -275,7 +275,7 @@ def list_media_files(path):
 
 
 def copy_file(src_file, dest_file):
-    """Copy a file from source to destination.
+    """Copy a file from source to destination, propagating copy failures.
 
     :param src_file: Path of source file
     :type src_file: str
@@ -291,15 +291,21 @@ def copy_file(src_file, dest_file):
     try:
         shutil.copyfile(src_file, dest_file)
     except (SpecialFileError, Error) as error:
-        log.warning('Error copying file: {error}', {'error': error})
+        log.warning('Unable to copy "{source}" to "{destination}": {error}',
+                    {'source': src_file, 'destination': dest_file, 'error': error})
+        raise
     except OSError as error:
-        msg = BraceMessage('OSError: {0!r}', error)
+        msg = BraceMessage('Unable to copy "{0}" to "{1}": {2!r}', src_file, dest_file, error)
+        if error.errno == errno.EIO:
+            msg = BraceMessage('{0}. The operating system reported an input/output error. '
+                               'Check the underlying storage or mount and system logs.', msg)
         if error.errno == errno.ENOSPC:
             # Only warn if device is out of space
             log.warning(msg)
         else:
             # Error for any other OSError
             log.error(msg)
+        raise
     else:
         try:
             shutil.copymode(src_file, dest_file)
@@ -315,12 +321,10 @@ def move_file(src_file, dest_file):
     :param dest_file: Path of destination file
     :type dest_file: str
     """
-    try:
-        shutil.move(src_file, dest_file)
-        fix_set_group_id(dest_file)
-    except OSError:
-        copy_file(src_file, dest_file)
-        os.unlink(src_file)
+    # shutil.move already copies across filesystems and only removes the source
+    # after that copy succeeds. Propagate failures without retrying or unlinking.
+    shutil.move(src_file, dest_file)
+    fix_set_group_id(dest_file)
 
 
 def link(src, dst):
@@ -1518,7 +1522,7 @@ def get_image_size(image_path):
                     byte = f.read(1)
                 ftype = ord(byte)
                 if 0xc0 <= ftype <= 0xcf and ftype != 0xc4 and ftype != 0xc8 and ftype != 0xcc:
-                    break # Found SOF marker
+                    break  # Found SOF marker
                 size_bytes = f.read(2)
                 if len(size_bytes) != 2:
                     return None
@@ -1656,10 +1660,10 @@ def canonical_name(obj, fmt=u'{key}:{value}', separator=u'|', ignore_list=frozen
 
 
 def get_broken_providers():
-    """Get broken providers from cdn.pymedusa.com."""
+    """Get the broken-provider list, or None when skipped or unavailable."""
     # Check if last broken providers update happened less than 60 minutes ago
     if app.BROKEN_PROVIDERS_UPDATE and isinstance(app.BROKEN_PROVIDERS_UPDATE, datetime.datetime) and \
-            (datetime.datetime.now() - app.BROKEN_PROVIDERS_UPDATE).seconds < 3600:
+            (datetime.datetime.now() - app.BROKEN_PROVIDERS_UPDATE).total_seconds() < 3600:
         log.debug('Broken providers already updated in the last hour')
         return
 
@@ -1669,12 +1673,12 @@ def get_broken_providers():
     url = '{base_url}/providers/broken_providers.json'.format(base_url=app.BASE_PYMEDUSA_URL)
 
     response = MedusaSafeSession().get_json(url)
-    if response is None:
+    if not isinstance(response, list):
         log.info('Unable to update the list with broken providers.'
                  ' This list is used to disable broken providers.'
                  ' You may encounter errors in the log files if you are'
                  ' using a broken provider.')
-        return []
+        return
 
     log.info('Broken providers found: {0}', response)
     return response

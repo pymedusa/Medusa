@@ -113,6 +113,7 @@ from medusa.subtitles import (
 from medusa.tv.base import Identifier, TV
 from medusa.tv.episode import Episode
 from medusa.tv.indexer import Indexer
+from medusa.tv.local_files import invalidate_local_file_inventory, reconcile_local_files
 
 from six import ensure_text, iteritems, itervalues, string_types, text_type, viewitems
 
@@ -272,7 +273,7 @@ class Series(TV):
 
         other_show = Show.find_by_id(app.showList, self.indexer, self.series_id)
         if other_show is not None:
-            raise MultipleShowObjectsException("Can't create a show if it already exists")
+            raise MultipleShowObjectsException("Can't create a show if it already exists", (self.indexer, self.series_id))
 
         self._load_from_db()
 
@@ -518,15 +519,20 @@ class Series(TV):
 
     @property
     def size(self):
-        """Size of the show on disk."""
-        return helpers.get_size(self.location)
+        """Total recorded episode size, matching episode rows and season totals."""
+        main_db_con = db.DBConnection()
+        result = main_db_con.select(
+            'SELECT COALESCE(SUM(file_size), 0) AS size '
+            'FROM tv_episodes WHERE indexer = ? AND showid = ?',
+            [self.indexer, self.series_id])
+        return int(result[0]['size'])
 
     def show_size(self, pretty=False):
         """
-        Get the size of the show on disk (deprecated).
+        Get the total recorded episode size (deprecated).
 
         :param pretty: True if you want a pretty size. (e.g. 3 GB)
-        :return:  Size of the show on disk.
+        :return:  Total recorded episode size.
         """
         warnings.warn(
             u'Method show_size is deprecated.  Use size property instead.',
@@ -929,6 +935,7 @@ class Series(TV):
                     'AND absolute_number = ?'
                 )
                 sql_args = [self.indexer, self.series_id, absolute_number]
+                lookup = 'absolute number {0}'.format(absolute_number)
                 log.debug('{id}: Season and episode lookup for {show} using absolute number {absolute}',
                           {'id': self.series_id, 'absolute': absolute_number, 'show': self.name})
             elif air_date:
@@ -940,6 +947,7 @@ class Series(TV):
                     'AND airdate = ?'
                 )
                 sql_args = [self.indexer, self.series_id, air_date.toordinal()]
+                lookup = 'air date {0}'.format(air_date.isoformat())
                 log.debug('{id}: Season and episode lookup for {show} using air date {air_date}',
                           {'id': self.series_id, 'air_date': air_date, 'show': self.name})
 
@@ -955,8 +963,12 @@ class Series(TV):
                     }
                 )
             elif len(sql_results) > 1:
-                log.error('{id}: Multiple entries found in show: {show} ',
-                          {'id': self.series_id, 'show': self.name})
+                matches = sorted((int(row['season']), int(row['episode'])) for row in sql_results)
+                log.error(
+                    '{id}: Ambiguous episode lookup for {show}: {lookup} matches {episodes}. No episode selected.',
+                    {'id': self.series_id, 'show': self.name, 'lookup': lookup,
+                     'episodes': ', '.join(episode_num(season, episode) for season, episode in matches)}
+                )
                 return None
             else:
                 log.debug('{id}: No entries found in show: {show}',
@@ -1242,14 +1254,9 @@ class Series(TV):
                 scanned_eps[cur_season] = {}
 
             if cur_episode == 0:
-                log.warning(
-                    u'{id}: Tried loading {show} {ep} from the database with an episode id set to 0.'
-                    u' We do not support that. Skipping to next episode.', {
-                        'id': cur_show_id,
-                        'show': cur_show_name,
-                        'ep': episode_num(cur_season, cur_episode),
-                    }
-                )
+                # Include stored zero episodes in reconciliation so a successful
+                # indexer refresh can remove records that no longer exist there.
+                scanned_eps[cur_season][cur_episode] = True
                 continue
 
             try:
@@ -1321,8 +1328,10 @@ class Series(TV):
 
             scanned_eps[season] = {}
             for episode in indexed_show[season]:
-                # need some examples of wtf episode 0 means to decide if we want it or not
                 if episode == 0:
+                    # Preserve existing records if the indexer actually lists them,
+                    # without importing unsupported episode-zero metadata.
+                    scanned_eps[season][episode] = True
                     continue
                 try:
                     ep = self.get_episode(season, episode)
@@ -1942,6 +1951,8 @@ class Series(TV):
 
         action = ('delete', 'trash')[app.TRASH_REMOVE_SHOW]
 
+        invalidate_local_file_inventory(self)
+
         # remove self from show list
         app.showList = [x for x in app.showList if x.identifier != self.identifier]
 
@@ -2115,6 +2126,10 @@ class Series(TV):
                     cache_db_con.action(query, params)
                     return True
 
+    def reconcile_local_files(self):
+        """Check local media changes without external metadata or file side effects."""
+        return reconcile_local_files(self)
+
     def refresh_dir(self):
         """Refresh show using its location.
 
@@ -2241,6 +2256,8 @@ class Series(TV):
             main_db_con = db.DBConnection()
             main_db_con.mass_action(sql_l)
 
+        invalidate_local_file_inventory(self)
+
     def download_subtitles(self):
         """Download subtitles."""
         if not self.is_location_valid():
@@ -2334,7 +2351,9 @@ class Series(TV):
 
         if self.imdb_id and self.imdb_info.get('year'):
             control_value_dict = {'indexer': self.indexer, 'indexer_id': self.series_id}
-            new_value_dict = self.imdb_info
+            # Cached rows can retain IDs that no longer belong to this show's metadata.
+            new_value_dict = {key: value for key, value in viewitems(self.imdb_info)
+                              if key not in ('imdb_info_id', 'indexer', 'indexer_id')}
 
             main_db_con.upsert('imdb_info', new_value_dict, control_value_dict)
         else:
