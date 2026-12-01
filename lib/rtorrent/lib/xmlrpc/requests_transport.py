@@ -143,6 +143,10 @@ class RequestsTransport(xmlrpc_client.Transport):
 
             response.raise_for_status()
         except RequestException as error:
+            response = error.response
+            if response is None:
+                # Connection failures have no HTTP status or headers to report.
+                raise
             raise xmlrpc_client.ProtocolError(url,
                                               response.status_code,
                                               traceback.format_exc(),
