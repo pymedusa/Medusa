@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
 
+from dogpile import lock as dogpile_lock
+from dogpile.cache import region as dogpile_region
 from dogpile.cache.api import NO_VALUE
 from dogpile.cache.backends.file import DBMBackend
 
@@ -124,16 +126,23 @@ def test_anidb_errors_still_propagate(configure_anidb, anime_lookup):
     anime_lookup.assert_called_once()
 
 
-def test_memory_fallback_honors_expiration(configure_anidb):
+def test_memory_fallback_honors_expiration(configure_anidb, monkeypatch):
     """Retain Dogpile expiry semantics after losing persistent storage."""
     filename, configure = configure_anidb
     filename.write_bytes(b'broken cache')
     region = configure()
     creator = Mock(side_effect=['first', 'refreshed'])
+    clock = Mock()
+    clock.time.return_value = 1000
+    monkeypatch.setattr(dogpile_region, 'time', clock)
+    monkeypatch.setattr(dogpile_lock, 'time', clock)
 
     assert region.get_or_create('key', creator) == 'first'
+    # Advance a controlled clock instead of relying on platform clock resolution.
+    clock.time.return_value += region.expiration_time - 1
     assert region.get_or_create('key', creator) == 'first'
-    assert region.get_or_create('key', creator, expiration_time=0) == 'refreshed'
+    clock.time.return_value += 2
+    assert region.get_or_create('key', creator) == 'refreshed'
     assert creator.call_count == 2
 
 
