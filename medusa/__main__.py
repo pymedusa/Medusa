@@ -462,7 +462,7 @@ class Application(object):
 
             sections = [
                 'General', 'Blackhole', 'Newzbin', 'SABnzbd', 'NZBget', 'KODI', 'PLEX', 'Emby', 'Growl', 'Prowl', 'Twitter',
-                'Boxcar2', 'NMJ', 'NMJv2', 'Synology', 'Slack', 'SynologyNotifier', 'pyTivo', 'Pushalot', 'Pushbullet', 'Join',
+                'Boxcar2', 'NMJ', 'NMJv2', 'Synology', 'Slack', 'SynologyNotifier', 'pyTivo', 'Pushalot', 'Pushbullet', 'Brrr', 'Join',
                 'Subtitles', 'pyTivo',
             ]
 
@@ -957,6 +957,12 @@ class Application(object):
             app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD = bool(check_setting_int(app.CFG, 'Pushbullet', 'pushbullet_notify_onsubtitledownload', 0))
             app.PUSHBULLET_API = check_setting_str(app.CFG, 'Pushbullet', 'pushbullet_api', '', censor_log='low')
             app.PUSHBULLET_DEVICE = check_setting_str(app.CFG, 'Pushbullet', 'pushbullet_device', '')
+
+            app.USE_BRRR = bool(check_setting_int(app.CFG, 'Brrr', 'use_brrr', 0))
+            app.BRRR_NOTIFY_ONSNATCH = bool(check_setting_int(app.CFG, 'Brrr', 'brrr_notify_onsnatch', 0))
+            app.BRRR_NOTIFY_ONDOWNLOAD = bool(check_setting_int(app.CFG, 'Brrr', 'brrr_notify_ondownload', 0))
+            app.BRRR_NOTIFY_ONSUBTITLEDOWNLOAD = bool(check_setting_int(app.CFG, 'Brrr', 'brrr_notify_onsubtitledownload', 0))
+            app.BRRR_KEY = check_setting_str(app.CFG, 'Brrr', 'brrr_key', '', censor_log='low')
 
             app.USE_JOIN = bool(check_setting_int(app.CFG, 'Join', 'use_join', 0))
             app.JOIN_NOTIFY_ONSNATCH = bool(check_setting_int(app.CFG, 'Join', 'join_notify_onsnatch', 0))
@@ -2089,6 +2095,13 @@ class Application(object):
         new_config['Pushbullet']['pushbullet_notify_onsubtitledownload'] = int(app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD)
         new_config['Pushbullet']['pushbullet_api'] = app.PUSHBULLET_API
         new_config['Pushbullet']['pushbullet_device'] = app.PUSHBULLET_DEVICE
+
+        new_config['Brrr'] = {}
+        new_config['Brrr']['use_brrr'] = int(app.USE_BRRR)
+        new_config['Brrr']['brrr_notify_onsnatch'] = int(app.BRRR_NOTIFY_ONSNATCH)
+        new_config['Brrr']['brrr_notify_ondownload'] = int(app.BRRR_NOTIFY_ONDOWNLOAD)
+        new_config['Brrr']['brrr_notify_onsubtitledownload'] = int(app.BRRR_NOTIFY_ONSUBTITLEDOWNLOAD)
+        new_config['Brrr']['brrr_key'] = app.BRRR_KEY
 
         new_config['Join'] = {}
         new_config['Join']['use_join'] = int(app.USE_JOIN)

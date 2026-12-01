@@ -650,6 +650,27 @@
 
                             <div class="row component-group">
                                 <div class="component-group-desc col-xs-12 col-md-2">
+                                    <h3><app-link href="https://brrr.now/">brrr</app-link></h3>
+                                    <p>Push notifications for your iPhone, iPad, and Mac.</p>
+                                </div>
+                                <div class="col-xs-12 col-md-10">
+                                    <fieldset class="component-group-list">
+                                        <config-toggle-slider v-model="notifiers.brrr.enabled" label="Enable" id="use_brrr" @change="save()" />
+                                        <div v-show="notifiers.brrr.enabled">
+                                            <config-toggle-slider v-model="notifiers.brrr.notifyOnSnatch" label="Notify on snatch" id="brrr_notify_onsnatch" @change="save()" />
+                                            <config-toggle-slider v-model="notifiers.brrr.notifyOnDownload" label="Notify on download" id="brrr_notify_ondownload" @change="save()" />
+                                            <config-toggle-slider v-model="notifiers.brrr.notifyOnSubtitleDownload" label="Notify on subtitle download" id="brrr_notify_onsubtitledownload" @change="save()" />
+                                            <config-textbox v-model="notifiers.brrr.key" type="password" label="Webhook URL or key" id="brrr_key" :explanations="['Copy the shared webhook for all devices, or a device-specific webhook, from the brrr app.']" @change="save()" />
+                                            <div class="testNotification" role="status">{{brrrTestInfo}}</div>
+                                            <input type="button" class="btn-medusa" value="Test brrr" :disabled="brrrTesting" @click="testBrrr">
+                                            <input type="submit" class="btn-medusa config_submitter" value="Save Changes" :disabled="saving">
+                                        </div>
+                                    </fieldset>
+                                </div>
+                            </div>
+
+                            <div class="row component-group">
+                                <div class="component-group-desc col-xs-12 col-md-2">
                                     <span class="icon-notifiers-freemobile" title="Free Mobile" />
                                     <h3><app-link href="http://mobile.free.fr/">Free Mobile</app-link></h3>
                                     <p>Free Mobile is a famous French cellular network provider. It provides to their customer a free SMS API.</p>
@@ -1052,6 +1073,8 @@ export default {
             ],
             pushbulletTestInfo: 'Click below to test.',
             joinTestInfo: 'Click below to test.',
+            brrrTestInfo: 'Click below to test.',
+            brrrTesting: false,
             twitterTestInfo: 'Click below to test.',
             twitterKey: '',
             emailSelectedShow: null,
@@ -1177,6 +1200,17 @@ export default {
 
             if (data) {
                 this.pushbulletTestInfo = data;
+            }
+        },
+        async testBrrr() {
+            this.brrrTesting = true;
+            try {
+                const { data } = await this.client.api.post('internal/testBrrr', { key: this.notifiers.brrr.key });
+                this.brrrTestInfo = data.success ? 'Notification sent. Check your devices.' : 'Unable to send. Check the webhook key and connection.';
+            } catch {
+                this.brrrTestInfo = 'Unable to test brrr. Check the webhook key and connection.';
+            } finally {
+                this.brrrTesting = false;
             }
         },
         async testJoinApi() {
