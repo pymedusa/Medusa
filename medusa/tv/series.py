@@ -9,7 +9,6 @@ import glob
 import json
 import logging
 import os.path
-import re
 import shutil
 import stat
 import traceback
@@ -50,7 +49,7 @@ from medusa.common import (
     qualityPresets,
     statusStrings,
 )
-from medusa.helper.common import episode_num, pretty_file_size, sanitize_filename, try_int
+from medusa.helper.common import SERIES_TITLE_YEAR, episode_num, format_series_title, pretty_file_size, sanitize_filename, try_int
 from medusa.helper.exceptions import (
     CantRefreshShowException,
     CantRemoveShowException,
@@ -220,7 +219,7 @@ class SeriesIdentifier(Identifier):
 class Series(TV):
     """Represent a TV Show."""
 
-    YEAR_MATCH = re.compile(r'.*\(\d{4}\)$')
+    YEAR_MATCH = SERIES_TITLE_YEAR
 
     def __init__(self, indexer, indexerid, lang='', quality=None,
                  season_folders=None, enabled_subtitles=None):
@@ -318,10 +317,7 @@ class Series(TV):
         The shows title is displayed in the UI and used for creating the shows folder and episodes.
         The title is set for searches.
         """
-        if all([app.ADD_TITLE_WITH_YEAR, self.start_year and not Series.YEAR_MATCH.match(self.name)]):
-            return '{name} ({year})'.format(name=self.name, year=self.start_year)
-
-        return self.name
+        return format_series_title(self.name, self.start_year, app.ADD_TITLE_WITH_YEAR)
 
     @property
     def identifier(self):

@@ -29,6 +29,7 @@ from builtins import object
 from builtins import str
 
 from medusa import app, logger
+from medusa.helper.common import format_series_title
 from medusa.helper.exceptions import ex
 
 from six import itervalues, text_type
@@ -36,6 +37,13 @@ from six import itervalues, text_type
 
 db_cons = {}
 db_locks = {}
+
+
+def register_sqlite_functions(connection):
+    """Install text helpers on a newly opened SQLite connection."""
+    connection.create_function('unicode_casefold', 1, lambda value: value.casefold() if value is not None else None,
+                               deterministic=True)
+    connection.create_function('series_title', 3, format_series_title, deterministic=True)
 
 
 class StaleRecordError(Exception):
@@ -55,6 +63,7 @@ class DBConnection(object):
 
                 self.connection = sqlite3.connect(self.path, 20, check_same_thread=False)
                 self.connection.text_factory = DBConnection._unicode_text_factory
+                register_sqlite_functions(self.connection)
 
                 db_cons[self.filename] = self.connection
             else:
