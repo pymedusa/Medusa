@@ -309,7 +309,9 @@ class PostProcessor(object):
             pattern = new_pattern + pattern
 
         files = []
-        for root, _, filenames in os.walk(directory):
+        for root, directories, filenames in os.walk(directory):
+            # Hidden directories may contain backups, not files belonging to this release.
+            directories[:] = [name for name in directories if not name.startswith('.')]
             for filename in fnmatch.filter(filenames, pattern):
                 files.append(os.path.join(root, filename))
             if not subfolders:
