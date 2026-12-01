@@ -39,8 +39,10 @@ def test_copy_failure_includes_both_paths(monkeypatch, caplog, error_number, lev
     monkeypatch.setattr(helpers.shutil, 'copyfile', copy)
     monkeypatch.setattr(helpers.shutil, 'copymode', mode)
 
-    assert helpers.copy_file(source, destination) is None
+    with pytest.raises(OSError) as raised:
+        helpers.copy_file(source, destination)
 
+    assert raised.value is error
     copy.assert_called_once_with(source, destination)
     mode.assert_not_called()
     assert source in caplog.text
