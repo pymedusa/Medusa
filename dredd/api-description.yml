@@ -53,20 +53,23 @@ paths:
               id:
                 tvdb: 80379
         400:
-          $ref: '#/responses/error'
           description: Invalid request
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body: {}
         404:
-          $ref: '#/responses/error'
           description: Series not found in the indexer
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               id:
                 tvdb: 99999999
         409:
-          $ref: '#/responses/error'
           description: Series already added
+          schema:
+            $ref: '#/definitions/Error'
     get:
       summary: Return series that the user has access to
       description: |
@@ -84,15 +87,28 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination'
           description: A paged array of series
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            X-Pagination-Count:
+              type: integer
+              description: The total items count
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
           schema:
             type: array
             items:
               $ref: '#/definitions/Series'
         400:
-          $ref: '#/responses/error'
           description: Invalid pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             query-params:
               sort: abc
@@ -101,8 +117,7 @@ paths:
       summary: Return information about a specific series
       description: Retrieves information about a specific series
       parameters:
-        - $ref: '#/parameters/series-id'
-          name: id
+        - $ref: '#/parameters/series-id-as-id'
         - $ref: '#/parameters/detailed'
         - $ref: '#/parameters/episodes'
       responses:
@@ -111,14 +126,16 @@ paths:
           schema:
             $ref: '#/definitions/Series'
         400:
-          $ref: '#/responses/error'
           description: Invalid id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: 123456
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: tvdb999999999
@@ -126,8 +143,7 @@ paths:
       summary: Partial update series
       description: Partial update series
       parameters:
-        - $ref: '#/parameters/series-id'
-          name: id
+        - $ref: '#/parameters/series-id-as-id'
         - name: series
           in: body
           required: false
@@ -143,8 +159,9 @@ paths:
             body:
               {"tvdb": 301824, "paused": true}
         400:
-          $ref: '#/responses/error'
           description: Conflicting series identifier
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               id:
@@ -152,8 +169,9 @@ paths:
             path-params:
               id: tvdb301824
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               id:
@@ -164,8 +182,7 @@ paths:
       summary: Delete a series
       description: Delete a series
       parameters:
-        - $ref: '#/parameters/series-id'
-          name: id
+        - $ref: '#/parameters/series-id-as-id'
         - name: remove-files
           in: query
           required: false
@@ -175,20 +192,23 @@ paths:
         204:
           description: Series is deleted successfully
         400:
-          $ref: '#/responses/error'
           description: Invalid id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: 123456
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: tvdb999999999
         409:
-          $ref: '#/responses/error'
           description: Unable to delete series
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: tvdb301825
@@ -197,8 +217,7 @@ paths:
       summary: Return a specific field from a given series
       description: Retrieves a specific field from a given series
       parameters:
-        - $ref: '#/parameters/series-id'
-          name: id
+        - $ref: '#/parameters/series-id-as-id'
         - name: field
           in: path
           required: true
@@ -210,14 +229,16 @@ paths:
           description: The series information
           schema: {}
         400:
-          $ref: '#/responses/error'
           description: Invalid field
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               field: abc
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: tvdb999999999
@@ -239,21 +260,35 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination'
           description: A paged array of episodes
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            X-Pagination-Count:
+              type: integer
+              description: The total items count
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
           schema:
             type: array
             items:
               $ref: '#/definitions/Episode'
         400:
-          $ref: '#/responses/error'
           description: Invalid series id or pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             query-params:
               sort: abc
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: tvdb999999999
@@ -262,7 +297,6 @@ paths:
       description: Partial update episodes
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
         - name: season
           in: query
           required: false
@@ -279,9 +313,7 @@ paths:
       description: Retrieve a specific episode from a given series
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
-        - $ref: '#/parameters/episode-id'
-          name: id
+        - $ref: '#/parameters/episode-id-as-id'
         - $ref: '#/parameters/detailed'
       responses:
         200:
@@ -289,14 +321,16 @@ paths:
           schema:
             $ref: '#/definitions/Episode'
         400:
-          $ref: '#/responses/error'
           description: Invalid series or episode id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: abc
         404:
-          $ref: '#/responses/error'
           description: Series or episode not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: e999
@@ -305,28 +339,30 @@ paths:
       description: Update a specific episode from a given series
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
-        - $ref: '#/parameters/episode-id'
-          name: id
+        - $ref: '#/parameters/episode-id-as-id'
       responses:
         200:
           description: Response with only the updated fields
           x-request:
             body: {"status": 2, "quality": 4}
         400:
-          $ref: '#/responses/error'
           description: Invalid episode id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
-              {"status": 2, "quality": 4}
+              status: 2
+              quality: 4
             path-params:
               id: abc
         404:
-          $ref: '#/responses/error'
           description: Episode not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
-              {"status": 2, "quality": 4}
+              status: 2
+              quality: 4
             path-params:
               id: e999
     delete:
@@ -334,29 +370,30 @@ paths:
       description: Delete a specific episode from a given series
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
         - $ref: '#/parameters/episode-id-delete'
-          name: id
       responses:
         204:
           description: Episode is deleted successfully
         400:
-          $ref: '#/responses/error'
           description: Invalid id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: tvdb301824
               id: 123456
         404:
-          $ref: '#/responses/error'
           description: Episode not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: tvdb301824
               id: e9999
         409:
-          $ref: '#/responses/error'
           description: Unable to delete episode
+          schema:
+            $ref: '#/definitions/Error'
           x-disabled: true
   /series/{seriesid}/episodes/{id}/{field}:
     get:
@@ -364,9 +401,7 @@ paths:
       description: Retrieve a specific field from a given episode
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
-        - $ref: '#/parameters/episode-id'
-          name: id
+        - $ref: '#/parameters/episode-id-as-id'
         - name: field
           in: path
           required: true
@@ -378,40 +413,42 @@ paths:
           description: The episode field value
           schema: {}
         400:
-          $ref: '#/responses/error'
           description: Invalid series or episode id or invalid field
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               field: abc
         404:
-          $ref: '#/responses/error'
           description: Series or episode not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
-              id: "2050-12-31"
+              id: '2050-12-31'
   /series/{seriesid}/episodes/{id}/metadata:
     get:
       summary: Return the video metadata from a specific episode
       description: Retrieve the video metadata from a specific episode
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
-        - $ref: '#/parameters/episode-id'
-          name: id
+        - $ref: '#/parameters/episode-id-as-id'
       responses:
         200:
           description: The video metadata
           schema:
             $ref: '#/definitions/Metadata'
         400:
-          $ref: '#/responses/error'
           description: Invalid series or episode id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: s01
         404:
-          $ref: '#/responses/error'
           description: Series or episode not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: e9999
@@ -423,23 +460,23 @@ paths:
         - "image/jpeg"
       parameters:
         - $ref: '#/parameters/series-id'
-          name: seriesid
         - $ref: '#/parameters/asset-id'
-          name: id
       responses:
         200:
           description: The asset stream
           x-expect:
             no-body: true
         400:
-          $ref: '#/responses/error'
           description: Invalid series id
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: abc
         404:
-          $ref: '#/responses/error'
           description: Series or asset not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: abc
@@ -450,8 +487,7 @@ paths:
         Create an operation that relates to a specific series.
         Currently only type='ARCHIVE_EPISODES' is supported
       parameters:
-        - $ref: '#/parameters/series-id'
-          name: id
+        - $ref: '#/parameters/series-id-as-id'
         - name: operation
           in: body
           required: true
@@ -465,14 +501,16 @@ paths:
         204:
           description: "When type='ARCHIVE_EPISODES': no episode was archived"
         400:
-          $ref: '#/responses/error'
           description: Invalid id or invalid operation type
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               type: SUPER_OPERATION
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: tvmaze999999999
@@ -502,15 +540,28 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination'
           description: A paged array of aliases
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            X-Pagination-Count:
+              type: integer
+              description: The total items count
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
           schema:
             type: array
             items:
               $ref: '#/definitions/Alias'
         400:
-          $ref: '#/responses/error'
           description: Invalid series or pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             query-params:
               limit: 0
@@ -535,14 +586,16 @@ paths:
           x-stash:
             alias-id: "${body['id']}"
         400:
-          $ref: '#/responses/error'
           description: Invalid request
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               type: local
         409:
-          $ref: '#/responses/error'
           description: Unable to create alias
+          schema:
+            $ref: '#/definitions/Error'
           x-disabled: true
   /alias/{id}/{field}:
     get:
@@ -564,15 +617,17 @@ paths:
             path-params:
               id: "${stash['alias-id']}"
         400:
-          $ref: '#/responses/error'
           description: Invalid field
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
-              id: "${stash['alias-id']}"
+              id: ${stash['alias-id']}
               field: abc
         404:
-          $ref: '#/responses/error'
           description: Alias not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: 999999999
@@ -599,15 +654,22 @@ paths:
       summary: Replace alias data
       description: Replace alias data
       parameters:
-        - $ref: '#/parameters/alias-id'
+        - name: id
+          in: path
+          required: true
+          description: The alias id to retrieve
           x-example: 1
+          type: integer
         - name: alias
           in: body
           required: true
           schema:
-            $ref: '#/definitions/Alias'
+            allOf:
+              - $ref: '#/definitions/Alias'
             example:
-              $ref: '#/definitions/Alias/example'
+              series: tvdb301824
+              name: TheBig
+              type: local
               id: 1
       responses:
         204:
@@ -621,14 +683,16 @@ paths:
               name: TheBig
               type: local
         400:
-          $ref: '#/responses/error'
           description: Invalid request
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               id: 1
         404:
-          $ref: '#/responses/error'
           description: Alias not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               id: 999999999
@@ -642,7 +706,6 @@ paths:
       description: Delete an alias
       parameters:
         - $ref: '#/parameters/alias-id'
-          x-example: 123456
       responses:
         204:
           description: Alias deleted
@@ -650,8 +713,9 @@ paths:
             path-params:
               id: "${stash['alias-id']}"
         404:
-          $ref: '#/responses/error'
           description: Alias not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: 999999999
@@ -665,15 +729,28 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination'
           description: A paged array of alias-source
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            X-Pagination-Count:
+              type: integer
+              description: The total items count
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
           schema:
             type: array
             items:
               $ref: '#/definitions/AliasSource'
         400:
-          $ref: '#/responses/error'
           description: Invalid pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             query-params:
               page: abc
@@ -683,15 +760,15 @@ paths:
       description: Retrieves a specific source for aliases
       parameters:
         - $ref: '#/parameters/alias-source-id'
-          name: id
       responses:
         200:
           description: The alias source information
           schema:
             $ref: '#/definitions/AliasSource'
         404:
-          $ref: '#/responses/error'
           description: Alias source not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: abc
@@ -701,7 +778,6 @@ paths:
       description: Retrieve a specific field from a given source for aliases
       parameters:
         - $ref: '#/parameters/alias-source-id'
-          name: id
         - name: field
           in: path
           required: true
@@ -712,14 +788,16 @@ paths:
           description: The alias source field value
           schema: {}
         400:
-          $ref: '#/responses/error'
           description: Invalid field
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               field: abc
         404:
-          $ref: '#/responses/error'
           description: Alias source not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: abc
@@ -731,7 +809,6 @@ paths:
         Currently only type='REFRESH' is supported
       parameters:
         - $ref: '#/parameters/alias-source-with-all-id'
-          name: id
         - name: operation
           in: body
           required: true
@@ -744,14 +821,16 @@ paths:
           schema:
             $ref: '#/definitions/Operation'
         400:
-          $ref: '#/responses/error'
           description: Invalid id or invalid operation type
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               type: SUPER_OPERATION
         404:
-          $ref: '#/responses/error'
           description: Alias source not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: abc
@@ -770,15 +849,15 @@ paths:
       description: Retrieve information about a given configuration
       parameters:
         - $ref: '#/parameters/config-id'
-          name: id
       responses:
         200:
           description: The configuration information
           schema:
             $ref: '#/definitions/Config'
         404:
-          $ref: '#/responses/error'
           description: Configuration not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: super
@@ -788,7 +867,6 @@ paths:
       description: Retrieve a specific field from a given configuration
       parameters:
         - $ref: '#/parameters/config-id'
-          name: id
         - name: field
           in: path
           required: true
@@ -800,14 +878,16 @@ paths:
           description: The configuration information
           schema: {}
         400:
-          $ref: '#/responses/error'
           description: Invalid field
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               field: abc
         404:
-          $ref: '#/responses/error'
           description: Configuration not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               id: abc
@@ -822,20 +902,30 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination_stream'
           description: A paged array of log messages
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
           schema:
             type: array
             items:
               $ref: '#/definitions/Log'
           examples:
-            'application/json; charset=UTF-8':
-              - $ref: '#/definitions/Log/example'
-              - $ref: '#/definitions/Log/example'
-              - $ref: '#/definitions/Log/example'
+            application/json; charset=UTF-8:
+            - $ref: '#/definitions/Log/example'
+            - $ref: '#/definitions/Log/example'
+            - $ref: '#/definitions/Log/example'
         400:
-          $ref: '#/responses/error'
           description: Invalid log level or pagination parameter
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             query-params:
               log-level: abc
@@ -857,8 +947,9 @@ paths:
           x-expect:
             no-body: true
         400:
-          $ref: '#/responses/error'
           description: Invalid request
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               level: error
@@ -888,8 +979,9 @@ paths:
               username: "${stash['web-username']}"
               password: "${stash['web-password']}"
         401:
-          $ref: '#/responses/error'
           description: No credentials provided or invalid credentials
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body: {}
   /search/backlog:
@@ -908,17 +1000,25 @@ paths:
               showSlug: tvdb301824
               episodes: ["s01e01", "s01e02"]
         400:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               showSlug: invalid-slug
-              episodes: ["s01e01", "s01e02"]
+              episodes:
+              - s01e01
+              - s01e02
         404:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               showSlug: tvdb12345
-              episodes: ["s01e01", "s01e02"]
+              episodes:
+              - s01e01
+              - s01e02
   /search/failed:
     put:
       summary: Search providers for results
@@ -937,16 +1037,24 @@ paths:
               showSlug: tvdb301824
               episodes: ["s01e01", "s01e02"]
         400:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
-              episodes: ["s01e01", "s01e02"]
+              episodes:
+              - s01e01
+              - s01e02
         404:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               showSlug: tvdb12345
-              episodes: ["s01e01", "s01e02"]
+              episodes:
+              - s01e01
+              - s01e02
   /search/manual:
     put:
       summary: Search providers for results
@@ -963,16 +1071,24 @@ paths:
               showSlug: tvdb301824
               episodes: ["s01e01", "s01e02"]
         400:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
-              episodes: ["s01e01", "s01e02"]
+              episodes:
+              - s01e01
+              - s01e02
         404:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             body:
               showSlug: tvdb12345
-              episodes: ["s01e01", "s01e02"]
+              episodes:
+              - s01e01
+              - s01e02
   /search/daily:
     put:
       summary: Queue a forced daily search
@@ -981,7 +1097,9 @@ paths:
         202:
           description: Queue a new daily search
         400:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-disabled: true
   /search/{seriesid}:
     get:
@@ -997,7 +1115,9 @@ paths:
             items:
               $ref: '#/definitions/SearchedEpisode'
         400:
-          $ref: '#/responses/error'
+          description: Unexpected error
+          schema:
+            $ref: '#/definitions/Error'
           x-disabled: true
   /history:
     get:
@@ -1010,18 +1130,37 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination_history'
+          description: A paged array of history records
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            X-Pagination-Count:
+              type: integer
+              description: The total items count
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
+          schema:
+            type: array
+            items:
+              $ref: '#/definitions/History'
           x-disabled: true
         400:
-          $ref: '#/responses/error'
           description: Invalid series id or pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: asdf
           x-disabled: true
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: tvdb999999999
@@ -1038,18 +1177,37 @@ paths:
         - $ref: '#/parameters/sort'
       responses:
         200:
-          $ref: '#/responses/pagination_history'
+          description: A paged array of history records
+          headers:
+            X-Pagination-Page:
+              type: integer
+              description: The page number
+            X-Pagination-Limit:
+              type: integer
+              description: The pagination limit
+            X-Pagination-Count:
+              type: integer
+              description: The total items count
+            Link:
+              type: string
+              description: 'The pagination links: next, last, first and previous'
+          schema:
+            type: array
+            items:
+              $ref: '#/definitions/History'
           x-disabled: true
         400:
-          $ref: '#/responses/error'
           description: Invalid series id or pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: asdf
           x-disabled: true
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: tvdb999999999
@@ -1071,15 +1229,17 @@ paths:
               $ref: '#/definitions/History'
           x-disabled: true
         400:
-          $ref: '#/responses/error'
           description: Invalid series id or pagination parameters
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: asdf
           x-disabled: true
         404:
-          $ref: '#/responses/error'
           description: Series not found
+          schema:
+            $ref: '#/definitions/Error'
           x-request:
             path-params:
               seriesid: tvdb999999999
@@ -2849,7 +3009,7 @@ parameters:
     x-example: s01e01
     type: string
   episode-id-delete:
-    name: episode-id-delete
+    name: id
     in: path
     required: true
     description: The episode id to retrieve. E.g. s02e03, e34 or 2016-12-31
@@ -2863,21 +3023,21 @@ parameters:
     x-example: 123456
     type: integer
   alias-source-id:
-    name: alias-source-id
+    name: id
     in: path
     required: true
     description: The alias-source id to retrieve
     type: string
     enum: [local, xem, anidb]
   alias-source-with-all-id:
-    name: alias-source-id
+    name: id
     in: path
     required: true
     description: The alias-source id to retrieve
     type: string
     enum: [all, local, xem, anidb]
   asset-id:
-    name: asset-id
+    name: id
     in: path
     required: true
     description: The asset to retrieve
@@ -2891,7 +3051,7 @@ parameters:
       - network
       - small
   config-id:
-    name: config-id
+    name: id
     in: path
     required: true
     description: The configuration to retrieve
@@ -2967,6 +3127,21 @@ parameters:
                 - 'episode'
                 - 'season'
               example: 'episode'
+  series-id-as-id:
+    name: id
+    in: path
+    required: true
+    description: The series id to retrieve. E.g. tvdb1234
+    x-example: tvdb301824
+    type: string
+  episode-id-as-id:
+    name: id
+    in: path
+    required: true
+    description: The episode id to retrieve. E.g. s02e03, e34 or 2016-12-31
+    x-example: s01e01
+    type: string
+
 responses:
   pagination:
     description: Pagination response
