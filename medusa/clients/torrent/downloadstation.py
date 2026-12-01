@@ -15,6 +15,7 @@ import re
 
 from medusa import app
 from medusa.clients.torrent.generic import GenericClient
+from medusa.helper.common import sanitize_filename
 from medusa.logger.adapters.style import BraceAdapter
 
 from requests.compat import urljoin
@@ -63,6 +64,12 @@ class DownloadStationAPI(GenericClient):
 
         self._get_auth()
 
+    def _error_message(self, code, error_map=None):
+        """Describe API errors without discarding unrecognized codes."""
+        messages = self.error_map if error_map is None else error_map
+        description = messages.get(code, self.error_map.get(code, 'Unknown error'))
+        return '{description} (code {code})'.format(description=description, code=code)
+
     def _check_path(self):
         """Validate the destination."""
         if not self.torrent_path:
@@ -83,7 +90,7 @@ class DownloadStationAPI(GenericClient):
         jdata = self.response.json()
         if not jdata['success']:
             err_code = jdata.get('error', {}).get('code', 100)
-            self.message = f'Could not get the list of shares from {self.name}: {self.error_map[err_code]}'
+            self.message = f'Could not get the list of shares from {self.name}: {self._error_message(err_code)}'
             log.warning(self.message)
             return False
 
@@ -135,7 +142,7 @@ class DownloadStationAPI(GenericClient):
             self.auth = True
         else:
             err_code = jdata.get('error', {}).get('code', 100)
-            self.message = f'{self.name} login error: {errmap[err_code]}'
+            self.message = f'{self.name} login error: {self._error_message(err_code, errmap)}'
             log.warning(self.message)
             self.auth = False
         return self.auth
@@ -165,7 +172,8 @@ class DownloadStationAPI(GenericClient):
             'type': '"file"',
             'file': '["torrent"]'
         }
-        torrent_file = {'torrent': (f'{result.name}.torrent', result.content)}
+        filename = sanitize_filename(result.name) or 'torrent'
+        torrent_file = {'torrent': (f'{filename}.torrent', result.content)}
         return self._add_torrent(params, torrent_file)
 
     def _add_torrent(self, params, torrent_file=None):
@@ -180,7 +188,7 @@ class DownloadStationAPI(GenericClient):
             })
             return True
         log.warning('Add torrent error: {error}', {
-            'error': self.error_map[jdata.get('error', {}).get('code', 100)]
+            'error': self._error_message(jdata.get('error', {}).get('code', 100))
         })
         return False
 
