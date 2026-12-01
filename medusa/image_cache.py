@@ -48,6 +48,12 @@ IMAGE_TYPES = {
     FANART: 'fanart',
 }
 
+IMAGE_VARIANTS = {
+    BANNER: (BANNER, BANNER_THUMB),
+    POSTER: (POSTER, POSTER_THUMB),
+    FANART: (FANART,),
+}
+
 # TMDB aspect ratios and image sizes:
 #   https://www.themoviedb.org/documentation/editing/images?language=en
 
@@ -212,12 +218,12 @@ def _cache_image_from_file(image_path, img_type, series_obj):
     Take the image provided and copy it to the cache folder.
 
     :param image_path: path to the image we're caching
-    :param img_type: BANNER or POSTER or FANART
+    :param img_type: an image type from IMAGE_TYPES, including thumbnails
     :param series_obj: Series object
     :return: bool representing success
     """
     # generate the path based on the type and the indexer_id
-    if img_type in (POSTER, BANNER, FANART):
+    if img_type in IMAGE_TYPES:
         location = get_path(img_type, series_obj)
     else:
         type_name = IMAGE_TYPES.get(img_type, img_type)
@@ -298,7 +304,7 @@ def fill_cache(series_obj):
 
     # check the show for poster, banner or fanart
     for img_type in BANNER, POSTER, FANART:
-        if not needed.get(img_type):
+        if not any(variant in needed for variant in IMAGE_VARIANTS[img_type]):
             continue
         try:
             for provider in itervalues(app.metadata_provider_dict):
@@ -315,7 +321,8 @@ def fill_cache(series_obj):
                                     filename)
                         continue
 
-                    desired = needed.get(file_type)
+                    variants = IMAGE_VARIANTS[file_type]
+                    desired = any(variant in needed for variant in variants)
                     type_name = IMAGE_TYPES[file_type]
                     log.debug(
                         'Wanted {img} {path}: {status}', {
@@ -326,12 +333,12 @@ def fill_cache(series_obj):
                     )
 
                     if desired:
-                        # cache the image
-                        _cache_image_from_file(filename, file_type, series_obj)
+                        # Keep local artwork and its displayed thumbnail in sync.
+                        for variant in variants:
+                            _cache_image_from_file(filename, variant, series_obj)
+                            needed.pop(variant, None)
                         log.debug('Cached {img} from series folder: {path}',
                                   {'img': type_name, 'path': filename})
-                        # remove it from the needed image types
-                        needed.pop(file_type)
 
         except ShowDirectoryNotFoundException:
             log.warning('Path does not exist. Unable to search it for images.')
