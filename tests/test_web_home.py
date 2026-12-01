@@ -1,5 +1,5 @@
 # coding=utf-8
-"""Regression tests for home-page query arguments and show actions."""
+"""Regression tests for home-page routing and query arguments."""
 
 from unittest.mock import Mock
 
@@ -66,6 +66,28 @@ async def test_home_renders_with_form_arguments(http_client, base_url, home_rend
     exceptions.assert_not_called()
 
 
+@pytest.mark.gen_test
+@pytest.mark.parametrize('method', ['GET', 'POST'])
+@pytest.mark.parametrize('route', ['settings', 'path-kwargs/', 'path.args', 'request', 'current_user', 'unknown-page'])
+async def test_non_callable_routes_render_page_fallback(http_client, base_url, home_render, monkeypatch, method, route):
+    """Handler data attributes must use the same fallback as unknown routes."""
+    template, exceptions = home_render
+    fallback = Mock()
+    fallback.render.return_value = '<main>Page fallback</main>'
+    monkeypatch.setattr('medusa.server.web.core.base.PageTemplate', Mock(return_value=fallback))
+    dispatch = Mock()
+    monkeypatch.setattr(Home, 'async_call', dispatch)
+    options = {'method': method}
+    if method == 'POST':
+        options['body'] = 'unused=value'
+
+    response = await http_client.fetch(base_url + '/home/' + route, **options)
+
+    assert response.code == 200
+    assert response.body == b'<main>Page fallback</main>'
+    fallback.render.assert_called_once_with()
+    template.render.assert_not_called()
+    dispatch.assert_not_called()
 SHOW_ACTIONS = ['refreshShow', 'togglePause', 'deleteShow', 'updateShow', 'subtitleShow']
 
 
