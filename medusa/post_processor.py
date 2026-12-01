@@ -19,6 +19,7 @@
 from __future__ import unicode_literals
 
 import fnmatch
+import logging
 import os
 import re
 import stat
@@ -63,6 +64,7 @@ from medusa.helpers import is_subtitle, verify_freespace
 from medusa.helpers.anidb import set_up_anidb_connection
 from medusa.helpers.ffmpeg import FfMpeg, FfprobeBinaryException
 from medusa.helpers.utils import generate
+from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_parser.parser import (
     InvalidNameException,
     InvalidShowException,
@@ -75,6 +77,9 @@ import rarfile
 from rarfile import Error as RarError, NeedFirstVolume
 
 from six import viewitems
+
+log = BraceAdapter(logging.getLogger(__name__))
+log.logger.addHandler(logging.NullHandler())
 
 # Most common language tags from IETF
 # https://datahub.io/core/language-codes#resource-ietf-language-tags
@@ -324,12 +329,16 @@ class PostProcessor(object):
     def _rar_basename(file_path, files):
         """Return the lowercase basename of the source rar archive if found."""
         videofile = os.path.basename(file_path)
-        rars = (x for x in files if os.path.isfile(x) and rarfile.is_rarfile(x))
-
-        for rar in rars:
+        for rar in files:
             try:
+                if not os.path.isfile(rar) or not rarfile.is_rarfile(rar):
+                    continue
                 content = rarfile.RarFile(rar).namelist()
             except NeedFirstVolume:
+                continue
+            except OSError as error:
+                log.warning('Unable to inspect file {name} for RAR archive contents: {error}. Skipping file.',
+                            {'name': rar, 'error': error})
                 continue
             except RarError as error:
                 logger.log(u'An error occurred while reading the following RAR file: {name}. '
