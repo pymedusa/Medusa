@@ -2354,7 +2354,9 @@ class Series(TV):
 
         if self.imdb_id and self.imdb_info.get('year'):
             control_value_dict = {'indexer': self.indexer, 'indexer_id': self.series_id}
-            new_value_dict = self.imdb_info
+            # Cached rows can retain IDs that no longer belong to this show's metadata.
+            new_value_dict = {key: value for key, value in viewitems(self.imdb_info)
+                              if key not in ('imdb_info_id', 'indexer', 'indexer_id')}
 
             main_db_con.upsert('imdb_info', new_value_dict, control_value_dict)
         else:
