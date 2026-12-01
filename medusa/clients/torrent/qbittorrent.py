@@ -101,7 +101,8 @@ class QBittorrentAPI(GenericClient):
             self.response = self.session.post(self.url, data=data, verify=app.TORRENT_VERIFY_CERT)
         except Exception as error:
             log.warning('{name}: Exception while trying to authenticate: {error}',
-                        {'name': self.name, 'error': error}, exc_info=1)
+                        {'name': self.name, 'error': error}, exc_info=False)
+            log.debug('{name}: Authentication failed', {'name': self.name}, exc_info=True)
             return None
 
         if self.response is None:
@@ -147,7 +148,8 @@ class QBittorrentAPI(GenericClient):
             self.response = self.session.post(self.url, data=data, verify=app.TORRENT_VERIFY_CERT)
         except Exception as error:
             log.warning('{name}: Exception while trying to authenticate: {error}',
-                        {'name': self.name, 'error': error}, exc_info=1)
+                        {'name': self.name, 'error': error}, exc_info=False)
+            log.debug('{name}: Authentication failed', {'name': self.name}, exc_info=True)
             return None
 
         # API v1.0.0 (qBittorrent v3.1.x and older)
@@ -156,7 +158,8 @@ class QBittorrentAPI(GenericClient):
                 self.response = self.session.get(self.host, verify=app.TORRENT_VERIFY_CERT)
             except Exception as error:
                 log.warning('{name}: Exception while trying to authenticate: {error}',
-                            {'name': self.name, 'error': error}, exc_info=1)
+                            {'name': self.name, 'error': error}, exc_info=False)
+                log.debug('{name}: Authentication failed', {'name': self.name}, exc_info=True)
                 return None
 
         self.session.cookies = self.response.cookies
