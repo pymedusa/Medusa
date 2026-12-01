@@ -49,6 +49,7 @@ from medusa.server.api.v2.base import (
 from medusa.show.recommendations.trakt import TraktPopular
 from medusa.subtitles import (
     name_from_code,
+    reset_provider_pool,
     subtitle_code_filter,
     wanted_languages
 )
@@ -552,6 +553,9 @@ class ConfigHandler(BaseRequestHandler):
         'subtitles.providerLogins.legendastv.pass': StringField(app, 'LEGENDASTV_PASS'),
         'subtitles.providerLogins.opensubtitles.user': StringField(app, 'OPENSUBTITLES_USER'),
         'subtitles.providerLogins.opensubtitles.pass': StringField(app, 'OPENSUBTITLES_PASS'),
+        'subtitles.providerLogins.opensubtitlescom.user': StringField(app, 'OPENSUBTITLESCOM_USER'),
+        'subtitles.providerLogins.opensubtitlescom.pass': StringField(app, 'OPENSUBTITLESCOM_PASS'),
+        'subtitles.providerLogins.opensubtitlescom.apiKey': StringField(app, 'OPENSUBTITLESCOM_APIKEY'),
     }
 
     def get(self, identifier, path_param=None):
@@ -631,6 +635,10 @@ class ConfigHandler(BaseRequestHandler):
 
         if ignored:
             log.warning('Config patch ignored {items!r}', {'items': ignored})
+
+        if 'subtitles' in accepted:
+            reset_provider_pool(
+                reset_opensubtitles_token='opensubtitlescom' in accepted['subtitles'].get('providerLogins', {}))
 
         # Recent shows are session state and are not stored in the config file.
         if any(key != 'recentShows' for key in accepted):
@@ -1396,6 +1404,11 @@ class DataGenerator(object):
             'providerLogins': {
                 'addic7ed': {'user': app.ADDIC7ED_USER, 'pass': app.ADDIC7ED_PASS},
                 'legendastv': {'user': app.LEGENDASTV_USER, 'pass': app.LEGENDASTV_PASS},
-                'opensubtitles': {'user': app.OPENSUBTITLES_USER, 'pass': app.OPENSUBTITLES_PASS}
+                'opensubtitles': {'user': app.OPENSUBTITLES_USER, 'pass': app.OPENSUBTITLES_PASS},
+                'opensubtitlescom': {
+                    'user': app.OPENSUBTITLESCOM_USER,
+                    'pass': app.OPENSUBTITLESCOM_PASS,
+                    'apiKey': app.OPENSUBTITLESCOM_APIKEY,
+                }
             }
         }

@@ -18,7 +18,8 @@ const state = {
     providerLogins: {
         addic7ed: { user: '', pass: '' },
         legendastv: { user: '', pass: '' },
-        opensubtitles: { user: '', pass: '' }
+        opensubtitles: { user: '', pass: '' },
+        opensubtitlescom: { user: '', pass: '', apiKey: '' }
     },
     services: [],
     stopAtFirst: null,
