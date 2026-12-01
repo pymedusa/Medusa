@@ -592,12 +592,13 @@ export default {
         async testTorrentClient() {
             const { clients } = this;
             const { torrents } = clients;
-            const { method, host, username, password } = torrents;
+            const { method, host, username, password, path } = torrents;
 
             this.clientsConfig.torrent[method].testStatus = MEDUSA.config.layout.loading;
 
             const params = {
                 torrent_method: method, // eslint-disable-line camelcase
+                torrent_path: path, // eslint-disable-line camelcase
                 host,
                 username,
                 password
