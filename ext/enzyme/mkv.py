@@ -201,11 +201,14 @@ class Track:
         lacing=None,  # @ReservedAssignment
         codec_id=None,
         codec_name=None,
+        language_ietf=None,
     ):
         self.type = type
         self.number = number
         self.name = name
         self.language = language
+        # LanguageBCP47 takes precedence over the legacy Language element when present.
+        self.language_ietf = language_ietf
         self.enabled = enabled
         self.default = default
         self.forced = forced
@@ -224,13 +227,9 @@ class Track:
         type = element.get("TrackType")  # @ReservedAssignment
         number = element.get("TrackNumber", 0)
         name = element.get("Name")
-        # the Matroska spec itself declares "eng" as this element's default (see Language in
-        # specs/matroska.xml) - encoders are allowed to omit it entirely for English tracks to
-        # save space, which is exactly what this looked like: a real-world mkv with a genuinely
-        # English embedded subtitle track and no Language element on it at all. ffprobe/ffmpeg's
-        # demuxer honors that spec default; enzyme's own spec parsing reads the "default"
-        # attribute into nothing, silently dropping to None for any track that omitted it.
+        # Matroska defaults an omitted legacy Language element to English.
         language = element.get("Language", "eng")
+        language_ietf = element.get("LanguageBCP47")
         enabled = bool(element.get("FlagEnabled", 1))
         default = bool(element.get("FlagDefault", 1))
         forced = bool(element.get("FlagForced", 0))
@@ -242,6 +241,7 @@ class Track:
             number=number,
             name=name,
             language=language,
+            language_ietf=language_ietf,
             enabled=enabled,
             default=default,
             forced=forced,
