@@ -485,7 +485,7 @@ def make_dirs(path):
             try:
                 log.debug(u"Folder {path} didn't exist, creating it",
                           {'path': path})
-                os.makedirs(path)
+                os.makedirs(path, exist_ok=True)
             except (OSError, IOError) as msg:
                 log.error(u'Failed creating {path} : {error!r}',
                           {'path': path, 'error': msg})
@@ -507,7 +507,13 @@ def make_dirs(path):
                 try:
                     log.debug(u"Folder {path} didn't exist, creating it",
                               {'path': sofar})
-                    os.mkdir(sofar)
+                    try:
+                        os.mkdir(sofar)
+                    except FileExistsError:
+                        # Another process may have created this directory after the check.
+                        if not os.path.isdir(sofar):
+                            raise
+                        continue
                     # use normpath to remove end separator,
                     # otherwise checks permissions against itself
                     chmod_as_parent(os.path.normpath(sofar))
