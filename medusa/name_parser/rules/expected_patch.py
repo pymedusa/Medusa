@@ -26,15 +26,28 @@ def build_expected_function(context_key):
         ret = []
         for search in context.get(context_key) or ():
             if search.startswith('re:'):
-                search = search[3:]
-                search = search.replace(' ', '-')
+                payload = search[3:]
+                # Optional canonical value + NUL + pattern (from Medusa flexible
+                # expected titles). Legacy bare patterns keep span-only matches.
+                if '\x00' in payload:
+                    value, pattern = payload.split('\x00', 1)
+                else:
+                    value, pattern = None, payload
+                pattern = pattern.replace(' ', '-')
                 matches = (
                     Rebulk()
-                    .regex(search, abbreviations=[dash], flags=re.IGNORECASE)
+                    .regex(pattern, abbreviations=[dash], flags=re.IGNORECASE)
                     .matches(input_string, context)
                 )
                 for match in matches:
-                    ret.append(match.span)
+                    if value is not None:
+                        ret.append({
+                            'start': match.start,
+                            'end': match.end,
+                            'value': value,
+                        })
+                    else:
+                        ret.append(match.span)
             else:
                 value = search
                 normalized_input = input_string
