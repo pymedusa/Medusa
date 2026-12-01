@@ -60,7 +60,7 @@ jobs:
         uv add --refresh -r requirements.txt
         uv add --refresh -r test_requirements.txt
     - name: Test with tox
-      run: uv run python setup.py test -a 'tests -vv --cov=medusa --cov-report=xml'
+      run: uv run python setup.py test -a 'tests -vv -n auto --cov=medusa --cov-report=xml'
     - name: Run Flake8
       run: uv run python setup.py test -a 'medusa --flake8 --cache-clear'
     - name: Upload coverage to Codecov
