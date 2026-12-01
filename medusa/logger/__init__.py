@@ -473,6 +473,9 @@ class LogLine(object):
         result = []
         found = False
         for logline in read_loglines(modification_time=start_timestamp):
+            # Standalone output without a timestamp cannot be placed in the context window.
+            if logline.timestamp is None:
+                continue
             if not found:
                 if logline.timestamp == self.timestamp and logline.message == self.message:
                     found = True
