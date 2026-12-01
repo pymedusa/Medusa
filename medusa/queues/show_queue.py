@@ -180,19 +180,22 @@ class ShowQueue(generic_queue.GenericQueue):
         if self.isBeingAdded(show):
             raise CantUpdateShowException(
                 '{show_name} is still being added,'
-                ' wait until it is finished before you update.'.format(show_name=show.name)
+                ' wait until it is finished before you update.'.format(show_name=show.name),
+                (show.indexer, show.series_id),
             )
 
         if self.isBeingUpdated(show):
             raise CantUpdateShowException(
                 '{show_name} is already being updated by Post-processor or manually started,'
-                " can't update again until it's done.".format(show_name=show.name)
+                " can't update again until it's done.".format(show_name=show.name),
+                (show.indexer, show.series_id),
             )
 
         if self.isInUpdateQueue(show):
             raise CantUpdateShowException(
                 '{show_name} is in process of being updated by Post-processor or manually started,'
-                " can't update again until it's done.".format(show_name=show.name)
+                " can't update again until it's done.".format(show_name=show.name),
+                (show.indexer, show.series_id),
             )
 
         queue_item_update_show = QueueItemUpdate(show) if season is None else QueueItemSeasonUpdate(show, season)
@@ -214,7 +217,7 @@ class ShowQueue(generic_queue.GenericQueue):
 
         running_full_rescan = self.isBeingRefreshed(show) and not self.current_item.local_only
         if running_full_rescan and not force:
-            raise CantRefreshShowException('This show is already being rescanned, not rescanning again.')
+            raise CantRefreshShowException('This show is already being rescanned, not rescanning again.', (show.indexer, show.series_id))
 
         if (self.isBeingUpdated(show) or self.isInUpdateQueue(show)) and not force:
             log.debug('A rescan was attempted but there is already an update queued or in progress.'
@@ -272,17 +275,18 @@ class ShowQueue(generic_queue.GenericQueue):
         return queue_item_obj
 
     def removeShow(self, show, full=False):
+        identifier = (getattr(show, 'indexer', None), getattr(show, 'indexerid', None))
         if show is None:
-            raise CantRemoveShowException('Failed removing show: Show does not exist')
+            raise CantRemoveShowException('Failed removing show: Show does not exist', identifier)
 
         if not hasattr(show, 'indexerid'):
-            raise CantRemoveShowException('Failed removing show: Show does not have an indexer id')
+            raise CantRemoveShowException('Failed removing show: Show does not have an indexer id', identifier)
 
         if self.isBeingRemoved(show):
-            raise CantRemoveShowException('[{!s}]: Show is already being removed'.format(show.series_id))
+            raise CantRemoveShowException('Show is already being removed', identifier)
 
         if self.isInRemoveQueue(show):
-            raise CantRemoveShowException('[{!s}]: Show is already queued to be removed'.format(show.series_id))
+            raise CantRemoveShowException('Show is already queued to be removed', identifier)
 
         # remove other queued actions for this show.
         for item in self.queue:
