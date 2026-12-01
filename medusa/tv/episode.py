@@ -2034,7 +2034,8 @@ class Episode(TV):
 
         try:
             airdate_ordinal = self.airdate.toordinal()
-            if airdate_ordinal < 1:
+            # Ordinal 1 is the placeholder for an unknown air date.
+            if airdate_ordinal <= 1:
                 return
 
             airdatetime = network_timezones.parse_date_time(airdate_ordinal, self.series.airs, self.series.network)
