@@ -1,6 +1,7 @@
 # coding=utf-8
 """Keep unencodable filenames from aborting post-processing or being deleted."""
 
+import errno
 import os
 import sqlite3
 from types import SimpleNamespace
@@ -78,7 +79,7 @@ def test_invalid_directory_or_resource_is_also_skipped(processing, invalid_part)
     result.output.encode('utf-8')
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='Raw non-UTF-8 filenames require a POSIX filesystem')
+@pytest.mark.skipif(os.name == 'nt', reason='Windows filenames do not preserve raw undecodable bytes')
 @pytest.mark.parametrize('force', [False, True])
 @pytest.mark.parametrize('selection', ['directory', 'file', 'resource'])
 @pytest.mark.parametrize('delete_on', [False, True])
@@ -87,7 +88,13 @@ def test_real_invalid_filename_survives_cleanup(processing, force, selection, de
     directory = processing.root / 'release'
     directory.mkdir()
     bad_bytes = os.fsencode(str(directory)) + b'/Example.S01E01.\xff.mkv'
-    with open(bad_bytes, 'wb') as stream:
+    try:
+        stream = open(bad_bytes, 'wb')
+    except OSError as error:
+        if error.errno == errno.EILSEQ:
+            pytest.skip('This filesystem rejects non-UTF-8 filenames')
+        raise
+    with stream:
         stream.write(b'original video')
     good = directory / 'Example.S01E02.mkv'
     good.write_bytes(b'other video')
