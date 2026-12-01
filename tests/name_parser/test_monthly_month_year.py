@@ -265,6 +265,68 @@ def test_compact_scene_alias_month_year(release_name, expected_date, expected_ti
     assert 'episode' not in result
 
 
+def test_compact_alias_requires_air_by_date_context(monkeypatch, create_tvshow):
+    """Without air_by_date, a configured SN alias must not become January 2024."""
+    from medusa.scene_exceptions import TitleException
+
+    series = create_tvshow(name='Show Name', indexerid=99)
+    series._aliases = {
+        TitleException(title='SN', season=-1, indexer=1, series_id=99, custom=True),
+    }
+    monkeypatch.setattr(app, 'showList', [series])
+
+    result = guessit_parser.guessit('SN-01-24', cached=False)
+    assert result.get('date') is None
+    assert result.get('date_precision') is None
+
+
+def test_compact_alias_does_not_consume_anime_absolute_range(monkeypatch, create_tvshow):
+    """Anime absolute ranges must survive even when SN is a scene alias."""
+    from medusa.scene_exceptions import TitleException
+
+    series = create_tvshow(name='Show Name', indexerid=99)
+    series._aliases = {
+        TitleException(title='SN', season=-1, indexer=1, series_id=99, custom=True),
+    }
+    monkeypatch.setattr(app, 'showList', [series])
+
+    result = guessit_parser.guessit(
+        '[Group] SN - 01-24 [1080p]',
+        dict(air_by_date=True, show_type='anime'),
+        cached=False,
+    )
+    assert result.get('date') is None
+    assert result.get('date_precision') is None
+    absolute = result.get('absolute_episode')
+    assert isinstance(absolute, list)
+    assert absolute[0] == 1
+    assert absolute[-1] == 24
+
+
+def test_bare_name_parser_reparses_numeric_month_after_air_by_date_series(create_tvshow, monkeypatch):
+    """RSS/PP-style NameParser() must adopt air_by_date after series discovery."""
+    from medusa.name_parser.parser import NameParser
+
+    series = create_tvshow(name='Show Name', lang='fr')
+    series.air_by_date = 1
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: series)
+    monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
+    monkeypatch.setattr(
+        NameParser,
+        '_parse_air_by_date',
+        lambda self, result: ([7], [1]),
+    )
+
+    result = NameParser().parse(
+        'Show.Name.05.2016.HDTV.x264-GROUP', cache_result=False, use_cache=False,
+    )
+    assert result.series is series
+    assert result.air_date == date(2016, 5, 1)
+    assert result.date_precision == 'month'
+    assert result.season_number == 1
+    assert result.episode_numbers == [7]
+
+
 def test_compact_alias_does_not_parse_glued_episode_number(monkeypatch, create_tvshow):
     from medusa.scene_exceptions import TitleException
 
@@ -649,6 +711,9 @@ def test_name_parser_cache_separates_air_by_date_context(monkeypatch):
     # Title ending with a month name: the explicit SxxExx is the episode
     ('Life.on.Mars.2008.S01E05.720p.HDTV.x264-GROUP', 1, 5),
     ('Show.Name.Mai.2016.S01E05.HDTV.x264-GROUP', 1, 5),
+    # Bare E05 / Episode 5 are explicit even without the SxxExx tag
+    ('Life.on.Mars.2008.E05.720p.HDTV.x264-GROUP', 2008, 5),
+    ('Life.on.Mars.2008.Episode.5.HDTV.x264-GROUP', 2008, 5),
     # Month/year only in an ancestor folder: the file name numbering wins
     ('/tv/Show Name/Show Name Mai 2016/Show.Name.S01E05.HDTV.x264-GROUP.mkv', 1, 5),
     (r'M:\media\tv\Show Name\Show Name 05.2016\Show.Name.1x05.HDTV.x264-GROUP.mkv', 1, 5),
@@ -666,6 +731,17 @@ def test_explicit_episode_without_season_keeps_ancestor_month_out():
     result = guessit_parser.guessit('/tv/Show Name/Show Name Mai 2016/Show.Name.E05.HDTV.mkv', cached=False)
     assert result.get('date') is None
     assert result.get('date_precision') is None
+    assert result.get('episode') == 5
+
+
+def test_episode_title_month_name_does_not_override_explicit_numbering():
+    """S01E05 titled "May" must stay S01E05, not become 2024-05-05."""
+    result = guessit_parser.guessit(
+        'Show.Name.2024.S01E05.May.HDTV.x264-GROUP', cached=False,
+    )
+    assert result.get('date') is None
+    assert result.get('date_precision') is None
+    assert result.get('season') == 1
     assert result.get('episode') == 5
 
 

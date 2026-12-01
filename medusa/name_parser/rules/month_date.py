@@ -286,6 +286,10 @@ def _explicit_episode_matches(episodes, seasons):
     and may well be the month of a monthly pack. Episodes glued to a year-like
     season are dash monthly packs mis-parsed as SxxExx (``(02-2021)``). Every
     other episode (``S01E05``, ``1x05``, ``E05``, ``Episode 5``) is explicit.
+
+    Keyword-numbered episodes stay explicit even when they sit next to a
+    year-like season token (``Life.on.Mars.2008.E05``): the adjacent-year
+    exclusion only applies to bare numeric episodes from dash monthly packs.
     """
     year_seasons = [
         season for season in seasons or []
@@ -294,6 +298,9 @@ def _explicit_episode_matches(episodes, seasons):
     explicit = []
     for episode in episodes or []:
         if 'weak-episode' in (episode.tags or []):
+            continue
+        if _is_keyword_numbered(episode):
+            explicit.append(episode)
             continue
         if any(_matches_are_adjacent(episode, season) for season in year_seasons):
             continue
@@ -324,19 +331,28 @@ def _search_segments(regex, segments, sxxexx_matches, allow_sxxexx=False, explic
     belongs to.
 
     Segments are visited from the file name up to its ancestor folders. A
-    segment that states explicit episode numbering but has no month/year token
-    stops the search: a date in an ancestor folder must never override the
-    numbering of the file name (Show Mai 2016/Show.S01E05.mkv).
+    segment that states explicit episode numbering (``S01E05``, ``E05``,
+    ``Episode 5``) stops month-only searches on that segment and its
+    ancestors: a date must never override that numbering. Full-date searches
+    (``allow_sxxexx=True``) may still convert the same segment when a genuine
+    ``DD MonthName YYYY`` is present.
 
     :param regex: compiled pattern, or a ``finder(segment)`` callable.
     """
     find = getattr(regex, 'search', regex)
     for offset, segment in segments:
+        has_explicit = bool(
+            explicit_matches and _segment_has_sxxexx(explicit_matches, offset, segment)
+        )
+        # Month-only conversion must not rewrite a segment that already numbers
+        # the episode. Full-date conversion keeps the intentional override.
+        if has_explicit and not allow_sxxexx:
+            break
         if allow_sxxexx or not _segment_has_sxxexx(sxxexx_matches, offset, segment):
             found = find(segment)
             if found:
                 return offset, segment, found
-        if explicit_matches and _segment_has_sxxexx(explicit_matches, offset, segment):
+        if has_explicit:
             break
     return None, None, None
 
@@ -563,8 +579,15 @@ class CreateDateFromMonthYearRelease(Rule):
         # --- Pattern 0b: compact scene-alias + MM + YYYY / MM-YY --------------
         # "SN04-2022" / "SN-01-24" when SN is a show scene exception
         # (GuessIt expected_title), not a hardcoded release tag.
+        # Same air-by-date opt-in and anime-absolute guards as Patterns 2/2b:
+        # without them a configured SN alias can turn anime ranges into January.
+        allow_numeric_month_year = bool(context.get('air_by_date'))
         compact_re = _compact_alias_month_year_re(context.get('expected_title'))
-        if compact_re:
+        if (
+            compact_re
+            and allow_numeric_month_year
+            and (not has_anime_absolute or season_looks_like_year)
+        ):
             offset, segment, glued = _search_segments(
                 compact_re, segments, sxxexx_matches, explicit_matches=explicit_episodes,
             )
@@ -637,7 +660,6 @@ class CreateDateFromMonthYearRelease(Rule):
         # Numeric MM.YYYY / YYYY.MM is ambiguous with S2016E05: only convert when
         # the caller has identified an air-by-date series. Unknown / non–air-by-date
         # keeps develop GuessIt season/episode numbering.
-        allow_numeric_month_year = bool(context.get('air_by_date'))
         if allow_numeric_month_year and (not has_anime_absolute or season_looks_like_year):
             offset, segment, numeric = _search_numeric_month_year_segments(
                 segments, sxxexx_matches,
@@ -729,8 +751,11 @@ class CreateDateFromMonthYearRelease(Rule):
                 return _safe_removes(matches, to_remove), to_append
 
         # --- Pattern 3: day + month name in episode_title, year elsewhere ------
+        # Only for weak/bare episode numbers. Explicit S01E05 / E05 / Episode 5
+        # with an episode title that happens to be a month name must keep the
+        # numbering (e.g. S01E05 titled "May").
         episode_titles = matches.named('episode_title')
-        if years and episodes and episode_titles:
+        if years and episodes and episode_titles and not explicit_episodes:
             year = _single_int(years[0].value)
             day = _single_int(episodes[0].value)
             month_title = episode_titles[0]

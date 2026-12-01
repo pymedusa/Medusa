@@ -426,6 +426,26 @@ class NameParser(object):
         series_obj = None if search_series and self.series and search_series.indexerid != self.series.indexerid else search_series
         result.series = series_obj or self.series
 
+        # RSS and post-processing start with a bare NameParser(), so numeric
+        # MM.YYYY stays disabled until the series is known. Once title
+        # resolution identifies an air-by-date series, reparse with that
+        # GuessIt context. air_by_date remains independent of series identity
+        # and of the cache key used below.
+        if (
+            result.series
+            and result.series.air_by_date
+            and not self.air_by_date
+            and not self.naming_pattern
+        ):
+            return NameParser(
+                series=result.series,
+                try_indexers=self.try_indexers,
+                naming_pattern=self.naming_pattern,
+                parse_method=self.show_type,
+                allow_multi_season=self.allow_multi_season,
+                air_by_date=True,
+            )._parse_string(name)
+
         # if this is a naming pattern test or result doesn't have a show object then return best result
         if not result.series or self.naming_pattern:
             return result
