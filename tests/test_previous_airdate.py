@@ -56,12 +56,12 @@ def freeze(monkeypatch, instant, local_zone):
             return now.astimezone(zone) if zone else now.replace(tzinfo=None)
     monkeypatch.setattr(updater, 'date', FrozenDate)
     monkeypatch.setattr(updater, 'datetime', FrozenDatetime)
-    monkeypatch.setattr(updater, 'app_timezone', local)
     monkeypatch.setattr(network_timezones, 'app_timezone', local)
     monkeypatch.setattr(series_module, 'datetime', SimpleNamespace(date=FrozenDate, datetime=FrozenDatetime))
     networks = {'Test Network': 'America/Los_Angeles'}
     monkeypatch.setattr(updater, 'network_dict', networks)
     monkeypatch.setattr(network_timezones, 'network_dict', networks)
+    monkeypatch.setattr(network_timezones, 'missing_network_timezones', set())
     monkeypatch.setattr(updater, 'update_network_dict', Mock(side_effect=AssertionError('No live network lookups')))
 
 
@@ -77,6 +77,9 @@ CASES = [
     ('utc-before-pacific-finish', '2026-11-30T08:59:00+00:00', 'UTC', '2026-11-30', '12:00 AM', 'Test Network', 0, False),
     ('utc-at-pacific-finish', '2026-11-30T09:00:00+00:00', 'UTC', '2026-11-30', '12:00 AM', 'Test Network', 0, True),
     ('summer-pacific-to-utc', '2026-07-15T08:00:00+00:00', 'UTC', '2026-07-15', '12:00 AM', 'Test Network', 0, True),
+    ('fall-back-runtime', '2026-11-01T09:30:00+00:00', 'America/Los_Angeles', '2026-11-01', '1:30 AM', 'Test Network', 0, True),
+    ('spring-gap-still-airing', '2026-03-08T11:29:00+00:00', 'UTC', '2026-03-08', '2:30 AM', 'Test Network', 0, False),
+    ('spring-gap-finished', '2026-03-08T11:30:00+00:00', 'UTC', '2026-03-08', '2:30 AM', 'Test Network', 0, True),
     ('offset-delay-not-yet', '2026-11-30T02:59:00-08:00', 'America/Los_Angeles', '2026-11-30', '12:00 AM', 'Test Network', 2, False),
     ('offset-delay-finished', '2026-11-30T03:00:00-08:00', 'America/Los_Angeles', '2026-11-30', '12:00 AM', 'Test Network', 2, True),
     ('negative-offset-early-search', '2026-11-29T23:00:00-08:00', 'America/Los_Angeles', '2026-11-30', '12:00 AM', 'Test Network', -2, True),
@@ -120,17 +123,40 @@ def test_previous_episode_includes_finished_midnight_release(database, monkeypat
     ('2026-11-30T08:00:00+00:00', 'UTC', 'America/Los_Angeles', '11:00 PM', '2026-11-29', True),
     ('2026-11-29T23:00:00-08:00', 'America/Los_Angeles', 'Asia/Tokyo', '12:00 AM', '2026-11-30', True),
     ('2026-11-29T23:00:00-08:00', 'America/Los_Angeles', 'America/Los_Angeles', '12:00 AM', '2026-11-30', False),
+    ('2026-11-01T08:29:00+00:00', 'America/Los_Angeles', 'America/Los_Angeles', '1:30 AM', '2026-11-01', False),
+    ('2026-11-01T08:30:00+00:00', 'America/Los_Angeles', 'America/Los_Angeles', '1:30 AM', '2026-11-01', True),
+    ('2026-11-01T09:15:00+00:00', 'America/Los_Angeles', 'America/Los_Angeles', '1:30 AM', '2026-11-01', True),
+    ('2026-03-08T10:29:00+00:00', 'UTC', 'America/Los_Angeles', '2:30 AM', '2026-03-08', False),
+    ('2026-03-08T10:30:00+00:00', 'UTC', 'America/Los_Angeles', '2:30 AM', '2026-03-08', True),
+    ('2026-03-29T01:14:00+00:00', 'UTC', 'America/Nuuk', '11:15 PM', '2026-03-28', False),
+    ('2026-03-29T01:15:00+00:00', 'UTC', 'America/Nuuk', '11:15 PM', '2026-03-28', True),
+    ('2026-10-03T15:44:00+00:00', 'UTC', 'Australia/Lord_Howe', '2:15 AM', '2026-10-04', False),
+    ('2026-10-03T15:45:00+00:00', 'UTC', 'Australia/Lord_Howe', '2:15 AM', '2026-10-04', True),
+    ('2026-11-30T09:29:00+00:00', 'Asia/Tokyo', 'Invalid/Zone', '6:30 PM', '2026-11-30', False),
+    ('2026-11-30T09:30:00+00:00', 'Asia/Tokyo', 'Invalid/Zone', '6:30 PM', '2026-11-30', True),
 ])
 def test_previous_date_uses_network_airtime(database, monkeypatch, instant, zone, network_zone, airs, airdate, expected):
     """Compare network airtimes across calendar dates and timezones."""
     freeze(monkeypatch, instant, zone)
     network_timezones.network_dict['Test Network'] = network_zone
     latest = date.fromisoformat(airdate).toordinal()
-    old = date(2026, 11, 23).toordinal()
+    old = latest - 7
     database.executemany('INSERT INTO tv_episodes VALUES (1, 12, 1, ?, ?, ?)',
                          [(1, old, common.DOWNLOADED), (2, latest, common.WANTED)])
     show = make_series(airs=airs)
     assert show.prev_episode() == (latest if expected else old)
+
+
+@pytest.mark.parametrize('day,airs,zone', [
+    (date.min, '12:00 AM', 'Asia/Tokyo'),
+    (date.max, '11:59 PM', 'America/Los_Angeles'),
+])
+def test_parse_airtime_at_date_limits(monkeypatch, day, airs, zone):
+    """Keep boundary dates representable even when converting to UTC would overflow."""
+    monkeypatch.setattr(network_timezones, 'network_dict', {'Test Network': zone})
+    result = network_timezones.parse_date_time(day.toordinal(), airs, 'Test Network')
+    assert result.date() == day
+    assert result.tzinfo == tz.gettz(zone)
 
 
 def make_series(airs='12:00 AM', indexer=1, series_id=12):

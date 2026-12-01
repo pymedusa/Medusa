@@ -5,7 +5,7 @@ from __future__ import unicode_literals
 import logging
 import threading
 from builtins import object
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from math import ceil
 
 from medusa import app, common
@@ -14,7 +14,6 @@ from medusa.helper.common import try_int
 from medusa.helper.exceptions import MultipleShowObjectsException
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import (
-    app_timezone,
     network_dict,
     parse_date_time,
     update_network_dict,
@@ -54,7 +53,7 @@ class EpisodeUpdater(object):
             log.debug('Using an airdate offset of {min_offset_show} as we found show(s) with an airdate'
                       ' offset configured.', {'min_offset_show': min_offset_show[0]['min_offset']})
 
-        cur_time = datetime.now(app_timezone)
+        cur_time = datetime.now(timezone.utc)
 
         cur_date = (
             date.today() + timedelta(days=1 if network_dict else 2) + timedelta(days=additional_search_offset)
@@ -98,9 +97,9 @@ class EpisodeUpdater(object):
             cur_ep = series_obj.get_episode(db_episode['season'], db_episode['episode'])
 
             if series_obj.airs and series_obj.network:
-                # This is how you assure it is always converted to local time
                 show_air_time = parse_date_time(db_episode['airdate'], series_obj.airs, series_obj.network)
-                end_time = show_air_time.astimezone(app_timezone) + timedelta(minutes=try_int(series_obj.runtime, 60))
+                # Runtime and search offsets are elapsed time, including across clock changes.
+                end_time = show_air_time.astimezone(timezone.utc) + timedelta(minutes=try_int(series_obj.runtime, 60))
 
                 if series_obj.airdate_offset != 0:
                     log.debug(

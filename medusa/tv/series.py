@@ -1865,12 +1865,11 @@ class Series(TV):
         now = datetime.datetime.now(network_timezones.app_timezone)
         if not self.airs or not self.network:
             return now.date().toordinal()
-        # Parsing also loads the network timezone table when it is not cached yet.
-        airtime = network_timezones.parse_date_time(now.date().toordinal(), self.airs, self.network)
+        airtime = network_timezones.parse_airtime(self.airs, self.network)
         cutoff = now.astimezone(airtime.tzinfo).date().toordinal()
-        if cutoff != airtime.toordinal():
-            airtime = network_timezones.parse_date_time(cutoff, self.airs, self.network)
-        if airtime > now:
+        now_timestamp = now.timestamp()
+        # A forward clock change can push even yesterday's scheduled airtime past midnight.
+        while network_timezones.airtime_on_date(cutoff, airtime).timestamp() > now_timestamp:
             cutoff -= 1
         return cutoff
 
