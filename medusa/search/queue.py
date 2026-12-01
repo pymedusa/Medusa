@@ -17,7 +17,7 @@ from builtins import str
 from medusa import app, common, db, failed_history, helpers, history, ui, ws
 from medusa.common import DOWNLOADED, SNATCHED, SNATCHED_BEST, SNATCHED_PROPER, SUBTITLED
 from medusa.helper.common import enabled_providers
-from medusa.helper.exceptions import AuthException, ex
+from medusa.helper.exceptions import AuthException, DownloadClientSubmissionTimeout, ex
 from medusa.helpers import pretty_file_size
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_parser.parser import InvalidNameException, InvalidShowException, NameParser
@@ -520,6 +520,11 @@ class SnatchQueueItem(generic_queue.QueueItem):
 
             # give the CPU a break
             time.sleep(common.cpu_presets[app.CPU_PRESET])
+
+        except DownloadClientSubmissionTimeout as error:
+            self.success = False
+            log.warning('Unable to confirm snatch for {name}: {error}', {'name': result.name, 'error': error})
+            ui.notifications.message('Download submission timed out', str(error))
 
         except Exception:
             self.success = False
