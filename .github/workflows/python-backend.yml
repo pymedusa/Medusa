@@ -8,6 +8,25 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+    paths:
+      - '.github/workflows/python-backend.yml'
+      - 'medusa/**'
+      - 'ext/**'
+      - 'ext3/**'
+      - 'lib/**'
+      - 'lib3/**'
+      - 'tests/**'
+      - '*.py'
+      - '*requirements*.txt'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'setup.cfg'
+      - 'tox.ini'
+      - 'pytest.ini'
+      - '.flake8'
+      - '.coveragerc'
+      - '.codecov.yml'
+      - 'MANIFEST.in'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
