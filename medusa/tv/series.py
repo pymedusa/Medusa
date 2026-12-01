@@ -273,7 +273,7 @@ class Series(TV):
 
         other_show = Show.find_by_id(app.showList, self.indexer, self.series_id)
         if other_show is not None:
-            raise MultipleShowObjectsException("Can't create a show if it already exists")
+            raise MultipleShowObjectsException("Can't create a show if it already exists", (self.indexer, self.series_id))
 
         self._load_from_db()
 
