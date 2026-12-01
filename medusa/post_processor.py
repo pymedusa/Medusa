@@ -70,6 +70,7 @@ from medusa.name_parser.parser import (
 )
 from medusa.show import naming
 from medusa.subtitles import from_code, from_ietf_code, get_subtitles_dir
+from medusa.tv import series as tv_series
 
 import rarfile
 from rarfile import Error as RarError, NeedFirstVolume
@@ -1318,7 +1319,7 @@ class PostProcessor(object):
         # If we do it earlier, then when processing fails, it won't try again.
         if sql_l:
             main_db_con = db.DBConnection()
-            results = main_db_con.mass_action(sql_l)
+            results = tv_series.commit_episode_changes(main_db_con, sql_l, [ep_obj.series])
             if results and all(result is not None for result in results):
                 # Refresh open UIs only after all processed episodes have been saved.
                 for episode_data in episode_updates:
