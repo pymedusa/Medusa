@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import smtplib
+import ssl
 from builtins import object
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -362,7 +363,12 @@ class Notifier(object):
             }
         )
         try:
-            srv = smtplib.SMTP(host, int(port))
+            port = int(port)
+            implicit_tls = port == 465
+            if implicit_tls:
+                srv = smtplib.SMTP_SSL(host, port, context=ssl.create_default_context())
+            else:
+                srv = smtplib.SMTP(host, port)
         except Exception as error:
             log.warning('Exception generated while sending e-mail: {0}', error)
             # logger.log(traceback.format_exc(), logger.DEBUG)
@@ -375,9 +381,9 @@ class Notifier(object):
             if use_tls in ('1', True) or (user and pwd):
                 log.debug('Sending initial EHLO command!')
                 srv.ehlo()
-            if use_tls in ('1', True):
+            if use_tls in ('1', True) and not implicit_tls:
                 log.debug('Sending STARTTLS command!')
-                srv.starttls()
+                srv.starttls(context=ssl.create_default_context())
                 srv.ehlo()
             if user and pwd:
                 log.debug('Sending LOGIN command!')
@@ -389,6 +395,8 @@ class Notifier(object):
         except Exception as error:
             self.last_err = '{0}'.format(error)
             return False
+        finally:
+            srv.close()
 
     @classmethod
     def _parse_name(cls, ep_name):
