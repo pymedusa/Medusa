@@ -21,8 +21,10 @@
 """Create a test database for testing."""
 from __future__ import unicode_literals
 
+import atexit
 import os.path
 import shutil
+import tempfile
 import unittest
 
 from configobj import ConfigObj
@@ -37,7 +39,10 @@ from six import text_type
 # =================
 #  test globals
 # =================
-TEST_DIR = os.path.abspath(os.path.dirname(__file__))
+SOURCE_DIR = os.path.abspath(os.path.dirname(__file__))
+# Every pytest process needs its own writable directories, including during collection.
+TEST_DIR = tempfile.mkdtemp(prefix="medusa-legacy-tests-")
+atexit.register(shutil.rmtree, TEST_DIR, ignore_errors=True)
 TEST_DB_NAME = "application.db"
 TEST_CACHE_DB_NAME = "cache.db"
 TEST_FAILED_DB_NAME = "failed.db"
@@ -91,7 +96,7 @@ app.newznabProviderList = NewznabProvider.get_providers_list(
 )
 app.providerList = providers.make_provider_list()
 
-app.PROG_DIR = os.path.abspath(os.path.join(TEST_DIR, '..'))
+app.PROG_DIR = os.path.abspath(os.path.join(SOURCE_DIR, '..'))
 app.DATA_DIR = TEST_DIR
 app.CONFIG_FILE = os.path.join(app.DATA_DIR, "config.ini")
 app.CFG = ConfigObj(app.CONFIG_FILE)
