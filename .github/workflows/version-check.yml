@@ -7,6 +7,8 @@ on:
   push:
     branches: [ master, develop ]
   pull_request:
+    # Keep this required check unfiltered so unrelated PRs can still merge.
+    # Release PRs must also be checked when a version bump is missing.
     branches: [ master, develop ]
 
 concurrency:

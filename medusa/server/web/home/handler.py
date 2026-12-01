@@ -24,8 +24,10 @@ from medusa.clients.nzb import (
 from medusa.common import cpu_presets
 from medusa.helper.exceptions import (
     AnidbAdbaConnectionException,
+    CantFindShowException,
+    CantRefreshShowException,
+    CantRemoveShowException,
     CantUpdateShowException,
-    ex,
 )
 from medusa.helpers.anidb import get_release_groups_for_anime
 from medusa.indexers.utils import indexer_name_to_id
@@ -690,10 +692,12 @@ class Home(WebRoot):
     def togglePause(self, showslug=None):
         # @TODO: Replace with PUT to update the state var /api/v2/show/{id}
         identifier = SeriesIdentifier.from_slug(showslug)
-        error, series_obj = Show.pause(identifier.indexer.slug, identifier.id)
-
-        if error is not None:
-            return self._genericMessage('Error', error)
+        if identifier is None:
+            return self._genericMessage('Error', 'Invalid show ID')
+        try:
+            series_obj = Show.pause(identifier.indexer.id, identifier.id)
+        except CantFindShowException as error:
+            return self._genericMessage('Error', str(error))
 
         ui.notifications.message('{show} has been {state}'.format
                                  (show=series_obj.name, state='paused' if series_obj.paused else 'resumed'))
@@ -703,20 +707,21 @@ class Home(WebRoot):
     # TODO: Move to apiv2
     def deleteShow(self, showslug=None, full=0):
         # @TODO: Replace with DELETE to delete the show resource /api/v2/show/{id}
-        if showslug:
-            identifier = SeriesIdentifier.from_slug(showslug)
-            error, series_obj = Show.delete(identifier.indexer.slug, identifier.id, full)
+        identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
+            return self._genericMessage('Error', 'Invalid show ID')
+        try:
+            series_obj = Show.delete(identifier.indexer.id, identifier.id, full)
+        except (CantFindShowException, CantRemoveShowException) as error:
+            return self._genericMessage('Error', str(error))
 
-            if error is not None:
-                return self._genericMessage('Error', error)
+        ui.notifications.message('{show} has been {state} {details}'.format(
+            show=series_obj.name,
+            state='trashed' if app.TRASH_REMOVE_SHOW else 'deleted',
+            details='(with all related media)' if full else '(media untouched)',
+        ))
 
-            ui.notifications.message('{show} has been {state} {details}'.format(
-                show=series_obj.name,
-                state='trashed' if app.TRASH_REMOVE_SHOW else 'deleted',
-                details='(with all related media)' if full else '(media untouched)',
-            ))
-
-            time.sleep(cpu_presets[app.CPU_PRESET])
+        time.sleep(cpu_presets[app.CPU_PRESET])
 
         # Remove show from 'RECENT SHOWS' in 'Shows' menu
         app.SHOWS_RECENT = [show for show in app.SHOWS_RECENT if show['showSlug'] != showslug]
@@ -725,37 +730,37 @@ class Home(WebRoot):
     def refreshShow(self, showslug=None):
         # @TODO: Replace with status=refresh from PATCH /api/v2/show/{id}
         identifier = SeriesIdentifier.from_slug(showslug)
-        error, series_obj = Show.refresh(identifier.indexer.slug, identifier.id, force=True)
+        if identifier is None:
+            return self._genericMessage('Error', 'Invalid show ID')
 
-        # This is a show validation error
-        if error is not None and series_obj is None:
-            return self._genericMessage('Error', error)
-
-        # This is a rescan error
-        if error is not None:
-            ui.notifications.error('Unable to rescan this show.', error)
+        try:
+            Show.refresh(identifier.indexer.id, identifier.id, force=True)
+        except CantFindShowException as error:
+            return self._genericMessage('Error', str(error))
+        except CantRefreshShowException as error:
+            ui.notifications.error('Unable to rescan this show.', str(error))
 
         time.sleep(cpu_presets[app.CPU_PRESET])
 
-        return self.redirect('/home/displayShow?showslug={series_obj.slug}'.format(series_obj=series_obj))
+        return self.redirect('/home/displayShow?showslug={0}'.format(identifier.slug))
 
     # TODO: Move to apiv2
     def updateShow(self, showslug=None):
         # @TODO: Replace with status=update or status=updating from PATCH /api/v2/show/{id}
-        if showslug is None:
+        identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
             return self._genericMessage('Error', 'Invalid show ID')
 
-        identifier = SeriesIdentifier.from_slug(showslug)
-        series_obj = Series.find_by_identifier(identifier)
-
-        if series_obj is None:
-            return self._genericMessage('Error', 'Unable to find the specified show')
+        try:
+            series_obj = Show.validate_indexer_id(identifier.indexer.id, identifier.id)
+        except CantFindShowException as error:
+            return self._genericMessage('Error', str(error))
 
         # force the update
         try:
             app.show_queue_scheduler.action.updateShow(series_obj)
         except CantUpdateShowException as e:
-            ui.notifications.error('Unable to update this show.', ex(e))
+            ui.notifications.error('Unable to update this show.', str(e))
 
         # just give it some time
         time.sleep(cpu_presets[app.CPU_PRESET])
@@ -764,14 +769,14 @@ class Home(WebRoot):
 
     # TODO: Move to apiv2
     def subtitleShow(self, showslug=None):
-        if showslug is None:
+        identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
             return self._genericMessage('Error', 'Invalid show ID')
 
-        identifier = SeriesIdentifier.from_slug(showslug)
-        series_obj = Series.find_by_identifier(identifier)
-
-        if series_obj is None:
-            return self._genericMessage('Error', 'Unable to find the specified show')
+        try:
+            series_obj = Show.validate_indexer_id(identifier.indexer.id, identifier.id)
+        except CantFindShowException as error:
+            return self._genericMessage('Error', str(error))
 
         # search and download subtitles
         app.show_queue_scheduler.action.download_subtitles(series_obj)
