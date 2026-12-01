@@ -62,6 +62,7 @@ def get_trakt_show_collection(trakt_list, limit=None):
         return tv.anticipated_shows(limit=limit, extended='full,images')
     except (TraktException, RequestException, JSONDecodeError) as error:
         log.warning('Unable to get trakt list {trakt_list}: {error!r}', {'trakt_list': trakt_list, 'error': error})
+        raise
 
 
 def create_show_structure(show_obj):
