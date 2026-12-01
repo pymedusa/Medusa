@@ -73,6 +73,10 @@ export default {
         restart() {
             const { general, shutdown, systemPid } = this;
             const { defaultPage } = general;
+            // The existing client still points at the running server's web root.
+            // Only polling and navigation should use the root applied after restart.
+            const webRoot = (general.webRoot || '').replace(/^\/+|\/+$/g, '');
+            const restartBase = webRoot ? `/${webRoot}/` : '/';
 
             if (shutdown) {
                 return this.shutdownMedusa();
@@ -80,7 +84,7 @@ export default {
 
             const checkIsAlive = setInterval(() => {
                 // @TODO: Move to API
-                this.client.apiRoute.get('home/is_alive/')
+                this.client.apiRoute.get('home/is_alive/', { baseURL: restartBase })
                     .then(({ data }) => {
                         const { pid } = data;
                         if (!pid) {
@@ -93,7 +97,7 @@ export default {
                             clearInterval(checkIsAlive);
                             this.status = 'restarted';
                             setTimeout(() => {
-                                window.location.href = defaultPage + '/';
+                                window.location.href = `${restartBase}${defaultPage}/`;
                             }, 5000);
                         }
                     })
