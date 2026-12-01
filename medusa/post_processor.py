@@ -395,15 +395,21 @@ class PostProcessor(object):
             new_extension = 'nfo-orig'
 
         elif is_subtitle(filepath):
-            split_path = filepath.rsplit('.', 2)
-            # len != 3 means we have a subtitle without language
-            if len(split_path) == 3:
-                sub_code = split_path[1]
+            split_path = os.path.basename(filepath).rsplit('.', 3)
+            if len(split_path) >= 3:
+                sub_code = split_path[-2]
+                marker = ''
+                # Both markers are also language codes, so require a preceding language.
+                if sub_code.lower() in ('hi', 'sdh') and len(split_path) == 4:
+                    language = split_path[-3].lower().replace('_', '-')
+                    if from_code(language, unknown='') or from_ietf_code(language, unknown=''):
+                        marker = '.' + sub_code
+                        sub_code = split_path[-3]
                 code = sub_code.lower().replace('_', '-')
                 if from_code(code, unknown='') or from_ietf_code(code, unknown=''):
                     code = LANGUAGE_TAGS.get(code, code)
-                    new_extension = code + '.' + extension
-                    extension = sub_code + '.' + extension
+                    new_extension = code + marker.lower() + '.' + extension
+                    extension = sub_code + marker + '.' + extension
 
         # rename file with new basename
         if new_basename:
