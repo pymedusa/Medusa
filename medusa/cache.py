@@ -7,12 +7,14 @@ import importlib
 import logging
 import os
 from datetime import timedelta
+from threading import Lock
 
 from diskcache import Cache as DiskCache
 
 from dogpile.cache import register_backend
 from dogpile.cache.api import CacheBackend, NO_VALUE
-from dogpile.cache.backends.file import AbstractFileLock
+from dogpile.cache.backends.file import AbstractFileLock, DBMBackend
+from dogpile.cache.backends.memory import MemoryBackend
 from dogpile.cache.region import make_region
 from dogpile.util.readwrite_lock import ReadWriteMutex
 
@@ -55,6 +57,64 @@ recommended_series_cache = make_region()
 # Some of the show titles that are used as keys, contain unicode encoded characters. We need to encode them to
 # bytestrings to be able to use them as keys in dogpile.
 anidb_cache = make_region()
+
+
+class AnidbDBMBackend(DBMBackend):
+    """Keep optional AniDB lookups usable when their DBM storage fails."""
+
+    def __init__(self, arguments):
+        self._memory = None
+        self._storage_lock = Lock()
+        super(AnidbDBMBackend, self).__init__(arguments)
+
+    def _use_memory(self, error):
+        self._memory = MemoryBackend({})
+        log.warning('Unable to access AniDB cache %s: %s. Using memory until restart; '
+                    'leaving existing cache files in place.', self.filename, error, exc_info=False)
+
+    def _init_dbm_file(self):
+        try:
+            super(AnidbDBMBackend, self)._init_dbm_file()
+        except dbm.error as error:
+            self._use_memory(error)
+
+    def _storage_call(self, operation, memory_operation, *args):
+        # Keep concurrent requests on the same backend once storage has failed.
+        with self._storage_lock:
+            if self._memory is None:
+                try:
+                    return getattr(super(AnidbDBMBackend, self), operation)(*args)
+                except dbm.error as error:
+                    self._use_memory(error)
+            return getattr(self._memory, memory_operation)(*args)
+
+    def get_serialized(self, key):
+        """Read serialized values, treating inaccessible storage as a cache miss."""
+        return self._storage_call('get_serialized', 'get', key)
+
+    def set_serialized(self, key, value):
+        """Retain an already fetched value in memory if persistence fails."""
+        self._storage_call('set_serialized', 'set', key, value)
+
+    def delete(self, key):
+        """Invalidate a value without returning to failed storage."""
+        self._storage_call('delete', 'delete', key)
+
+    def get_serialized_multi(self, keys):
+        """Read each requested value using the recoverable storage path."""
+        return [self.get_serialized(key) for key in keys]
+
+    def set_serialized_multi(self, mapping):
+        """Write a batch without losing entries if storage fails midway through."""
+        # Retry the whole batch in memory if the persistent operation fails.
+        self._storage_call('set_serialized_multi', 'set_multi', mapping)
+
+    def delete_multi(self, keys):
+        """Invalidate a batch on the active backend."""
+        self._storage_call('delete_multi', 'delete_multi', keys)
+
+
+register_backend('medusa.cache.anidb', 'medusa.cache', 'AnidbDBMBackend')
 
 
 class DiskCacheBackend(CacheBackend):
@@ -105,7 +165,8 @@ def _configure_persistent_cache(region, filename, expiration_time, replace=False
 
     Once the fallback exists, it remains authoritative across restarts even if
     the original DBM module becomes available again. Switching back could revive
-    entries deleted from the fallback. Other storage errors must remain visible.
+    entries deleted from the fallback. AniDB's optional DBM cache can recover
+    in memory; other persistent caches continue to surface storage errors.
     """
     sqlite_directory = filename + '.sqlite'
     use_sqlite = os.path.isdir(sqlite_directory)
@@ -129,7 +190,8 @@ def _configure_persistent_cache(region, filename, expiration_time, replace=False
                      filename, unavailable_backend, sqlite_directory)
         return
 
-    region.configure('dogpile.cache.dbm', expiration_time=expiration_time,
+    backend = 'medusa.cache.anidb' if region is anidb_cache else 'dogpile.cache.dbm'
+    region.configure(backend, expiration_time=expiration_time,
                      replace_existing_backend=replace,
                      arguments={'filename': filename, 'lock_factory': MutexLock})
 
