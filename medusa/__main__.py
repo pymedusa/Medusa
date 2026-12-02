@@ -2355,26 +2355,28 @@ class Application(object):
     def load_shows_from_db():
         """Populate the showList with shows from the database."""
         from medusa.show.library import ShowList
+        from medusa.show.library_restore import series_restore_batches
         started = time.monotonic()
         logger.info('Loading show library from the database')
 
         main_db_con = db.DBConnection()
-        sql_results = main_db_con.select('SELECT indexer, indexer_id, location FROM tv_shows;')
-
         app.showList = ShowList()
         loaded_show_ids = set()
-        for sql_show in sql_results:
-            try:
-                cur_show = Series(sql_show['indexer'], sql_show['indexer_id'], existing_show_ids=loaded_show_ids)
-                # update previous and next episode cache
-                cur_show.prev_airdate
-                cur_show.next_airdate
+        for sql_results, imdb_rows in series_restore_batches(main_db_con):
+            for sql_show in sql_results:
+                try:
+                    identity = sql_show['indexer'], sql_show['indexer_id']
+                    cur_show = Series(*identity, existing_show_ids=loaded_show_ids,
+                                      db_row=sql_show, imdb_rows=imdb_rows.get(identity, ()), database=main_db_con)
+                    # update previous and next episode cache
+                    cur_show.prev_airdate
+                    cur_show.next_airdate
 
-                app.showList.append(cur_show)
-                loaded_show_ids.add((cur_show.indexer, cur_show.series_id))
-            except Exception as error:
-                exception_handler.handle(error, 'There was an error creating the show in {location}',
-                                         location=sql_show['location'])
+                    app.showList.append(cur_show)
+                    loaded_show_ids.add((cur_show.indexer, cur_show.series_id))
+                except Exception as error:
+                    exception_handler.handle(error, 'There was an error creating the show in {location}',
+                                             location=sql_show['restore_location'])
         logger.info('Loaded %s shows in %.1f seconds', len(app.showList), time.monotonic() - started)
 
     @staticmethod
