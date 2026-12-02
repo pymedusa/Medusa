@@ -20,6 +20,7 @@ from collections import (
     OrderedDict, namedtuple
 )
 from itertools import chain, groupby
+from threading import RLock
 
 from medusa import (
     app,
@@ -223,6 +224,9 @@ class Series(TV):
 
     YEAR_MATCH = re.compile(r'.*\(\d{4}\)$')
     _tracks_library_changes = True
+    # Template generation already serializes database writes. A shared reentrant
+    # guard avoids another retained lock for every show in a large library.
+    _search_template_lock = RLock()
     _library_fields = frozenset(('indexer', 'indexerid', 'name', 'start_year', 'network',
                                 'classification', 'status', '_airs', 'lang', 'anime', 'sports', 'paused'))
 
@@ -299,6 +303,7 @@ class Series(TV):
         self._show_lists = ''
         self._templates = None
         self._search_templates = None
+        self._search_templates_deferred = False
 
         if existing_show_ids is None:
             duplicate = Show.find_by_id(app.showList, self.indexer, self.series_id) is not None
@@ -736,11 +741,13 @@ class Series(TV):
 
         :param exceptions: Array of dictionaries.
         """
-        update_scene_exceptions(self, exceptions)
-        self._aliases = set(chain(*itervalues(get_all_scene_exceptions(self))))
+        with self._search_template_lock:
+            update_scene_exceptions(self, exceptions)
+            self._aliases = set(chain(*itervalues(get_all_scene_exceptions(self))))
 
-        # If we added or removed aliases, we need to make sure these are reflected in the search templates.
-        self._search_templates.templates = self._search_templates.generate()
+            # Alias editing is an actual template use, including before the
+            # first search has instantiated this show's manager.
+            self._ensure_search_templates(regenerate=True)
         build_name_cache(self)
 
     @property
@@ -1614,8 +1621,9 @@ class Series(TV):
 
             self.show_lists = sql_results[0]['show_lists'] or 'series'
 
-            # Load search templates
-            self.init_search_templates(database=main_db_con)
+            # Restore aliases now; search-only managers/default generation can
+            # wait until this show is searched or its templates are edited.
+            self.init_search_templates(database=main_db_con, lazy=True)
 
         # Get IMDb_info from database
         sql_results = main_db_con.select(
@@ -2123,11 +2131,40 @@ class Series(TV):
                 .format(title=self.name)
             )
 
-    def init_search_templates(self, database=None):
-        """Load search templates."""
-        refresh_exceptions_cache(self, database=database)
-        self._search_templates = SearchTemplates(self, database=database)
-        self._search_templates.generate()
+    def init_search_templates(self, database=None, lazy=False):
+        """Restore aliases, deferring template state only during DB restoration."""
+        with self._search_template_lock:
+            refresh_exceptions_cache(self, database=database)
+            self._search_templates = None
+            self._search_templates_deferred = True
+            if not lazy:
+                self._ensure_search_templates(database=database)
+
+    def _ensure_search_templates(self, database=None, regenerate=False):
+        """Publish one complete manager; failed generation remains retryable."""
+        with self._search_template_lock:
+            if self._search_templates is None or regenerate:
+                self._search_templates = None
+                manager = SearchTemplates(self, database=database)
+                manager.generate()
+                self._search_templates = manager
+                self._search_templates_deferred = False
+            return self._search_templates
+
+    def projected_search_templates(self, rows, database):
+        """Repair deferred defaults only when a detailed view actually needs it.
+
+        Existing rows are checked without per-show queries or retained managers.
+        Ordinary detailed reads therefore keep the batched projection path.
+        """
+        with self._search_template_lock:
+            if not self._search_templates_deferred:
+                return None
+            manager = SearchTemplates(self, database=database)
+            if manager.defaults_match(rows):
+                self._search_templates_deferred = False
+                return None
+            return self._ensure_search_templates(database=database).to_json()
 
     def update_mapped_id_cache(self):
         """Search the show in the recommended show cache. And update the mapped_indexer and mapped_series_id fields."""
@@ -2640,12 +2677,15 @@ class Series(TV):
     @property
     def search_templates(self):
         """Return the search templates for this show."""
-        self._search_templates.read_from_db()
-        return self._search_templates
+        with self._search_template_lock:
+            manager = self._ensure_search_templates()
+            manager.read_from_db()
+            return manager
 
     @search_templates.setter
     def search_templates(self, templates):
-        self._search_templates.update(templates)
+        with self._search_template_lock:
+            self._ensure_search_templates().update(templates)
 
     def want_episode(self, season, episode, quality,
                      download_current_quality=False, search_type=None):
