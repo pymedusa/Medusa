@@ -177,6 +177,7 @@ def test_single_episode_save_keeps_postcommit_notification(recorded_events, writ
     events, database = recorded_events
     episode = make_episode('tvdb123', 1, 1)
     episode.subtitles = []
+    episode._defer_save = False
     if write_fails:
         database.upsert.side_effect = OSError('write failed')
         with pytest.raises(OSError):

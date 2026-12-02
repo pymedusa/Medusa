@@ -69,7 +69,7 @@ def library(monkeypatch, tmp_path):
         if number not in episodes and not no_create:
             episode = Episode.__new__(Episode)
             episode.__dict__.update(series=show, season=season, episode=number,
-                                    lock=threading.RLock(), dirty=False, load_from_db=Mock(),
+                                    lock=threading.RLock(), _TV__dirty=False, load_from_db=Mock(),
                                     load_from_indexer=Mock(), get_sql=Mock(return_value=None))
             episodes[number] = episode
         return episodes.get(number)
