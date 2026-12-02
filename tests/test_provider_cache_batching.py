@@ -68,7 +68,7 @@ def test_empty_selection_retains_all_cache_scan_semantics(cached_provider):
     assert len(queries) == 1
 
 
-def test_cache_schema_indexes_grouped_lookups_on_new_and_existing_tables(tmp_path, monkeypatch):
+def test_cache_schema_indexes_grouped_lookups_on_new_and_existing_tables(tmp_path, monkeypatch, real_database_classes):
     from medusa import app, db
     from medusa.tv.cache import CacheDBConnection
     monkeypatch.setattr(app, 'DATA_DIR', str(tmp_path))
