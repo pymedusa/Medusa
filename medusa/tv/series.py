@@ -223,13 +223,15 @@ class Series(TV):
     YEAR_MATCH = re.compile(r'.*\(\d{4}\)$')
 
     def __init__(self, indexer, indexerid, lang='', quality=None,
-                 season_folders=None, enabled_subtitles=None):
+                 season_folders=None, enabled_subtitles=None, *, existing_show_ids=None):
         """Instantiate a Series with database information based on indexerid.
 
         :param indexer:
         :type indexer: int
         :param indexerid:
         :type indexerid: int
+        :param existing_show_ids: Optional set of (indexer, series_id) identities
+            already loaded by the startup loader, avoiding a scan per show.
         :param lang:
         :type lang: str
         """
@@ -280,8 +282,11 @@ class Series(TV):
         self._templates = None
         self._search_templates = None
 
-        other_show = Show.find_by_id(app.showList, self.indexer, self.series_id)
-        if other_show is not None:
+        if existing_show_ids is None:
+            duplicate = Show.find_by_id(app.showList, self.indexer, self.series_id) is not None
+        else:
+            duplicate = (self.indexer, self.series_id) in existing_show_ids
+        if duplicate:
             raise MultipleShowObjectsException("Can't create a show if it already exists", (self.indexer, self.series_id))
 
         self._load_from_db()
