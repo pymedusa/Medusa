@@ -92,3 +92,22 @@ def test_queue_and_search_histories_share_one_bounded_snapshot(create_tvshow):
     for number in range(3):
         fifo(queue.history, QueueItem(str(number)).history_snapshot(), 2)
     assert [item.name for item in queue.history] == ['1', '2']
+
+
+
+def test_completed_history_observes_later_show_deletion(create_tvshow, monkeypatch):
+    """A completed snapshot must not freeze the recently-deleted flag."""
+    from medusa import app
+    show = create_tvshow(indexer=3, indexerid=83)
+    job = QueueItem('manual search', MANUAL_SEARCH)
+    job.show, job.segment = show, []
+    history = job.history_snapshot()
+    monkeypatch.setattr(app, 'RECENTLY_DELETED', [])
+    assert not history.show.is_recently_deleted
+    app.RECENTLY_DELETED.append(show.indexer_slug)
+    assert history.show.is_recently_deleted
+    monkeypatch.setattr(app, 'showList', [])
+    errors = []
+    monkeypatch.setattr(manual.log, 'error', lambda *args: errors.append(args))
+    assert manual.get_episodes(history, 'finished') == []
+    assert errors == []

@@ -159,6 +159,17 @@ class QueueItem(threading.Thread):
         return self._to_json
 
 
+class CompletedShowReference(SimpleNamespace):
+    """Retain scalar identity while consulting current show-deletion state."""
+
+    @property
+    def is_recently_deleted(self):
+        """Recognize deletions that happen after a worker finishes."""
+        from medusa import app
+        from medusa.indexers.utils import indexer_id_to_slug
+        return indexer_id_to_slug(self.indexer, self.series_id) in app.RECENTLY_DELETED
+
+
 class CompletedQueueItem:
     """Keep public history data and scalar search identities, never worker payloads."""
 
@@ -172,10 +183,9 @@ class CompletedQueueItem:
         self.success = item.success
         self._to_json = deepcopy(item.to_json)
         if hasattr(item, 'segment') and hasattr(item, 'show'):
-            self.show = SimpleNamespace(
+            self.show = CompletedShowReference(
                 indexer=item.show.indexer, indexerid=item.show.indexerid,
-                series_id=item.show.series_id, identifier=item.show.identifier,
-                is_recently_deleted=item.show.is_recently_deleted)
+                series_id=item.show.series_id, identifier=item.show.identifier)
             self.segment = self.episode_references(item.segment)
 
     @staticmethod
