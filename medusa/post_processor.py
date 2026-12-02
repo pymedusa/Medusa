@@ -19,6 +19,7 @@
 from __future__ import unicode_literals
 
 import fnmatch
+import logging
 import os
 import re
 import stat
@@ -63,6 +64,7 @@ from medusa.helpers import is_subtitle, verify_freespace
 from medusa.helpers.anidb import set_up_anidb_connection
 from medusa.helpers.ffmpeg import FfMpeg, FfprobeBinaryException
 from medusa.helpers.utils import generate
+from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_parser.parser import (
     InvalidNameException,
     InvalidShowException,
@@ -76,6 +78,9 @@ import rarfile
 from rarfile import Error as RarError, NeedFirstVolume
 
 from six import viewitems
+
+log = BraceAdapter(logging.getLogger(__name__))
+log.logger.addHandler(logging.NullHandler())
 
 # Most common language tags from IETF
 # https://datahub.io/core/language-codes#resource-ietf-language-tags
@@ -217,7 +222,9 @@ class PostProcessor(object):
         processed_file_name = os.path.splitext(os.path.basename(file_path))[0].lower()
 
         processed_names = (processed_file_name,)
-        processed_names += tuple((_f for _f in (self._rar_basename(file_path, files),) if _f))
+        archive_basename = self._rar_basename(file_path, files)
+        if archive_basename:
+            processed_names += (archive_basename,)
 
         associated_files = set()
         for found_file in files:
@@ -324,21 +331,18 @@ class PostProcessor(object):
 
     @staticmethod
     def _rar_basename(file_path, files):
-        """Return the lowercase basename of the source rar archive if found."""
-        videofile = os.path.basename(file_path)
-        rars = (x for x in files if os.path.isfile(x) and rarfile.is_rarfile(x))
-
-        for rar in rars:
+        """Return the matching archive's lowercase basename with a trailing dot, or None."""
+        video_name = os.path.basename(file_path)
+        for path in files:
             try:
-                content = rarfile.RarFile(rar).namelist()
+                if not os.path.isfile(path) or not rarfile.is_rarfile(path):
+                    continue
+                if video_name in rarfile.RarFile(path).namelist():
+                    return os.path.splitext(os.path.basename(path))[0].lower() + '.'
             except NeedFirstVolume:
                 continue
-            except RarError as error:
-                logger.log(u'An error occurred while reading the following RAR file: {name}. '
-                           u'Error: {message}'.format(name=rar, message=error), logger.WARNING)
-                continue
-            if videofile in content:
-                return os.path.splitext(os.path.basename(rar))[0].lower() + '.'
+            except (OSError, RarError) as error:
+                log.warning('Unable to inspect {path} as a RAR archive: {error}', {'path': path, 'error': error})
 
     def _delete(self, files, associated_files=False):
         """
