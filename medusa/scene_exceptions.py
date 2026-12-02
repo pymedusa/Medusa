@@ -32,7 +32,7 @@ safe_session = MedusaSafeSession()
 TitleException = namedtuple('TitleException', 'title, season, indexer, series_id, custom')
 
 
-def refresh_exceptions_cache(series_obj=None):
+def refresh_exceptions_cache(series_obj=None, database=None):
     """
     Query the db for show exceptions and update the exceptions_cache.
 
@@ -46,7 +46,7 @@ def refresh_exceptions_cache(series_obj=None):
     else:
         exceptions_cache[(series_obj.indexer, series_obj.series_id)].clear()
 
-    main_db_con = db.DBConnection()
+    main_db_con = database if database is not None else db.DBConnection()
     query = """
         SELECT indexer, series_id, title, season, custom
         FROM scene_exceptions
