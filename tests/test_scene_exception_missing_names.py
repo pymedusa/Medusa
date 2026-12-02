@@ -76,7 +76,8 @@ def test_episode_parsing_continues_with_missing_names(series, load_aliases, monk
     load_aliases([(title, 2)])
     result = SimpleNamespace(series=series, series_name=name, season_number=None,
                              episode_numbers=[] if anime else [3], ab_episode_numbers=[3] if anime else [])
-    monkeypatch.setattr('medusa.scene_numbering.get_indexer_numbering', Mock(return_value=(None, None)))
+    monkeypatch.setattr('medusa.scene_numbering.get_custom_numbering', Mock(return_value=None))
+    monkeypatch.setattr('medusa.scene_numbering.get_numbering', Mock(return_value=(None, None)))
     monkeypatch.setattr('medusa.helpers.get_all_episodes_from_absolute_number', Mock(return_value=(1, [3])))
 
     if anime:
