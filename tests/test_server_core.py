@@ -17,6 +17,8 @@ import pytest
 
 @pytest.fixture
 def unix_socket_path():
+    if not hasattr(socket, 'AF_UNIX'):
+        pytest.skip('Unix sockets are not supported')
     # macOS limits Unix socket paths to 104 bytes, which pytest's temp path can exceed.
     with tempfile.TemporaryDirectory(prefix='medusa-', dir='/tmp') as socket_dir:
         yield os.path.join(socket_dir, 'medusa.sock')
