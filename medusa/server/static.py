@@ -34,10 +34,10 @@ def mount_static(application, base, video_root):
         '/videos': video_root,
         '/vue/dist': os.path.join(app.THEME_DATA_ROOT, 'vue'),
     }
-    application.static_file_handlers = []
+    application.state.static_file_handlers = []
     for path, directory in paths.items():
         files = OptionalStaticFiles(directory=directory, check_dir=False)
-        application.static_file_handlers.append(files)
+        application.state.static_file_handlers.append(files)
         application.mount(base + path, files)
 
     @application.get(base + '/favicon.ico', include_in_schema=False)

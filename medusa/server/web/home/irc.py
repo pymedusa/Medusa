@@ -3,12 +3,12 @@
 
 from __future__ import unicode_literals
 
-from medusa.server.http import route
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.home.handler import Home
+from medusa.server.web.routing import page_path
 
 
-@route('/IRC(/?.*)')
+@page_path('/IRC')
 class HomeIRC(Home):
     """Base handler for the IRC page."""
 

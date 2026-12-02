@@ -8,12 +8,12 @@ from medusa import (
     app,
     helpers,
 )
-from medusa.server.http import route
 from medusa.server.web.core import PageTemplate, WebRoot
 from medusa.server.web.home import Home
+from medusa.server.web.routing import page_path
 
 
-@route('/manage(/?.*)')
+@page_path('/manage')
 class Manage(Home, WebRoot):
     def __init__(self, *args, **kwargs):
         super(Manage, self).__init__(*args, **kwargs)

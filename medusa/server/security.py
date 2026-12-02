@@ -17,7 +17,7 @@ class LoginRequired(Exception):
 
 def session_signer(connection):
     """Build the session signer from application configuration."""
-    secret = connection.app.settings['cookie_secret']
+    secret = connection.app.state.settings['cookie_secret']
     if not secret:
         raise RuntimeError('A cookie secret is required')
     return URLSafeTimedSerializer(secret, salt='medusa-session')
@@ -51,4 +51,4 @@ def require_browser_session(connection: HTTPConnection):
 async def login_required(request: Request, exc: LoginRequired):
     """Preserve the login redirect and destination query string."""
     destination = request.url.path + ('?' + request.url.query if request.url.query else '')
-    return RedirectResponse(request.app.settings['login_url'] + '?' + urlencode({'next': destination}), status_code=302)
+    return RedirectResponse(request.app.state.settings['login_url'] + '?' + urlencode({'next': destination}), status_code=302)

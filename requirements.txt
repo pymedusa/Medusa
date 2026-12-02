@@ -45,3 +45,4 @@ urllib3==2.7.0
 validators==0.35.0
 itsdangerous==2.2.0
 websockets>=15,<18
+python-multipart>=0.0.20,<1

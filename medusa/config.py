@@ -461,7 +461,7 @@ def change_theme(theme_name):
     app.THEME_NAME = theme_name
     app.THEME_DATA_ROOT = os.path.join(app.DATA_ROOT, theme_name)
 
-    static_file_handlers = app.instance.web_server.app.static_file_handlers
+    static_file_handlers = app.instance.web_server.app.state.static_file_handlers
 
     log.info('Switching theme from "{old}" to "{new}"', {'old': old_theme_name, 'new': theme_name})
 

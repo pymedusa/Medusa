@@ -2,12 +2,12 @@
 
 from __future__ import unicode_literals
 
-from medusa.server.http import route
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.manage.handler import Manage
+from medusa.server.web.routing import page_path
 
 
-@route('/manage/manageSearches(/?.*)')
+@page_path('/manage/manageSearches')
 class ManageSearches(Manage):
     def __init__(self, *args, **kwargs):
         super(ManageSearches, self).__init__(*args, **kwargs)

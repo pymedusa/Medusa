@@ -81,7 +81,7 @@ setup(
     include_package_data=True,
     install_requires=[
         'fastapi>=0.115,<0.166', 'uvicorn>=0.34,<0.56',
-        'itsdangerous==2.2.0', 'websockets>=15,<18',
+        'python-multipart>=0.0.20,<1', 'itsdangerous==2.2.0', 'websockets>=15,<18',
     ],
     extras_require={
         'system-stats': ['psutil'],

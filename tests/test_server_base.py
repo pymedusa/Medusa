@@ -10,7 +10,7 @@ from medusa import app
 from medusa.server.api.v2.base import APIController
 from medusa.server.api.v2.routing import create_api_router, require_api_access
 from medusa.server.core import get_apiv2_controllers
-from medusa.server.http import Application, RequestHandler
+from medusa.server.http import create_application
 
 
 class ExampleController(APIController):
@@ -26,7 +26,7 @@ class ExampleController(APIController):
 @pytest.fixture
 def native_app(monkeypatch):
     monkeypatch.setattr(app, 'API_KEY', 'test-api-key')
-    application = Application()
+    application = create_application()
     application.include_router(create_api_router([ExampleController], '/api/v2'))
     return application
 
@@ -47,7 +47,9 @@ def test_native_optional_paths(native_app, suffix, identifier, field):
 def test_dependency_override_and_no_legacy_dispatch(native_app, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError('Native API must not construct a legacy handler')
-    monkeypatch.setattr(RequestHandler, '__init__', forbidden)
+    import medusa.server.http as http
+    assert not hasattr(http, 'RequestHandler')
+    assert not hasattr(native_app, 'dispatch')
     with TestClient(native_app) as client:
         assert client.get('/api/v2/example').status_code == 401
         native_app.dependency_overrides[require_api_access] = lambda: None
@@ -78,7 +80,7 @@ def test_methods_head_and_cors(native_app):
 
 
 def test_openapi_describes_all_resources_and_security():
-    application = Application()
+    application = create_application()
     controllers = get_apiv2_controllers()
     router = create_api_router(controllers, '/api/v2')
     application.include_router(router)
@@ -110,7 +112,7 @@ def test_login_models_and_jwt_dependencies(monkeypatch):
     monkeypatch.setattr(app, 'APP_VERSION', 'test')
     monkeypatch.setattr(app, 'NOTIFY_ON_LOGIN', False)
     monkeypatch.setattr(app, 'ENCRYPTION_SECRET', 'a sufficiently long test signing secret')
-    application = Application()
+    application = create_application()
     application.include_router(create_api_router([AuthHandler, ExampleController], '/api/v2'))
     with TestClient(application) as client:
         assert client.post('/api/v2/authenticate', json={'username': 'alice'}).status_code == 422

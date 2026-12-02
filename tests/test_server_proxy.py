@@ -10,13 +10,8 @@ import pytest
 from medusa import app
 from medusa.server import core
 from medusa.server.api.v2 import auth
-from medusa.server.http import Application, RequestHandler
+from medusa.server.http import create_application
 from medusa.server.web.core import authentication
-
-
-class ClientAddressHandler(RequestHandler):
-    def get(self):
-        self.write({'ip': self.request.remote_ip})
 
 
 @pytest.mark.parametrize('enable_https', [False, True])
@@ -42,13 +37,15 @@ def test_proxy_client_ip_and_failed_login_logs(monkeypatch, handle_reverse_proxy
     cert_dir = Path(__file__).parent / 'fixtures' / 'tls'
     server.https_cert = str(cert_dir / 'test.crt')
     server.https_key = str(cert_dir / 'test.key')
-    server.app = Application()
+    server.app = create_application()
     from medusa.server.api.v2.routing import create_api_router
     server.app.include_router(create_api_router([auth.AuthHandler], '/api/v2'))
-    server.app.add_handlers('.*', [
-        (r'/address', ClientAddressHandler),
-        (r'/login', authentication.LoginHandler),
-    ])
+    server.app.include_router(authentication.create_auth_router())
+    from fastapi import Request
+
+    @server.app.get('/address')
+    def address(request: Request):
+        return {'ip': request.client.host}
     server.start()
     try:
         deadline = time.monotonic() + 5

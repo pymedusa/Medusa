@@ -11,39 +11,24 @@ import datetime
 
 from dateutil import tz
 
+from fastapi import APIRouter, Depends, Request, Response
+
 from medusa import app, db, logger, network_timezones
 from medusa.helper.common import try_int
-from medusa.server.http import authenticated
-from medusa.server.web.core.base import BaseHandler
+from medusa.server.security import require_browser_session
+from medusa.server.web.core.base import WebPage
 
 
-class CalendarHandler(BaseHandler):
+class CalendarHandler(WebPage):
     """
     Handler for iCalendar
     """
-    def get(self):
-        """
-        Render the iCalendar
-        """
-        self.add_header('Content-Type', 'text/calendar')
-        if app.CALENDAR_UNPROTECTED:
-            self.write(self.calendar())
-        else:
-            self.calendar_auth()
-
-    @authenticated
-    def calendar_auth(self):
-        """
-        Render the iCalendar with authentication
-        """
-        self.write(self.calendar())
-
     # Raw iCalendar implementation by Pedro Jose Pereira Vieito (@pvieito).
-    def calendar(self):
+    def calendar(self, future=52, past=52):
         """
         Provides a subscribable URL for iCal subscriptions
         """
-        logger.log('Receiving iCal request from {ip}'.format(ip=self.request.remote_ip))
+        logger.log('Receiving iCal request from {ip}'.format(ip=self.request.client.host))
 
         # Create a iCal string
         ical = 'BEGIN:VCALENDAR\r\n'
@@ -52,8 +37,8 @@ class CalendarHandler(BaseHandler):
         ical += 'X-WR-CALDESC:Medusa\r\n'
         ical += 'PRODID://Medusa Upcoming Episodes//\r\n'
 
-        future_weeks = try_int(self.get_argument('future', 52), 52)
-        past_weeks = try_int(self.get_argument('past', 52), 52)
+        future_weeks = try_int(future, 52)
+        past_weeks = try_int(past, 52)
 
         # Limit dates
         past_date = (datetime.date.today() + datetime.timedelta(weeks=-past_weeks)).toordinal()
@@ -119,3 +104,19 @@ class CalendarHandler(BaseHandler):
         ical += 'END:VCALENDAR'
 
         return ical
+
+
+def calendar_access(request: Request):
+    """Allow public calendar subscriptions only when configured."""
+    if not app.CALENDAR_UNPROTECTED:
+        require_browser_session(request)
+
+
+def create_calendar_router(prefix=''):
+    """Register a native calendar route with typed query parameters."""
+    router = APIRouter(dependencies=[Depends(calendar_access)])
+
+    @router.get(prefix + '/calendar', response_class=Response, tags=['Calendar'])
+    def calendar(request: Request, response: Response, future: int = 52, past: int = 52):
+        return Response(CalendarHandler(request, response).calendar(future, past), media_type='text/calendar')
+    return router

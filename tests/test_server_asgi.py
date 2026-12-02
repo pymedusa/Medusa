@@ -9,10 +9,10 @@ from starlette.websockets import WebSocketDisconnect
 from medusa import app
 from tests.test_server_core import unix_socket_path  # noqa: F401
 from medusa.server.core import AppWebServer
-from medusa.server.http import Application
+from medusa.server.http import create_application
 from medusa.server.security import require_browser_session
 from medusa.server.static import OptionalStaticFiles
-from medusa.server.web.core.authentication import LoginHandler, LogoutHandler
+from medusa.server.web.core.authentication import create_auth_router
 from medusa.ws.handler import WebSocketUIHandler, clients
 
 
@@ -25,14 +25,14 @@ def application(monkeypatch, tmp_path):
     monkeypatch.setattr(app, 'WEB_ROOT', '')
     index = tmp_path / 'index.html'
     index.write_text('private shell')
-    application = Application(cookie_secret='test-secret', login_url='/login')
+    application = create_application(cookie_secret='test-secret', login_url='/login')
     application.mount('/files', OptionalStaticFiles(directory=str(tmp_path)))
 
     @application.get('/private/', dependencies=[Depends(require_browser_session)])
     def private_shell():
         return FileResponse(index)
 
-    application.add_handlers('.*', [('/login', LoginHandler), ('/logout', LogoutHandler)])
+    application.include_router(create_auth_router())
     application.add_api_websocket_route('/ws/ui', WebSocketUIHandler.serve)
     return application
 
@@ -98,7 +98,7 @@ def test_unix_listener_lifecycle(monkeypatch, unix_socket_path):
     server.server = None
     server._unix_socket_stat = None
     server.enable_https = False
-    server.app = Application([])
+    server.app = create_application()
     server.start()
     try:
         deadline = time.monotonic() + 5
@@ -129,7 +129,7 @@ def test_complete_application_route_precedence_and_web_root(monkeypatch, tmp_pat
     options = dict(data_root=str(tmp_path), web_root='/medusa', enable_https=False,
                    https_cert='', https_key='')
     first, second = AppWebServer(options.copy()), AppWebServer(options.copy())
-    assert [r.regex.pattern for r in first.app.handler_routes] == [r.regex.pattern for r in second.app.handler_routes]
+    assert first.app.openapi() == second.app.openapi()
     with TestClient(second.app, follow_redirects=False) as client:
         response = client.get('/medusa/api/v2/series', headers={'X-Api-Key': app.API_KEY})
         assert response.status_code == 200
@@ -152,7 +152,7 @@ def test_native_static_mounts_follow_theme_changes(monkeypatch, tmp_path):
         css = tmp_path / name / 'assets' / 'css'
         css.mkdir(parents=True)
         (css / 'app.css').write_text(name)
-    application = Application()
+    application = create_application()
     mount_static(application, '/medusa', None)
     monkeypatch.setattr(app, 'instance', SimpleNamespace(web_server=SimpleNamespace(app=application)))
     with TestClient(application) as client:

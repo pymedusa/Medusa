@@ -11,13 +11,15 @@ import stat
 import threading
 from posixpath import join
 
+from fastapi.responses import RedirectResponse
+
 from medusa import app
 from medusa.helpers import (
     create_https_certificates,
     generate_api_key,
 )
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v1.core import ApiHandler
+from medusa.server.api.v1.routing import create_v1_router
 from medusa.server.api.v2.alias import AliasHandler
 from medusa.server.api.v2.alias_source import (
     AliasSourceHandler,
@@ -47,20 +49,13 @@ from medusa.server.api.v2.series_mass_operation import SeriesMassOperation
 from medusa.server.api.v2.series_operation import SeriesOperationHandler
 from medusa.server.api.v2.stats import StatsHandler
 from medusa.server.api.v2.system import SystemHandler
-from medusa.server.http import (
-    Application,
-    RedirectHandler,
-    url,
-)
-from medusa.server.http import route
+from medusa.server.http import create_application
 from medusa.server.static import mount_static
-from medusa.server.web import (
-    CalendarHandler,
-    KeyHandler,
-    LoginHandler,
-    LogoutHandler,
-    TokenHandler,
-)
+from medusa.server.web import WebRoot  # noqa: F401; import the page services before registration
+from medusa.server.web.core.authentication import create_auth_router
+from medusa.server.web.core.calendar import create_calendar_router
+from medusa.server.web.core.token import create_token_router
+from medusa.server.web.routing import create_page_router
 from medusa.ws.handler import WebSocketUIHandler
 
 import uvicorn
@@ -273,7 +268,6 @@ class AppWebServer(threading.Thread):
         # api root
         if not app.API_KEY:
             app.API_KEY = generate_api_key()
-        self.options['api_root'] = r'{root}/api/(?:v1/)?{key}'.format(root=app.WEB_ROOT, key=app.API_KEY)
         self.options['api_v2_root'] = r'{root}/api/v2'.format(root=app.WEB_ROOT)
 
         # websocket root
@@ -299,10 +293,7 @@ class AppWebServer(threading.Thread):
                 self.enable_https = False
 
         # Load the app
-        self.app = Application(
-            [],
-            debug=False,
-            autoreload=False,
+        self.app = create_application(
             gzip=app.WEB_USE_GZIP,
             cookie_secret=app.WEB_COOKIE_SECRET,
             login_url=r'{root}/login/'.format(root=self.options['theme_path']),
@@ -317,34 +308,16 @@ class AppWebServer(threading.Thread):
 
         mount_static(self.app, self.options['theme_path'], self.video_root)
 
-        # API v1 handlers
-        self.app.add_handlers('.*$', [
-            # Main handler
-            (r'{base}(/?.*)'.format(base=self.options['api_root']), ApiHandler),
+        self.app.include_router(create_auth_router(app.WEB_ROOT))
+        self.app.include_router(create_token_router(app.WEB_ROOT))
+        self.app.include_router(create_calendar_router(app.WEB_ROOT))
 
-            # Key retrieval
-            (r'{base}/getkey(/?.*)'.format(base=self.options['web_root']), KeyHandler),
+        @self.app.get(app.WEB_ROOT + '/api/builder', include_in_schema=False)
+        def api_builder():
+            return RedirectResponse(app.WEB_ROOT + '/apibuilder/', status_code=301)
 
-            # Builder redirect
-            (r'{base}/api/builder'.format(base=self.options['web_root']),
-             RedirectHandler, {'url': '{base}/apibuilder/'.format(base=self.options['web_root'])}),
-
-            # Webui login/logout handlers
-            (r'{base}/login(/?)'.format(base=self.options['theme_path']), LoginHandler),
-            (r'{base}/logout(/?)'.format(base=self.options['theme_path']), LogoutHandler),
-
-            (r'{base}/token(/?)'.format(base=self.options['web_root']), TokenHandler),
-
-            # Web calendar handler (Needed because option Unprotected calendar)
-            (r'{base}/calendar'.format(base=self.options['web_root']), CalendarHandler),
-
-            # webui handlers
-        ] + self._get_webui_routes())
-
-    def _get_webui_routes(self):
-        webroot = self.options['theme_path']
-        return [url(webroot + u.regex.pattern, u.handler_class, u.kwargs, u.name)
-                for u in reversed(route.get_routes())]
+        self.app.include_router(create_v1_router(app.WEB_ROOT))
+        self.app.include_router(create_page_router(app.WEB_ROOT))
 
     def run(self):
         unix_socket = self.options.get('unix_socket')

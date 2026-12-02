@@ -3,11 +3,11 @@
 from __future__ import unicode_literals
 
 from medusa import app
-from medusa.server.http import route
 from medusa.server.web.core.base import PageTemplate, WebRoot
+from medusa.server.web.routing import page_path
 
 
-@route('/schedule(/?.*)')
+@page_path('/schedule')
 class Schedule(WebRoot):
     def __init__(self, *args, **kwargs):
         super(Schedule, self).__init__(*args, **kwargs)

@@ -8,12 +8,12 @@ import os
 
 from medusa import app, config, logger, ui
 from medusa.helper.common import try_int
-from medusa.server.http import route
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
+from medusa.server.web.routing import page_path
 
 
-@route('/config/notifications(/?.*)')
+@page_path('/config/notifications')
 class ConfigNotifications(Config):
     """
     Handler for notification configuration

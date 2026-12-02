@@ -7,7 +7,7 @@ from medusa.server.web.home.handler import Home
 
 import pytest
 
-from medusa.server.http import Application
+from medusa.server.http import create_application
 
 
 HOME_BODY = '<main>Medusa home</main>'
@@ -22,14 +22,17 @@ def home_render(monkeypatch, app_config):
     template.render.return_value = HOME_BODY
     exceptions = Mock()
     monkeypatch.setattr('medusa.server.web.home.handler.PageTemplate', Mock(return_value=template))
-    monkeypatch.setattr('medusa.server.web.core.base.exception_handler.handle', exceptions)
+    monkeypatch.setattr('medusa.exception_handler.handle', exceptions)
     return template, exceptions
 
 
 @pytest.fixture
 def app(home_render):
     """Exercise the actual Home dispatcher through a local ASGI application."""
-    return Application([(r'/home(/?.*)', Home)])
+    from medusa.server.web.routing import create_page_router
+    application = create_application()
+    application.include_router(create_page_router(services=[('/home', Home)]))
+    return application
 
 
 @pytest.mark.asyncio
@@ -76,7 +79,7 @@ async def test_non_callable_routes_render_page_fallback(http_client, base_url, h
     fallback.render.return_value = '<main>Page fallback</main>'
     monkeypatch.setattr('medusa.server.web.core.base.PageTemplate', Mock(return_value=fallback))
     dispatch = Mock()
-    monkeypatch.setattr(Home, 'async_call', dispatch)
+    assert not hasattr(Home, 'async_call')
     options = {'method': method}
     if method == 'POST':
         options['body'] = 'unused=value'

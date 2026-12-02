@@ -6,33 +6,26 @@ import random
 import string
 import time
 
+from fastapi import APIRouter, Depends
+from fastapi.responses import PlainTextResponse
+
 import jwt
 
 from medusa import app
-from medusa.server.http import authenticated
-from medusa.server.web.core.base import BaseHandler
+from medusa.server.security import require_browser_session
 
 
-class TokenHandler(BaseHandler):
-    """Handle the request for /token, and return the app.API_KEY if authenticated."""
+def create_token_router(prefix=''):
+    """Register the signed browser-token endpoint with a session dependency."""
+    router = APIRouter(dependencies=[Depends(require_browser_session)], tags=['Browser authentication'])
 
-    def __init__(self, *args, **kwargs):
-        """Initialize token handler."""
-        super(TokenHandler, self).__init__(*args, **kwargs)
-
-    @authenticated
-    def get(self, *args, **kwargs):
-        """Return a JWT for /token get requests."""
-        time_now = int(time.time())
-        self.finish(
-            jwt.encode({
-                'iss': f'Medusa {app.APP_VERSION}',
-                'iat': int(time.time()),
-                # @TODO: The jti should be saved so we can revoke tokens
-                'jti': ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(20)),
-                'exp': time_now + int(86400),
-                'username': app.WEB_USERNAME,
-                'apiKey': app.API_KEY,
-                'webRoot': app.WEB_ROOT
-            }, app.ENCRYPTION_SECRET, algorithm='HS256')
-        )
+    @router.get(prefix + '/token', response_class=PlainTextResponse)
+    @router.get(prefix + '/token/', response_class=PlainTextResponse, include_in_schema=False)
+    def token():
+        return jwt.encode({
+            'iss': f'Medusa {app.APP_VERSION}', 'iat': int(time.time()),
+            'jti': ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(20)),
+            'exp': int(time.time()) + 86400, 'username': app.WEB_USERNAME,
+            'apiKey': app.API_KEY, 'webRoot': app.WEB_ROOT,
+        }, app.ENCRYPTION_SECRET, algorithm='HS256')
+    return router

@@ -8,14 +8,14 @@ import logging
 from medusa import ui
 from medusa.classes import ErrorViewer, WarningViewer
 from medusa.issue_submitter import IssueSubmitter
-from medusa.server.http import route
 from medusa.server.web.core.base import PageTemplate, WebRoot
+from medusa.server.web.routing import page_path
 from medusa.updater.version_checker import CheckVersion
 
 log = logging.getLogger(__name__)
 
 
-@route('/errorlogs(/?.*)')
+@page_path('/errorlogs')
 class ErrorLogs(WebRoot):
     """Route to errorlogs web page."""
 

@@ -1,109 +1,60 @@
-# coding=utf-8
+"""FastAPI browser login, logout and API-key endpoints."""
+from typing import Annotated
 
-"""
-Authentication Handlers:
-Login, Logout and API key
-"""
+from fastapi import APIRouter, Form, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from __future__ import unicode_literals
-
-import traceback
-
-from medusa import (
-    app,
-    helpers,
-    logger,
-    notifiers,
-)
-from medusa.server.http import RequestHandler
-from medusa.server.web.core.base import (
-    BaseHandler,
-    PageTemplate,
-)
+from medusa import app, helpers, logger, notifiers
+from medusa.server.security import read_session, session_signer
+from medusa.server.web.core.base import PageTemplate, WebPage
 
 
-class KeyHandler(RequestHandler):
-    """
-    Handler for API Keys
-    """
-    def __init__(self, *args, **kwargs):
-        super(KeyHandler, self).__init__(*args, **kwargs)
+def create_auth_router(prefix=''):
+    """Register typed form authentication and native cookie responses."""
+    router = APIRouter(tags=['Browser authentication'])
 
-    def get(self, *args, **kwargs):
-        """
-        Get api key as json response.
-        """
-        api_key = None
+    @router.get(prefix + '/getkey')
+    @router.get(prefix + '/getkey/', include_in_schema=False)
+    def get_key(u: str = '', p: str = ''):
+        valid = (u == app.WEB_USERNAME or not app.WEB_USERNAME) and (p == app.WEB_PASSWORD or not app.WEB_PASSWORD)
+        return {'success': valid, 'api_key': app.API_KEY if valid else None}
 
-        try:
-            username = app.WEB_USERNAME
-            password = app.WEB_PASSWORD
+    @router.get(prefix + '/login', response_class=HTMLResponse)
+    @router.get(prefix + '/login/', response_class=HTMLResponse, include_in_schema=False)
+    def login_page(request: Request, response: Response):
+        if not (app.WEB_USERNAME and app.WEB_PASSWORD) or read_session(request, app.SECURE_TOKEN):
+            return RedirectResponse(prefix + '/{page}/'.format(page=app.DEFAULT_PAGE), status_code=302)
+        return PageTemplate(WebPage(request, response), 'index.mako').render()
 
-            if (self.get_argument('u', None) == username or not username) and \
-                    (self.get_argument('p', None) == password or not password):
-                api_key = app.API_KEY
-
-            self.finish({'success': api_key is not None, 'api_key': api_key})
-        except Exception:
-            logger.log('Failed doing key request: {error}'.format(error=traceback.format_exc()), logger.ERROR)
-            self.finish({'success': False, 'error': 'Failed returning results'})
-
-
-class LoginHandler(BaseHandler):
-    """
-    Handler for Login
-    """
-    def get(self, *args, **kwargs):
-        """
-        Render the Login page
-
-        [Converted to VueRouter]
-        """
-        if self.get_current_user():
-            self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
-        else:
-            t = PageTemplate(rh=self, filename='index.mako')
-            self.finish(t.render())
-
-    def post(self, *args, **kwargs):
-        """
-        Submit Login
-        """
-
-        api_key = None
-
-        username = app.WEB_USERNAME
-        password = app.WEB_PASSWORD
-
-        if all([(self.get_argument('username') == username or not username),
-                (self.get_argument('password') == password or not password)]):
-            api_key = app.API_KEY
-
-        if app.NOTIFY_ON_LOGIN and not helpers.is_ip_private(self.request.remote_ip):
-            notifiers.notify_login(self.request.remote_ip)
-
-        if api_key:
-            remember_me = int(self.get_argument('remember_me', default=0) or 0)
-            self.set_secure_cookie(app.SECURE_TOKEN, api_key, expires_days=30 if remember_me else None)
+    @router.post(prefix + '/login', response_class=RedirectResponse)
+    @router.post(prefix + '/login/', response_class=RedirectResponse, include_in_schema=False)
+    def login(request: Request, username: Annotated[str, Form()], password: Annotated[str, Form()],
+              remember_me: Annotated[int, Form()] = 0, next: Annotated[str | None, Form()] = None):
+        valid = (username == app.WEB_USERNAME or not app.WEB_USERNAME) and (password == app.WEB_PASSWORD or not app.WEB_PASSWORD)
+        destination = next or '/{page}/'.format(page=app.DEFAULT_PAGE)
+        # Keep redirects local to this instance.
+        if not destination.startswith('/') or destination.startswith('//'):
+            destination = '/{page}/'.format(page=app.DEFAULT_PAGE)
+        if prefix and not destination.startswith(prefix + '/'):
+            destination = prefix + destination
+        response = RedirectResponse(destination, status_code=302)
+        ip = request.client.host
+        if app.NOTIFY_ON_LOGIN and not helpers.is_ip_private(ip):
+            notifiers.notify_login(ip)
+        if valid and app.API_KEY:
+            signed = session_signer(request).dumps({'name': app.SECURE_TOKEN, 'value': app.API_KEY})
+            response.set_cookie(app.SECURE_TOKEN, signed, max_age=30 * 86400 if remember_me else None,
+                                httponly=True, secure=request.url.scheme == 'https', samesite='lax')
             logger.log('User logged into the Medusa web interface', logger.INFO)
         else:
-            logger.log('User attempted a failed login to the Medusa web interface from IP: {ip}'.format
-                       (ip=self.request.remote_ip), logger.WARNING)
+            logger.log('User attempted a failed login to the Medusa web interface from IP: ' + ip, logger.WARNING)
+        return response
 
-        redirect_page = self.get_argument('next', None)
-        if redirect_page:
-            self.redirect('{page}'.format(page=self.get_argument('next')))
-        else:
-            self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
+    @router.get(prefix + '/logout', response_class=RedirectResponse)
+    @router.get(prefix + '/logout/', response_class=RedirectResponse, include_in_schema=False)
+    def logout():
+        response = RedirectResponse(prefix + '/login/', status_code=302)
+        response.delete_cookie(app.SECURE_TOKEN)
+        return response
 
-
-class LogoutHandler(BaseHandler):
-    """
-    Handler for Logout
-    """
-    def get(self, *args, **kwargs):
-        """
-        Logout and redirect to the Login page
-        """
-        self.clear_cookie(app.SECURE_TOKEN)
-        self.redirect('/login/')
+    return router

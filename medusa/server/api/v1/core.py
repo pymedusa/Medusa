@@ -30,6 +30,9 @@ import time
 from collections import OrderedDict
 from datetime import date, datetime
 
+from fastapi import Request
+from fastapi.responses import Response
+
 from medusa import (
     app,
     classes,
@@ -83,7 +86,6 @@ from medusa.media.fan_art import ShowFanArt
 from medusa.media.network_logo import ShowNetworkLogo
 from medusa.media.poster import ShowPoster
 from medusa.search.queue import BacklogQueueItem
-from medusa.server.http import RequestHandler
 from medusa.show.coming_episodes import ComingEpisodes
 from medusa.show.history import History
 from medusa.show.show import Show
@@ -128,24 +130,21 @@ result_type_map = {
 }
 
 
-class ApiHandler(RequestHandler):
+class ApiService:
     """Api class that returns json results."""
 
     version = 7  # use an int since float-point is unpredictable
 
-    def __init__(self, *args, **kwargs):
-        super(ApiHandler, self).__init__(*args, **kwargs)
+    def __init__(self, request: Request):
+        self.request = request
 
-    # def set_default_headers(self):
-    #     self.set_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
-
-    def get(self, *args, **kwargs):
-        kwargs = {k: self.get_arguments(k) for k in self.request.arguments}
-        for arg, value in iteritems(kwargs):
-            if len(value) == 1:
-                kwargs[arg] = value[0]
-
-        args = args[1:]
+    def execute(self):
+        """Execute v1 commands with native query parameters and responses."""
+        kwargs = {key: self.request.query_params.getlist(key) for key in self.request.query_params}
+        for key, values in kwargs.items():
+            if len(values) == 1:
+                kwargs[key] = values[0]
+        args = ()
 
         # set the output callback
         # default json
@@ -154,7 +153,7 @@ class ApiHandler(RequestHandler):
             'image': self._out_as_image,
         }
 
-        access_msg = u'API :: {0} - gave correct API KEY. ACCESS GRANTED'.format(self.request.remote_ip)
+        access_msg = u'API :: {0} - gave correct API KEY. ACCESS GRANTED'.format(self.request.client.host)
         log.debug(access_msg)
 
         # set the original call_dispatcher as the local _call_dispatcher
@@ -183,20 +182,15 @@ class ApiHandler(RequestHandler):
         else:
             output_callback = output_callback_dict['default']
 
-        try:
-            self.finish(output_callback(out_dict))
-        except Exception:
-            pass
+        return output_callback(out_dict)
 
     def _out_as_image(self, _dict):
-        self.set_header('Content-Type', _dict['image'].media_type)
-        return _dict['image'].media
+        return Response(_dict['image'].media, media_type=_dict['image'].media_type)
 
     def _out_as_json(self, _dict):
-        self.set_header('Content-Type', 'application/json;charset=UTF-8')
         try:
             out = json.dumps(_dict, ensure_ascii=False, sort_keys=True)
-            callback = self.get_query_argument('callback', None) or self.get_query_argument('jsonp', None)
+            callback = self.request.query_params.get('callback') or self.request.query_params.get('jsonp')
             if callback:
                 out = '{0}({1});'.format(callback, out)  # wrap with JSONP call if requested
         except Exception as error:  # if we fail to generate the output fake an error
@@ -204,7 +198,7 @@ class ApiHandler(RequestHandler):
             out = '{{"result": "{0}", "message": "error while composing output: {1!r}"}}'.format(
                 result_type_map[RESULT_ERROR], error
             )
-        return out
+        return Response(out, media_type='application/json')
 
     def call_dispatcher(self, args, kwargs):  # pylint:disable=too-many-branches
         """ calls the appropriate CMD class
@@ -236,8 +230,9 @@ class ApiHandler(RequestHandler):
                     try:
                         if cmd in function_mapper:
                             func = function_mapper.get(cmd)  # map function
-                            func.rh = self  # add request handler to function
-                            cur_out_dict = func(cur_args, cur_kwargs).run()  # call function and get response
+                            command = func(cur_args, cur_kwargs)
+                            command.rh = self
+                            cur_out_dict = command.run()
                         elif _is_int(cmd):
                             cur_out_dict = TVDBShorthandWrapper(cur_args, cur_kwargs, cmd).run()
                         else:
@@ -302,7 +297,9 @@ class ApiHandler(RequestHandler):
         return cur_args, cur_kwargs
 
 
-class ApiCall(ApiHandler):
+class ApiCall:
+    version = ApiService.version
+
     _help = {'desc': 'This command is not documented. Please report this to the developers.'}
 
     def __init__(self, args, kwargs):
@@ -1571,7 +1568,7 @@ class CMD_GetMessages(ApiCall):
 
     def run(self):
         messages = []
-        for cur_notification in ui.notifications.get_notifications(self.rh.request.remote_ip):
+        for cur_notification in ui.notifications.get_notifications(self.rh.request.client.host):
             messages.append({'title': cur_notification.title,
                              'message': cur_notification.message,
                              'type': cur_notification.notification_type})
