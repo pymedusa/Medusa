@@ -182,6 +182,7 @@ def test_add_queue_completes_with_malformed_tvdb_imdb_metadata(monkeypatch, isol
     monkeypatch.setattr(isolated_series, 'to_json', Mock(return_value={'id': 'tvdb457780'}))
     monkeypatch.setattr(show_queue, 'build_name_cache', Mock())
     messages = Mock()
+    messages.lazy.side_effect = lambda event, factory: messages(event, factory())
     monkeypatch.setattr(show_queue.ws, 'Message', messages)
     queue_item = show_queue.QueueItemAdd(
         INDEXER_TVDBV2, 457780, None, default_status=SKIPPED, default_status_after=SKIPPED

@@ -38,6 +38,7 @@ def recorded_events(monkeypatch):
     def message(event, payload):
         return Mock(push=lambda: events.append((event, payload)))
 
+    message.lazy = lambda event, factory: message(event, factory())
     monkeypatch.setattr(ws, 'Message', message)
     return events, database
 

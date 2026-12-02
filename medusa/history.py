@@ -176,7 +176,7 @@ def _log_history_item(action, ep_obj, resource=None, provider=None, proper_tags=
          provider_type, client_status, part_of_batch])
 
     # Update the history page in frontend.
-    ws.Message('historyUpdate', create_history_item(
+    ws.Message.lazy('historyUpdate', lambda: create_history_item(
         main_db_con.select('SELECT * FROM history WHERE rowid = ?', [sql_result.lastrowid])[0]
     )).push()
 

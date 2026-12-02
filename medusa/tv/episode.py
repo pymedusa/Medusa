@@ -1412,7 +1412,7 @@ class Episode(TV):
         self.series.invalidate_prev_airdate()
 
         # Push an update with the updated episode to any open Web UIs through the WebSocket
-        ws.Message('episodeUpdated', self.to_json()).push()
+        ws.Message.lazy('episodeUpdated', self.to_json).push()
 
         self.reset_dirty()
 

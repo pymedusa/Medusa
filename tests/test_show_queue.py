@@ -41,6 +41,7 @@ def add_show_job(monkeypatch):
     monkeypatch.setattr(app, 'backlog_search_scheduler', Mock(action=Mock(search_backlog=backlog)))
     monkeypatch.setattr(show_queue.Series, 'from_identifier', Mock(return_value=series))
     monkeypatch.setattr(show_queue, 'log', Mock())
+    message.lazy = lambda event, factory: message(event, factory())
     monkeypatch.setattr(show_queue.ws, 'Message', message)
     monkeypatch.setattr(show_queue.ui.notifications, 'error', Mock())
     monkeypatch.setattr(show_queue, 'build_name_cache', Mock())
