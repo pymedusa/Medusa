@@ -86,3 +86,21 @@ def test_anilist_fetch_hands_accepted_results_to_batch_writer(databases, monkeyp
     monkeypatch.setattr(source, '_create_recommended_show', lambda value: show(value['id']))
     assert len(source.fetch_popular_shows(2026, 'fall')) == 2
     assert [len(batch) for batch in rec.batches] == [2]
+
+
+def test_reading_recommendations_reuses_one_mapping_batch(databases, monkeypatch):
+    """Recommendation records and constructor membership share the same mapping rows."""
+    from medusa import app
+    rec, main = databases
+    recommended.RecommendedShow.save_many([show(number) for number in range(10)])
+    library_show = SimpleNamespace(indexer=INDEXER_TVDBV2, series_id=1001,
+                                   identifier=SimpleNamespace(slug='tvdb1001'))
+    monkeypatch.setattr(app, 'showList', [library_show])
+    rec.reads.clear()
+    main.reads.clear()
+    rows = recommended.get_recommended_shows()
+    assert len(rows) == 10
+    assert rows[1].ids == {'tvdb_id': 1001}
+    assert rows[1].show_in_list == 'tvdb1001'
+    assert rows[0].show_in_list is None
+    assert len(rec.reads) == len(main.reads) == 1
