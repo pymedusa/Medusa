@@ -9,6 +9,7 @@ from dateutil import tz
 
 from medusa import common, network_timezones
 from medusa.schedulers import episode_updater as updater
+from medusa.server.api.v2 import series as series_api
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv import series as series_module
 from medusa.tv.series import Series, commit_episode_changes
@@ -288,14 +289,16 @@ def series_list_handler(**arguments):
 ])
 def test_series_page_serializes_visible_shows(monkeypatch, arguments, expected, serialized):
     """Keep title order, filters and page totals while avoiding work for off-page shows."""
+    monkeypatch.setattr(series_api, 'build_series_projections',
+                        lambda shows, **kwargs: {(show.indexer, show.series_id): {'xemNumbering': []} for show in shows})
     calls = []
 
     def show(name, sort_value, paused=False):
-        def to_json(detailed, episodes):
+        def to_json(detailed, episodes, projection=None):
             calls.append(name)
             assert detailed and episodes
             return {'title': name[0], 'name': name, 'sortField': sort_value}
-        return SimpleNamespace(title=name[0], paused=paused, to_json=to_json)
+        return SimpleNamespace(indexer=1, series_id=name, title=name[0], paused=paused, to_json=to_json)
 
     shows = [show('B', 4), show('A1', 3), show('C', 1), show('A2', 2), show('D', 0, paused=True)]
     monkeypatch.setattr(updater.app, 'showList', shows)
@@ -309,6 +312,8 @@ def test_series_page_serializes_visible_shows(monkeypatch, arguments, expected, 
 
 def test_series_list_reuses_previous_dates(database, monkeypatch, create_tvshow):
     """Serialize shows sharing an ID independently, including a show without an eligible date."""
+    monkeypatch.setattr(series_api, 'build_series_projections',
+                        lambda shows, **kwargs: {(show.indexer, show.series_id): {'xemNumbering': []} for show in shows})
     freeze(monkeypatch, '2026-11-30T12:00:00-08:00', 'America/Los_Angeles')
     today = date(2026, 11, 30).toordinal()
     shows = [create_tvshow(indexer=i, indexerid=12, network='Test Network') for i in (1, 3)]

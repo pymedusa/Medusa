@@ -12,6 +12,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from functools import partial
+from itertools import islice
 from types import MethodType
 
 from babelfish.language import Language
@@ -328,7 +329,7 @@ class BaseRequestHandler(RequestHandler):
         except ValueError:
             self._raise_bad_request_error('Invalid limit parameter')
 
-    def _paginate(self, data=None, data_generator=None, sort=None, headers=None, *, serialize=None, sort_keys=None):
+    def _paginate(self, data=None, data_generator=None, sort=None, headers=None, *, serialize=None, sort_keys=None, total=None):
         arg_page = self._get_page()
         arg_limit = self._get_limit()
 
@@ -341,8 +342,16 @@ class BaseRequestHandler(RequestHandler):
 
         first_page = arg_page if arg_page > 0 else 1
         previous_page = None if arg_page <= 1 else arg_page - 1
-        if data_generator:
-            results = list(data_generator())[:arg_limit]
+        if total is not None:
+            results = data
+            headers['X-Pagination-Count'] = total
+            last_page = ((total - 1) // arg_limit) + 1
+            headers['X-Pagination-Total'] = last_page
+            next_page = arg_page + 1 if arg_page * arg_limit < total else None
+            if last_page <= arg_page:
+                last_page = None
+        elif data_generator:
+            results = list(islice(data_generator(), arg_limit))
             next_page = None if len(results) < arg_limit else arg_page + 1
             last_page = None
         else:
@@ -372,7 +381,7 @@ class BaseRequestHandler(RequestHandler):
             count = len(results)
             headers['X-Pagination-Count'] = count
             results = results[start:end]
-            next_page = None if end > count else arg_page + 1
+            next_page = None if end >= count else arg_page + 1
             last_page = ((count - 1) // arg_limit) + 1
             headers['X-Pagination-Total'] = last_page
             if last_page <= arg_page:

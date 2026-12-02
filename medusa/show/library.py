@@ -1,4 +1,6 @@
 """Application-owned show list with mutation-aware identity lookup."""
+from collections import OrderedDict
+from operator import attrgetter
 from threading import RLock
 
 from medusa.helper.exceptions import MultipleShowObjectsException
@@ -18,6 +20,7 @@ class ShowList(list):
         self._lock = RLock()
         self._generation = object()
         self._revision = 0
+        self._ordered = OrderedDict()
         self._index = None
         self._rebuild_members()
 
@@ -27,6 +30,7 @@ class ShowList(list):
 
     def _invalidate(self, identity=True):
         self._revision += 1
+        self._ordered.clear()
         if identity:
             self._index = None
 
@@ -67,6 +71,29 @@ class ShowList(list):
             if key in self._index and self._index[key] is None:
                 raise MultipleShowObjectsException(key)
             return self._index.get(key)
+
+    def page(self, sorting, paused, start, limit, title_with_year):
+        """Reuse at most four ordered views; retain the full-response fallback."""
+        with self._lock:
+            if not self._tracked:
+                return None
+            key = tuple(sorting), paused, title_with_year
+            ordered = self._ordered.get(key)
+            if ordered is None:
+                shows = [show for show in self if paused is None or show.paused == paused]
+                if not start and limit >= len(shows):
+                    return None
+                for field, reverse in reversed(sorting):
+                    shows.sort(key=attrgetter(field), reverse=reverse)
+                ordered = tuple(shows)
+                self._ordered[key] = ordered
+                if len(self._ordered) > 4:
+                    self._ordered.popitem(last=False)
+            else:
+                self._ordered.move_to_end(key)
+                if not start and limit >= len(ordered):
+                    return None
+            return ordered[start:start + limit], len(ordered)
 
     def append(self, value):
         """Keep startup/addition tracking constant-time per appended show."""

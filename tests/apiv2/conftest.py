@@ -37,3 +37,34 @@ def create_url(app_config, base_url):
         return url
 
     return create
+
+
+@pytest.fixture
+def perf_client(http_client):
+    """Run migrated performance regressions through the real Tornado transport."""
+    import json
+    from types import SimpleNamespace
+    from tornado.httputil import url_concat
+
+    class Client:
+        async def request(self, method, url, params=None, **kwargs):
+            if params:
+                url = url_concat(url, params)
+            if 'json' in kwargs:
+                kwargs['body'] = json.dumps(kwargs.pop('json'))
+                kwargs.setdefault('headers', {})['Content-Type'] = 'application/json'
+            response = await http_client.fetch(url, method=method, raise_error=False, **kwargs)
+            return SimpleNamespace(status_code=response.code, content=response.body,
+                                   text=response.body.decode(), headers=response.headers,
+                                   json=lambda: json.loads(response.body))
+
+        async def get(self, url, **kwargs):
+            return await self.request('GET', url, **kwargs)
+
+        async def patch(self, url, **kwargs):
+            return await self.request('PATCH', url, **kwargs)
+
+        async def delete(self, url, **kwargs):
+            return await self.request('DELETE', url, **kwargs)
+
+    return Client()

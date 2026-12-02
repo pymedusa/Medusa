@@ -131,3 +131,36 @@ def test_unhashable_lookup_arguments_preserve_scan_behavior(library, identifier)
     """Invalid identifiers previously returned no match rather than raising."""
     assert Show.find_by_id(list(library), 1, identifier) is None
     assert find(identifier) is None
+
+
+def test_cached_pages_are_bounded_and_invalidate_on_edits_and_order(library):
+    """Reuse views across pages while preserving stable ordering and filtering."""
+    library[0].name, library[1].name, library[2].name = 'Zulu', 'Alpha', 'Alpha'
+    def page(start=0):
+        return library.page([('name', False)], None, start, 1, False)
+    assert page()[0] == (library[1],)
+    cached = next(iter(library._ordered.values()))
+    assert page(1)[0] == (library[2],)
+    assert next(iter(library._ordered.values())) is cached
+    library.reverse()
+    assert page()[0] == (library[0],)  # Equal titles keep library order.
+    library[2].name = 'Aardvark'
+    assert page()[0] == (library[2],)
+    library[2].paused = 1
+    assert library.page([('name', False)], False, 0, 1, False)[1] == 2
+    for field in ['name', 'network', 'lang', 'indexer', 'status', 'classification']:
+        library.page([(field, False)], None, 0, 1, False)
+    assert len(library._ordered) == 4
+    assert library.page([('name', False)], None, 0, 1000, False) is None
+
+
+def test_title_setting_changes_get_distinct_cached_views(library, monkeypatch):
+    """The global title/year setting changes sort keys without editing shows."""
+    for show, year in zip(library, [2005, 2000, 2010], strict=True):
+        show.name, show.start_year = 'Same', year
+    monkeypatch.setattr(app, 'ADD_TITLE_WITH_YEAR', False)
+    assert library.page([('title', False)], None, 0, 1, False)[0] == (library[0],)
+    monkeypatch.setattr(app, 'ADD_TITLE_WITH_YEAR', True)
+    assert library.page([('title', False)], None, 0, 1, True)[0] == (library[1],)
+    library[0].start_year = 1990
+    assert library.page([('title', False)], None, 0, 1, True)[0] == (library[0],)

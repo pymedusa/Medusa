@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 from medusa import app, db
 from medusa.search_templates import SearchTemplates
+from medusa.server.api.v2.series_projection import _templates
 from medusa.tv import series as series_module
 from medusa.tv.series import Series
 
@@ -115,3 +116,35 @@ def test_template_edit_before_first_search_preserves_user_choices(library):
     assert not any(row['title'] == 'Example' and row['default'] for row in rows)
     assert any(row['title'] == 'Renamed' and row['default'] for row in rows)
     assert any(row['title'] == 'Custom' and not row['default'] for row in rows)
+
+
+def test_existing_projection_defaults_need_no_manager_or_writes(library):
+    show = library.show
+    show.init_search_templates()
+    library.database.action('UPDATE search_templates SET enabled=0 WHERE season_search=0')
+    expected = show.search_templates.to_json()
+    show.init_search_templates(lazy=True)
+    changes = library.database.connection.total_changes
+    library.queries.clear()
+    assert _templates(library.database, [show])[(3, 83)] == expected
+    assert show._search_templates is None
+    assert library.database.connection.total_changes == changes
+    assert len(library.queries) == 2
+
+
+@pytest.mark.parametrize('damage', ['missing_episode', 'missing_season', 'changed_pattern'])
+def test_projection_repairs_missing_defaults_without_losing_disabled_rows(library, damage):
+    show = library.show
+    show.init_search_templates()
+    library.database.action('UPDATE search_templates SET enabled=0 WHERE season_search=1')
+    if damage == 'changed_pattern':
+        library.database.action("UPDATE search_templates SET template='old' WHERE season_search=0")
+    else:
+        library.database.action('DELETE FROM search_templates WHERE season_search=?', [int(damage == 'missing_season')])
+    show.init_search_templates(lazy=True)
+    projected = _templates(library.database, [show])[(3, 83)]
+    assert len(projected) == 2
+    assert any(row['template'] == '%SN S%0SE%0E' for row in projected)
+    if damage != 'missing_season':
+        assert any(row['seasonSearch'] and not row['enabled'] for row in projected)
+    assert projected == show.search_templates.to_json()

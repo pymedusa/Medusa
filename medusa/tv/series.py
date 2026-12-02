@@ -869,9 +869,9 @@ class Series(TV):
         :rtype: dictionary of seasons (int) and count(episodes) (int)
         """
         sql_selection = 'SELECT season, {0} AS number_of_episodes FROM tv_episodes ' \
-                        'WHERE showid = ? GROUP BY season'.format('count(*)' if not last_airdate else 'max(airdate)')
+                        'WHERE indexer = ? AND showid = ? GROUP BY season'.format('count(*)' if not last_airdate else 'max(airdate)')
         main_db_con = db.DBConnection()
-        results = main_db_con.select(sql_selection, [self.series_id])
+        results = main_db_con.select(sql_selection, [self.indexer, self.series_id])
 
         return {int(x['season']): int(x['number_of_episodes']) for x in results}
 
@@ -2472,8 +2472,12 @@ class Series(TV):
         to_return += f'templates: {self.use_templates}\n'
         return to_return
 
-    def to_json(self, detailed=False, episodes=False):
-        """Return the JSON representation of this show."""
+    def to_json(self, detailed=False, episodes=False, projection=None):
+        """
+        Return JSON representation.
+
+        :param detailed: Append seasons & episodes data as well
+        """
         data = {}
         data['id'] = {}
         data['id'][self.indexer_name] = self.series_id
@@ -2495,8 +2499,9 @@ class Series(TV):
         data['year'] = {}
         data['year']['start'] = self.imdb_year or self.start_year
         previous_airdate = self.prev_airdate
+        next_airdate = self.next_airdate
         data['prevAirDate'] = previous_airdate.isoformat() if previous_airdate else None
-        data['nextAirDate'] = self.next_airdate.isoformat() if self.next_airdate else None
+        data['nextAirDate'] = next_airdate.isoformat() if next_airdate else None
         data['lastUpdate'] = datetime.date.fromordinal(self._last_update_indexer).isoformat()
         data['runtime'] = self.imdb_runtime or self.runtime
         data['genres'] = self.genres
@@ -2541,10 +2546,12 @@ class Series(TV):
         data['config']['showLists'] = self.show_lists
 
         if detailed:
-            data['config']['searchTemplates'] = self.search_templates.to_json()
+            data['config']['searchTemplates'] = (
+                projection['searchTemplates'] if projection is not None else self.search_templates.to_json())
 
         # Moved from detailed, as the home page, needs it to display the Xem icon.
-        data['xemNumbering'] = numbering_tuple_to_dict(self.xem_numbering)
+        data['xemNumbering'] = (
+            projection['xemNumbering'] if projection is not None else numbering_tuple_to_dict(self.xem_numbering))
 
         # These are for now considered anime-only options
         if self.is_anime:
@@ -2557,13 +2564,18 @@ class Series(TV):
         data['sceneNumbering'] = []
 
         if detailed:
-            data['size'] = self.size
+            data['size'] = projection['size'] if projection is not None else self.size
             data['showQueueStatus'] = self.show_queue_status
-            data['sceneAbsoluteNumbering'] = dict_to_array(self.scene_absolute_numbering, key='absolute', value='sceneAbsolute')
-            if self.is_scene:
-                data['xemAbsoluteNumbering'] = dict_to_array(self.xem_absolute_numbering, key='absolute', value='sceneAbsolute')
-                data['sceneNumbering'] = numbering_tuple_to_dict(self.scene_numbering)
-            data['seasonCount'] = dict_to_array(self.get_all_seasons(), key='season', value='episodeCount')
+            if projection is not None:
+                for field in ('sceneAbsoluteNumbering', 'xemAbsoluteNumbering', 'sceneNumbering', 'seasonCount'):
+                    if field not in ('xemAbsoluteNumbering', 'sceneNumbering') or self.is_scene:
+                        data[field] = projection[field]
+            else:
+                data['sceneAbsoluteNumbering'] = dict_to_array(self.scene_absolute_numbering, key='absolute', value='sceneAbsolute')
+                if self.is_scene:
+                    data['xemAbsoluteNumbering'] = dict_to_array(self.xem_absolute_numbering, key='absolute', value='sceneAbsolute')
+                    data['sceneNumbering'] = numbering_tuple_to_dict(self.scene_numbering)
+                data['seasonCount'] = dict_to_array(self.get_all_seasons(), key='season', value='episodeCount')
 
         if episodes:
             all_episodes = self.get_all_episodes()

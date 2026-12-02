@@ -3,7 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
-from operator import attrgetter, methodcaller
+from operator import attrgetter
 
 from medusa import app, ws
 from medusa.common import IGNORED, SKIPPED, WANTED
@@ -17,6 +17,8 @@ from medusa.server.api.v2.base import (
     iter_nested_items,
     set_nested_value
 )
+from medusa.server.api.v2.series_projection import build_series_projections
+from medusa.show.library import ShowList
 from medusa.tv.series import SaveSeriesException, Series, SeriesIdentifier
 
 from six import itervalues, viewitems
@@ -53,9 +55,54 @@ class SeriesHandler(BaseRequestHandler):
         if not series_slug:
             detailed = self._parse_boolean(self.get_argument('detailed', default=False))
             episodes = self._parse_boolean(self.get_argument('episodes', default=False))
-            shows = Series.find_series(predicate=filter_series)
-            return self._paginate(shows, sort='title', sort_keys={'title': attrgetter('title')},
-                                  serialize=methodcaller('to_json', detailed=detailed, episodes=episodes))
+            # These attributes are emitted unchanged by Series.to_json. Sort the
+            # existing objects, then serialize only the requested page. Other
+            # fields retain the full JSON sorting path (including its errors).
+            sort_attributes = {
+                'title': 'title', 'name': 'name', 'indexer': 'indexer_name',
+                'network': 'network', 'type': 'classification', 'status': 'status',
+                'airs': 'airs', 'language': 'lang', 'showType': 'show_type',
+            }
+            sorting = self._get_sort(default='title')
+            # Computed values can be sorted before serialization too, but must
+            # not use cached views: IMDb dictionaries can change in place.
+            if sorting and any(field == 'runtime' for field, _ in sorting) and all(
+                    field in sort_attributes or field == 'runtime' for field, _ in sorting):
+                page, limit = self._get_page(), self._get_limit()
+                assert limit is not None  # _get_limit validates a positive numeric limit.
+                series = Series.find_series(predicate=filter_series)
+                start = (page - 1) * limit
+                if start or limit < len(series):
+                    for field, reverse in reversed(sorting):
+                        key = (lambda show: show.imdb_runtime or show.runtime) if field == 'runtime' else attrgetter(sort_attributes[field])
+                        series.sort(key=key, reverse=reverse)
+                    return self._paginate(self._serialize(series[start:start + limit], detailed, episodes), total=len(series))
+                return self._paginate(self._serialize(series, detailed, episodes), sort='title')
+            if all(field in sort_attributes for field, _ in (sorting or [])):
+                page = self._get_page()
+                limit = self._get_limit()
+                start = (page - 1) * limit
+                if isinstance(app.showList, ShowList):
+                    selected = app.showList.page(
+                        [(sort_attributes[field], reverse) for field, reverse in sorting or []],
+                        arg_paused, start, limit, app.ADD_TITLE_WITH_YEAR,
+                    )
+                    if selected is not None:
+                        shows, total = selected
+                        return self._paginate(self._serialize(shows, detailed, episodes), total=total)
+                series = Series.find_series(predicate=filter_series)
+                if start or limit < len(series):
+                    for field, reverse in reversed(sorting or []):
+                        series.sort(key=attrgetter(sort_attributes[field]), reverse=reverse)
+                    data = self._serialize(series[start:start + limit], detailed, episodes)
+                    return self._paginate(data, total=len(series))
+                # A full-library response cannot skip serialization. Retain its
+                # original access order rather than changing database locality.
+            else:
+                series = Series.find_series(predicate=filter_series)
+
+            data = self._serialize(series, detailed, episodes)
+            return self._paginate(data, sort='title')
 
         identifier = SeriesIdentifier.from_slug(series_slug)
         if not identifier:
@@ -67,13 +114,20 @@ class SeriesHandler(BaseRequestHandler):
 
         detailed = self._parse_boolean(self.get_argument('detailed', default=False))
         episodes = self._parse_boolean(self.get_argument('episodes', default=False))
-        data = series.to_json(detailed=detailed, episodes=episodes)
+        data = self._serialize([series], detailed, episodes)[0]
         if path_param:
             if path_param not in data:
                 return self._bad_request("Invalid path parameter '{0}'".format(path_param))
             data = data[path_param]
 
         return self._ok(data)
+
+    @staticmethod
+    def _serialize(shows, detailed, episodes):
+        projections = build_series_projections(shows, detailed=detailed)
+        return [show.to_json(detailed=detailed, episodes=episodes,
+                             projection=projections[(show.indexer, show.series_id)]) for show in shows]
+
 
     def post(self, series_slug=None, path_param=None):
         """Add a new series."""
