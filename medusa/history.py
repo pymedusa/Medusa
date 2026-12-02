@@ -135,7 +135,7 @@ def _make_history_item(action, ep_obj, resource=None, provider=None, proper_tags
     :param provider: provider class used
     :param search_result: SearchResult object
     """
-    log_date = datetime.datetime.today().strftime(History.date_format)
+    log_date = int(datetime.datetime.today().strftime(History.date_format))
     provider_type = None
     client_status = None
     version = ep_obj.version

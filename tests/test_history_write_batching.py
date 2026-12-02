@@ -12,7 +12,7 @@ import pytest
 def history_writer(monkeypatch):
     connection = sqlite3.connect(':memory:')
     connection.row_factory = sqlite3.Row
-    connection.execute('''CREATE TABLE history (action INTEGER, date TEXT, indexer_id INTEGER,
+    connection.execute('''CREATE TABLE history (action INTEGER, date NUMERIC, indexer_id INTEGER,
         showid INTEGER, season INTEGER, episode INTEGER, quality INTEGER, resource TEXT,
         provider TEXT, version INTEGER, proper_tags TEXT, manually_searched INTEGER,
         info_hash TEXT, size INTEGER, provider_type TEXT, client_status INTEGER, part_of_batch INTEGER)''')
@@ -62,6 +62,7 @@ def test_single_download_publishes_exactly_the_persisted_event(history_writer, r
     history.log_download(episode(), '/fixture/episode.mkv', release_group=release_group)
     row = dict(connection.execute('SELECT * FROM history').fetchone())
     assert len(batches) == 1
+    assert isinstance(row['date'], int)
     assert row['resource'] == '/fixture/episode.mkv'
     assert row['provider'] == (release_group or '-1')
     message.assert_called_once_with('historyUpdate', history.create_history_item(row))
