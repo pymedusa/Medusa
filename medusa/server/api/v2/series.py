@@ -128,7 +128,6 @@ class SeriesHandler(BaseRequestHandler):
         return [show.to_json(detailed=detailed, episodes=episodes,
                              projection=projections[(show.indexer, show.series_id)]) for show in shows]
 
-
     def post(self, series_slug=None, path_param=None):
         """Add a new series."""
         if series_slug is not None:
