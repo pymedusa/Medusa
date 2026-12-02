@@ -21,6 +21,8 @@ from medusa.common import (
 from medusa.helper.common import enabled_providers, pretty_file_size
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import app_timezone
+from medusa.queues.generic_queue import CompletedQueueItem
+from medusa.search import MANUAL_SEARCH
 from medusa.search.queue import ManualSearchQueueItem, SEARCH_HISTORY
 from medusa.show.naming import contains_at_least_one_word, filter_bad_releases
 from medusa.show.show import Show
@@ -128,7 +130,7 @@ def update_finished_search_queue_item(snatch_queue_item):
         if snatch_queue_item.show and not search_thread.show.indexerid == snatch_queue_item.show.indexerid:
             continue
 
-        if isinstance(search_thread, ManualSearchQueueItem):
+        if search_thread.action_id == MANUAL_SEARCH:
             if not isinstance(search_thread.segment, list):
                 search_thread.segment = [search_thread.segment]
 
@@ -136,7 +138,7 @@ def update_finished_search_queue_item(snatch_queue_item):
                 if all([[search for search in search_thread.segment if search.indexerid == ep_obj.indexerid],
                         [search for search in search_thread.segment if search.season == ep_obj.season],
                         [search for search in search_thread.segment if search.episode == ep_obj.episode]]):
-                    search_thread.segment = snatch_queue_item.segment
+                    search_thread.segment = CompletedQueueItem.episode_references(snatch_queue_item.segment)
                     return True
     return False
 
@@ -170,7 +172,7 @@ def collect_episodes_from_search_thread(series_obj):
         if series_obj and not search_thread.show.identifier == series_obj.identifier:
             continue
 
-        if isinstance(search_thread, ManualSearchQueueItem):
+        if search_thread.action_id == MANUAL_SEARCH:
             if not [x for x in episodes if x['episode']['indexerid'] in [search.indexerid for search in search_thread.segment]]:
                 episodes += get_episodes(search_thread, searchstatus)
         else:

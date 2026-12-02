@@ -5,8 +5,10 @@ from __future__ import unicode_literals
 import logging
 import threading
 from builtins import object
+from copy import deepcopy
 from datetime import datetime
 from functools import cmp_to_key
+from types import SimpleNamespace
 from uuid import uuid4
 
 
@@ -67,6 +69,9 @@ class GenericQueue(object):
                 # finished
                 if self.current_item:
                     self.current_item.finish()
+                    for index, item in enumerate(self.history):
+                        if item is self.current_item:
+                            self.history[index] = item.history_snapshot()
                     self.current_item = None
 
                 # if there's something in the queue then run it in a thread
@@ -136,6 +141,12 @@ class QueueItem(threading.Thread):
         self.inProgress = False
         threading.currentThread().name = self.name
 
+    def history_snapshot(self):
+        """Share one finished snapshot between queue and search histories."""
+        if not hasattr(self, '_history_snapshot'):
+            self._history_snapshot = CompletedQueueItem(self)
+        return self._history_snapshot
+
     @property
     def to_json(self):
         """Update queue item JSON representation."""
@@ -145,6 +156,37 @@ class QueueItem(threading.Thread):
             'updateTime': str(datetime.utcnow()),
             'success': self.success
         })
+        return self._to_json
+
+
+class CompletedQueueItem:
+    """Keep public history data and scalar search identities, never worker payloads."""
+
+    def __init__(self, item):
+        """Snapshot final status without retaining episodes, results or a thread."""
+        self.name = item.name
+        self.identifier = item.identifier
+        self.action_id = item.action_id
+        self.queue_time = item.queue_time
+        self.start_time = item.start_time
+        self.success = item.success
+        self._to_json = deepcopy(item.to_json)
+        if hasattr(item, 'segment') and hasattr(item, 'show'):
+            self.show = SimpleNamespace(
+                indexer=item.show.indexer, indexerid=item.show.indexerid,
+                series_id=item.show.series_id, identifier=item.show.identifier,
+                is_recently_deleted=item.show.is_recently_deleted)
+            self.segment = self.episode_references(item.segment)
+
+    @staticmethod
+    def episode_references(episodes):
+        """Preserve search matching fields without retaining operational episodes."""
+        return [SimpleNamespace(indexerid=episode.indexerid, season=episode.season, episode=episode.episode)
+                for episode in (episodes if isinstance(episodes, list) else [episodes])]
+
+    @property
+    def to_json(self):
+        """Return the original public history shape with final status."""
         return self._to_json
 
 
