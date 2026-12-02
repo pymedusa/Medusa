@@ -20,8 +20,8 @@ from __future__ import unicode_literals
 
 import datetime
 import logging
-from collections import defaultdict
 from builtins import object
+from collections import defaultdict
 from enum import Enum
 from uuid import uuid4
 
