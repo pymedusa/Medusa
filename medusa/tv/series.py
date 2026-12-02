@@ -106,8 +106,8 @@ from medusa.scene_numbering import (
 )
 from medusa.search import FORCED_SEARCH
 from medusa.search_templates import SearchTemplates
-from medusa.show.show import Show
 from medusa.show.library import ShowList
+from medusa.show.show import Show
 from medusa.subtitles import (
     code_from_code,
     from_country_code_to_name,
