@@ -47,10 +47,10 @@ def test_queue_completion_releases_thread_payload_but_keeps_public_result(monkey
         threading.current_thread().name = old_name
 
 
-def test_search_history_keeps_matching_contract_without_episode_references(create_tvshow, monkeypatch):
+def test_search_history_keeps_matching_contract_without_episode_references(create_tvshow, create_tvepisode, monkeypatch):
     """Completed search matching still works, including subsequent manual snatches."""
     show = create_tvshow(indexer=3, indexerid=83)
-    episode = show.get_episode(1, 1, initialize=False)
+    episode = create_tvepisode(show, 1, 1)
     episode.reset_dirty()
     job = QueueItem('manual search', MANUAL_SEARCH)
     job.show = show

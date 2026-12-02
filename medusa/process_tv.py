@@ -1000,7 +1000,7 @@ class ProcessResult(object):
             'FROM history '
             'WHERE action = ? '
             'AND resource LIKE ?'
-            'ORDER BY date DESC',
+            'ORDER BY date DESC LIMIT 1',
             [DOWNLOADED, '%' + video_file])
 
         if history_result:
