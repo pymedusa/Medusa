@@ -13,7 +13,7 @@ from medusa.helper.exceptions import EpisodePostProcessingFailedException
 from medusa.post_processor import PostProcessor
 from medusa.search import core
 from medusa.server.api.v2 import internal, search
-from medusa.tv.episode import Episode
+from medusa.tv.episode import Episode, RelativeNumber
 from medusa.tv.series import Series
 
 from mock.mock import Mock
@@ -154,19 +154,19 @@ def test_backlog_status_updates_follow_each_segment_commit(monkeypatch, recorded
     monkeypatch.setattr(app, 'forced_search_queue_scheduler', Mock())
     handler = Mock()
     handler._get_episode_segments.return_value = {1: [first], 2: [second]}
-    data = {'showSlug': 'tvdb123', 'episodes': ['s01e01', 's02e01']}
+    episode_numbers = [RelativeNumber(1, 1), RelativeNumber(2, 1)]
     if write_fails == 'uncommitted':
         database.mass_action.side_effect = lambda queries: []
-        search.SearchHandler._search_backlog(handler, data)
+        search.SearchHandler._search_backlog(handler, 'tvdb123', episode_numbers)
         assert events == []
     elif write_fails:
         database.mass_action.side_effect = OSError('write failed')
         with pytest.raises(OSError):
-            search.SearchHandler._search_backlog(handler, data)
+            search.SearchHandler._search_backlog(handler, 'tvdb123', episode_numbers)
         assert events == []
         app.forced_search_queue_scheduler.action.add_item.assert_not_called()
     else:
-        search.SearchHandler._search_backlog(handler, data)
+        search.SearchHandler._search_backlog(handler, 'tvdb123', episode_numbers)
         assert [event for event, _ in events] == ['commit', 'episodeUpdated', 'commit', 'episodeUpdated']
         assert [events[index][1]['season'] for index in (1, 3)] == [1, 2]
 
