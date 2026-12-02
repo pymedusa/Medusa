@@ -1,6 +1,8 @@
 """Application-owned show list with mutation-aware identity lookup."""
 from threading import RLock
 
+from medusa.helper.exceptions import MultipleShowObjectsException
+
 
 class ShowList(list):
     """Keep list behavior while tracking changes reported by live Series objects.
@@ -52,14 +54,19 @@ class ShowList(list):
                 indexed = False
             if not indexed:
                 matches = [show for show in self if show.indexer == indexer and show.indexerid == series_id]
-                return matches[0] if len(matches) == 1 else None
+                if len(matches) > 1:
+                    raise MultipleShowObjectsException((indexer, series_id))
+                return matches[0] if matches else None
             if self._index is None:
                 index = {}
                 for show in self:
                     key = show.indexer, show.indexerid
                     index[key] = None if key in index else show
                 self._index = index
-            return self._index.get((indexer, series_id))
+            key = indexer, series_id
+            if key in self._index and self._index[key] is None:
+                raise MultipleShowObjectsException(key)
+            return self._index.get(key)
 
     def append(self, value):
         """Keep startup/addition tracking constant-time per appended show."""

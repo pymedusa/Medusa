@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from medusa import app
+from medusa.helper.exceptions import MultipleShowObjectsException
 from medusa.show.library import ShowList
 from medusa.show.show import Show
 from medusa.tv.series import Series
@@ -66,7 +67,11 @@ def test_all_list_mutations_preserve_lookup_semantics(library, mutate):
     assert library.token != before
     for identifier in range(1, 4):
         matches = [show for show in library if show.indexerid == identifier]
-        assert find(identifier) is (matches[0] if len(matches) == 1 else None)
+        if len(matches) > 1:
+            with pytest.raises(MultipleShowObjectsException):
+                find(identifier)
+        else:
+            assert find(identifier) is (matches[0] if matches else None)
 
 
 def test_partial_iterator_failure_invalidates_membership(library):
@@ -79,7 +84,8 @@ def test_partial_iterator_failure_invalidates_membership(library):
 
     with pytest.raises(ValueError, match='broken iterator'):
         library.extend(values())
-    assert find(1) is None
+    with pytest.raises(MultipleShowObjectsException):
+        find(1)
     library.pop()
     assert find(1) is library[0]
 
