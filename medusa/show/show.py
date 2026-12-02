@@ -32,11 +32,11 @@ from medusa.common import (
     WANTED,
 )
 from medusa.db import DBConnection
-from medusa.show.statistics_cache import overall_statistics, statistics_context
 from medusa.helper.exceptions import (
     CantFindShowException,
     MultipleShowObjectsException,
 )
+from medusa.show.statistics_cache import overall_statistics, statistics_context
 
 
 class Show(object):

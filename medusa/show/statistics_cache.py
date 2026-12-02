@@ -1,6 +1,6 @@
 """Bounded, detached statistic snapshots invalidated by database and show state."""
-from copy import deepcopy
 import sqlite3
+from copy import deepcopy
 from threading import Lock
 
 from medusa import app, db
