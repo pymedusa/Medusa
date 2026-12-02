@@ -28,9 +28,10 @@ import logging
 import time
 import traceback
 from builtins import str
+from collections import namedtuple
 
 from medusa import app, db, logger
-from medusa.helper.common import episode_num
+from medusa.helper.common import episode_num, try_int
 from medusa.helper.exceptions import ex
 from medusa.indexers.api import indexerApi
 from medusa.logger.adapters.style import BraceAdapter
@@ -225,7 +226,7 @@ def find_xem_absolute_numbering(series_obj, absolute_number):
         return int(rows[0]['scene_absolute_number'])
 
 
-def get_indexer_numbering_from_scene(series_obj, scene_episode, scene_season=None):
+def get_numbering_from_scene(series_obj, scene_episode, scene_season=None):
     """Match an episode in the library with a passed (scene) season / episode."""
     xem_refresh(series_obj)
     main_db_con = db.DBConnection()
@@ -275,7 +276,7 @@ def get_abs_number_from_scene(series_obj, episode, season=None):
             [series_obj.indexer, series_obj.series_id, season, episode]
         )
 
-    if rows:
+    if rows and rows[0]['absolute_number'] is not None:
         absolute_number = int(rows[0]['absolute_number'])
         log.debug('Found absolute number {absolute} from scene for show {show} {ep}', {
             'absolute': absolute_number,
@@ -285,99 +286,82 @@ def get_abs_number_from_scene(series_obj, episode, season=None):
         return absolute_number
 
 
-def _get_custom_numbering(series_obj, scene_episode, scene_season=None):
-    """Resolve a manual override, filling missing numbering from the same show's episodes."""
-    main_db_con = db.DBConnection()
+EpisodeNumbering = namedtuple('EpisodeNumbering', 'season episode absolute_number')
 
+
+def get_custom_numbering(series_obj, scene_episode, scene_season=None):
+    """Return the manual target, or None when normal numbering should be used."""
+    connection = db.DBConnection()
+    show = [series_obj.indexer, series_obj.series_id]
+    query = (
+        'SELECT DISTINCT season, episode, absolute_number FROM scene_numbering '
+        'WHERE indexer = ? AND indexer_id = ? '
+        'AND (absolute_number IS NOT NULL OR (season IS NOT NULL AND episode IS NOT NULL)) '
+    )
     if scene_season is None:
-        rows = main_db_con.select(
-            'SELECT season, episode, absolute_number FROM scene_numbering '
-            'WHERE indexer = ? AND indexer_id = ? AND scene_absolute_number = ?',
-            [series_obj.indexer, series_obj.series_id, scene_episode]
-        )
+        rows = connection.select(query + 'AND scene_absolute_number = ? LIMIT 2', show + [scene_episode])
     else:
-        rows = main_db_con.select(
-            'SELECT season, episode, absolute_number FROM scene_numbering '
-            'WHERE indexer = ? AND indexer_id = ? '
-            'AND scene_season = ? AND scene_episode = ?',
-            [series_obj.indexer, series_obj.series_id, scene_season, scene_episode]
-        )
+        rows = connection.select(query + 'AND scene_season = ? AND scene_episode = ? LIMIT 2',
+                                 show + [scene_season, scene_episode])
 
     if not rows:
         return None
+    if len(rows) > 1:
+        # Distinct manual targets for one release number have no safe fallback.
+        return EpisodeNumbering(None, None, None)
 
-    numbering = {key: int(rows[0][key]) if rows[0][key] is not None else None
-                 for key in ('season', 'episode', 'absolute_number')}
-    if numbering['season'] is not None and numbering['episode'] is not None:
-        if numbering['absolute_number'] is None:
-            rows = main_db_con.select(
-                'SELECT absolute_number FROM tv_episodes '
-                'WHERE indexer = ? AND showid = ? AND season = ? AND episode = ?',
-                [series_obj.indexer, series_obj.series_id, numbering['season'], numbering['episode']]
-            )
-            if len(rows) == 1 and rows[0]['absolute_number'] is not None:
-                numbering['absolute_number'] = int(rows[0]['absolute_number'])
-    elif numbering['absolute_number'] is not None:
-        # Absolute-only overrides intentionally have NULL season/episode fields.
-        numbering['season'] = numbering['episode'] = None
-        rows = main_db_con.select(
-            'SELECT season, episode FROM tv_episodes '
-            'WHERE indexer = ? AND showid = ? AND absolute_number = ?',
-            [series_obj.indexer, series_obj.series_id, numbering['absolute_number']]
-        )
-        if len(rows) == 1 and rows[0]['season'] is not None and rows[0]['episode'] is not None:
-            numbering['season'], numbering['episode'] = int(rows[0]['season']), int(rows[0]['episode'])
-    else:
-        return None
+    season, episode, absolute = (try_int(rows[0][field], None) for field in EpisodeNumbering._fields)
+    if season is not None and episode is not None:
+        if absolute is None:
+            matches = connection.select(
+                'SELECT absolute_number FROM tv_episodes WHERE indexer = ? AND showid = ? '
+                'AND season = ? AND episode = ? LIMIT 2',
+                show + [season, episode])
+            if len(matches) == 1:
+                absolute = try_int(matches[0]['absolute_number'], None)
+        return EpisodeNumbering(season, episode, absolute)
 
-    log.debug('Found custom numbering {numbering} from scene {scene} for show {show}', {
-        'numbering': numbering, 'scene': episode_num(scene_season, scene_episode), 'show': series_obj.name,
-    })
-    return numbering
+    matches = connection.select(
+        'SELECT season, episode FROM tv_episodes WHERE indexer = ? AND showid = ? AND absolute_number = ? LIMIT 2',
+        show + [absolute])
+    if len(matches) == 1 and matches[0]['season'] is not None and matches[0]['episode'] is not None:
+        return EpisodeNumbering(int(matches[0]['season']), int(matches[0]['episode']), absolute)
+    return EpisodeNumbering(None, None, absolute)
 
 
 def get_custom_numbering_from_scene(series_obj, scene_episode, scene_season=None):
-    """Return the indexer season/episode for a manually configured scene mapping."""
-    numbering = _get_custom_numbering(series_obj, scene_episode, scene_season)
-    if numbering is not None:
-        return numbering['season'], numbering['episode']
-    return None, None
+    """Return the indexer season and episode from a manual scene mapping."""
+    target = get_custom_numbering(series_obj, scene_episode, scene_season)
+    return (target.season, target.episode) if target is not None else (None, None)
 
 
 def get_custom_abs_number(series_obj, episode, season=None):
-    """
-    Get the custom absolute number from scene_numbering table using the scene absolute ep.
-
-    Or if a season passed from the scene season + scene episode.
-    """
-    numbering = _get_custom_numbering(series_obj, episode, season)
-    if numbering is not None:
-        return numbering['absolute_number']
+    """Return the indexer absolute number from a manual scene mapping."""
+    target = get_custom_numbering(series_obj, episode, season)
+    return target.absolute_number if target is not None else None
 
 
-def get_indexer_numbering(series_obj, scene_episode, scene_season=None):
+def get_numbering(series_obj, scene_episode, scene_season=None, *, check_custom=True):
     """Match an episode in the library to a parsed scene season or scene episode.
 
     This function is used by Guessit to match a parsed episode/season to indexer.
     This works like a reverse of get_scene_numbering
 
     :param series_obj: Show object
-    :param episode: Episode number
-    :param season: Season number (optional)
+    :param scene_episode: Episode number
+    :param scene_season: Season number (optional)
+    :param check_custom: Look up a manual mapping unless the caller already checked.
     :return: Tuple, (season, episode) or (None, None)
     """
-    # Try to get a mapping from scene_numbering.
-    numbering = _get_custom_numbering(series_obj, scene_episode, scene_season)
-    if numbering is not None:
-        # An unresolved manual target must not fall back to a different episode.
-        return numbering['season'], numbering['episode']
-
-    season = episode = None
+    if check_custom:
+        target = get_custom_numbering(series_obj, scene_episode, scene_season)
+        if target is not None:
+            return target.season, target.episode
 
     if series_obj.is_scene:
         # Try to get a mapping from tv_episodes.
-        season, episode = get_indexer_numbering_from_scene(series_obj, scene_episode, scene_season)
-        if all((season, episode)):
+        season, episode = get_numbering_from_scene(series_obj, scene_episode, scene_season)
+        if season is not None and episode is not None:
             return season, episode
 
     if scene_season is not None:
@@ -401,14 +385,14 @@ def get_indexer_numbering(series_obj, scene_episode, scene_season=None):
 
     if not rows:
         log.debug('No entries for numbering for show {show} {ep}',
-                  {'show': series_obj.name, 'ep': episode_num(season, episode)})
+                  {'show': series_obj.name, 'ep': episode_num(scene_season, scene_episode)})
         return None, None
 
     (new_sea, new_ep) = int(rows[0]['season']), int(rows[0]['episode'])
     log.debug('Found numbering {new} from indexer for show {show} {old}', {
         'new': episode_num(new_sea, new_ep),
         'show': series_obj.name,
-        'old': episode_num(season, episode)
+        'old': episode_num(scene_season, scene_episode)
     })
     return new_sea, new_ep
 
@@ -421,13 +405,17 @@ def get_indexer_abs_numbering(series_obj, episode, season=None):
     :param season: Season number (optional)
     :return: The absolute number or None
     """
-    numbering = _get_custom_numbering(series_obj, episode, season)
-    if numbering is not None:
-        return numbering['absolute_number']
+    target = get_custom_numbering(series_obj, episode, season)
+    if target is not None:
+        return target.absolute_number
+    return get_abs_number(series_obj, episode, season)
 
+
+def get_abs_number(series_obj, episode, season=None):
+    """Resolve an absolute number using XEM and the indexer's own numbering."""
     if series_obj.is_scene:
         abs_number = get_abs_number_from_scene(series_obj, episode, season)
-        if abs_number:
+        if abs_number is not None:
             return abs_number
 
     if season is None:
@@ -447,7 +435,7 @@ def get_indexer_abs_numbering(series_obj, episode, season=None):
         [series_obj.indexer, series_obj.series_id, season, episode]
     )
 
-    if rows:
+    if rows and rows[0]['absolute_number'] is not None:
         abs_number = int(rows[0]['absolute_number'])
         log.debug('Found absolute number {absolute} from indexer for show {show} {ep}', {
             'absolute': abs_number,

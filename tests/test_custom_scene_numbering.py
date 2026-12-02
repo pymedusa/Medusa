@@ -39,7 +39,7 @@ def library(monkeypatch):
     monkeypatch.setattr(scene_numbering, 'xem_refresh', Mock())
     monkeypatch.setattr('medusa.name_parser.parser.scene_exceptions.get_season_from_name', Mock(return_value=None))
     series = SimpleNamespace(
-        indexer=1, series_id=123, name='Example Anime', is_scene=True,
+        indexer=1, series_id=123, name='Example Anime', is_scene=True, is_anime=True, air_by_date=False,
         flush_episodes=Mock(), erase_cached_parse=Mock(),
     )
     yield connection, series
@@ -57,7 +57,7 @@ def test_absolute_mapping_resolves_season_episode(library, is_scene):
     assert stored['episode'] is None
 
     assert scene_numbering.get_custom_numbering_from_scene(series, 13) == (2, 3)
-    assert scene_numbering.get_indexer_numbering(series, 13) == (2, 3)
+    assert scene_numbering.get_numbering(series, 13) == (2, 3)
     assert scene_numbering.get_indexer_abs_numbering(series, 13) == 12
 
 
@@ -70,7 +70,7 @@ def test_season_episode_mapping_resolves_absolute(library, is_scene):
 
     assert scene_numbering.get_custom_abs_number(series, 7, 5) == 12
     assert scene_numbering.get_indexer_abs_numbering(series, 7, 5) == 12
-    assert scene_numbering.get_indexer_numbering(series, 7, 5) == (2, 3)
+    assert scene_numbering.get_numbering(series, 7, 5) == (2, 3)
 
 
 @pytest.mark.parametrize('absolute', [False, True])
@@ -97,7 +97,7 @@ def test_missing_absolute_target_does_not_use_unmapped_episode(library, is_scene
     scene_numbering.set_scene_numbering(series, absolute_number=12, scene_absolute=13)
     connection.execute('DELETE FROM tv_episodes WHERE indexer = 1 AND showid = 123 AND absolute_number = 12')
 
-    assert scene_numbering.get_indexer_numbering(series, 13) == (None, None)
+    assert scene_numbering.get_numbering(series, 13) == (None, None)
     assert scene_numbering.get_indexer_abs_numbering(series, 13) == 12
 
 
@@ -111,7 +111,7 @@ def test_missing_absolute_number_keeps_season_mapping(library, missing):
     else:
         connection.execute('UPDATE tv_episodes SET absolute_number = NULL WHERE absolute_number = 12')
 
-    assert scene_numbering.get_indexer_numbering(series, 7, 5) == (2, 3)
+    assert scene_numbering.get_numbering(series, 7, 5) == (2, 3)
     assert scene_numbering.get_indexer_abs_numbering(series, 7, 5) is None
 
 
@@ -127,7 +127,7 @@ def test_zero_numbering_is_preserved(library, season, episode, absolute):
         series, season=season, episode=episode, scene_season=5, scene_episode=7
     )
 
-    assert scene_numbering.get_indexer_numbering(series, 7, 5) == (season, episode)
+    assert scene_numbering.get_numbering(series, 7, 5) == (season, episode)
     assert scene_numbering.get_indexer_abs_numbering(series, 7, 5) == absolute
 
 
@@ -136,7 +136,7 @@ def test_no_custom_mapping_preserves_existing_fallbacks(library, is_scene, expec
     """Without a custom override, preserve normal scene and indexer lookup behavior."""
     _, series = library
     series.is_scene = is_scene
-    assert scene_numbering.get_indexer_numbering(series, 7, 5) == expected
+    assert scene_numbering.get_numbering(series, 7, 5) == expected
     assert scene_numbering.get_indexer_abs_numbering(series, 7, 5) == absolute
 
 
@@ -146,7 +146,7 @@ def test_cleared_override_uses_fallback(library):
     scene_numbering.set_scene_numbering(series, season=2, episode=3, scene_season=5, scene_episode=7)
     scene_numbering.set_scene_numbering(series, season=2, episode=3)
 
-    assert scene_numbering.get_indexer_numbering(series, 7, 5) == (1, 13)
+    assert scene_numbering.get_numbering(series, 7, 5) == (1, 13)
     assert scene_numbering.get_indexer_abs_numbering(series, 7, 5) == 13
 
 
@@ -161,7 +161,7 @@ def test_incomplete_override_without_absolute_number(library, season, episode):
 
     assert scene_numbering.get_custom_numbering_from_scene(series, 7, 5) == (None, None)
     assert scene_numbering.get_custom_abs_number(series, 7, 5) is None
-    assert scene_numbering.get_indexer_numbering(series, 7, 5) == (1, 13)
+    assert scene_numbering.get_numbering(series, 7, 5) == (1, 13)
 
 
 def test_ambiguous_absolute_target_is_not_guessed(library):
@@ -170,5 +170,49 @@ def test_ambiguous_absolute_target_is_not_guessed(library):
     scene_numbering.set_scene_numbering(series, absolute_number=12, scene_absolute=13)
     connection.execute('INSERT INTO tv_episodes VALUES (1, 123, 3, 4, 12, NULL, NULL, NULL)')
 
-    assert scene_numbering.get_indexer_numbering(series, 13) == (None, None)
+    assert scene_numbering.get_numbering(series, 13) == (None, None)
     assert scene_numbering.get_indexer_abs_numbering(series, 13) == 12
+
+
+@pytest.mark.parametrize('missing', [False, True])
+@pytest.mark.parametrize('guess_field', ['episode', 'absolute_episode'])
+def test_parsed_release_uses_only_manual_target(library, monkeypatch, guess_field, missing):
+    """Resolve both kinds of GuessIt input even when XEM numbering is disabled."""
+    connection, series = library
+    series.is_scene = False
+    series.get_episode = Mock(return_value=SimpleNamespace(season=1, episode=13))
+    scene_numbering.set_scene_numbering(series, absolute_number=12, scene_absolute=13)
+    if missing:
+        connection.execute('DELETE FROM tv_episodes WHERE indexer = 1 AND showid = 123 AND absolute_number = 12')
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args: None)
+    monkeypatch.setattr('medusa.name_parser.parser.guessit.guessit', lambda *args: {'title': series.name, guess_field: 13})
+    parsed = NameParser(series=series).parse('Example Anime - 13', use_cache=False, cache_result=False)
+    assert parsed.ab_episode_numbers == [12]
+    assert parsed.season_number == (None if missing else 2)
+    assert parsed.episode_numbers == ([] if missing else [3])
+
+
+def test_conflicting_manual_targets_are_not_chosen_by_row_order(library):
+    """Two distinct manual targets override XEM but cannot identify a single episode."""
+    _, series = library
+    scene_numbering.set_scene_numbering(series, absolute_number=12, scene_absolute=13)
+    scene_numbering.set_scene_numbering(series, absolute_number=13, scene_absolute=13)
+    assert scene_numbering.get_numbering(series, 13) == (None, None)
+    assert scene_numbering.get_indexer_abs_numbering(series, 13) is None
+
+
+def test_repeated_absolute_override_has_one_target(library):
+    """Repeated rows with NULL season and episode keys still describe the same target."""
+    _, series = library
+    for _ in range(2):
+        scene_numbering.set_scene_numbering(series, absolute_number=12, scene_absolute=13)
+    assert scene_numbering.get_numbering(series, 13) == (2, 3)
+
+
+@pytest.mark.parametrize('is_scene,season,episode', [(False, 2, 3), (True, 5, 7)])
+def test_unmapped_episode_without_absolute_number(library, is_scene, season, episode):
+    """A missing absolute number stays unknown on both fallback paths."""
+    connection, series = library
+    series.is_scene = is_scene
+    connection.execute('UPDATE tv_episodes SET absolute_number = NULL WHERE showid = 123 AND indexer = 1')
+    assert scene_numbering.get_indexer_abs_numbering(series, episode, season) is None
