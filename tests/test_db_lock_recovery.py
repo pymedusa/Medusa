@@ -24,6 +24,7 @@ def locked_database(monkeypatch, tmp_path):
 
     database = object.__new__(db.DBConnection)
     database.filename = filename
+    database._db_key = database.filename
     database.row_type = 'dict'
     database.connection = connection
     monkeypatch.setitem(db.db_locks, filename, threading.Lock())

@@ -36,6 +36,7 @@ from six import itervalues, text_type
 
 db_cons = {}
 db_locks = {}
+_db_registry_lock = threading.Lock()
 
 
 class StaleRecordError(Exception):
@@ -48,17 +49,16 @@ class DBConnection(object):
         self.filename = filename or app.APPLICATION_DB
         self.suffix = suffix
         self.row_type = row_type
+        self._db_key = os.path.realpath(self.path)
 
         try:
-            if self.filename not in db_cons or not db_cons[self.filename]:
-                db_locks[self.filename] = threading.Lock()
-
-                self.connection = sqlite3.connect(self.path, 20, check_same_thread=False)
-                self.connection.text_factory = DBConnection._unicode_text_factory
-
-                db_cons[self.filename] = self.connection
-            else:
-                self.connection = db_cons[self.filename]
+            with _db_registry_lock:
+                if self._db_key not in db_cons or not db_cons[self._db_key]:
+                    connection = sqlite3.connect(self._db_key, 20, check_same_thread=False)
+                    connection.text_factory = DBConnection._unicode_text_factory
+                    db_locks[self._db_key] = threading.Lock()
+                    db_cons[self._db_key] = connection
+                self.connection = db_cons[self._db_key]
 
             # start off row factory configured as before out of
             # paranoia but wait to do so until other potential users
@@ -66,12 +66,13 @@ class DBConnection(object):
             # it... technically not required as row factory is reset
             # in all the public methods after the lock has been
             # aquired
-            with db_locks[self.filename]:
+            with db_locks[self._db_key]:
                 self._set_row_factory()
 
         except sqlite3.OperationalError:
             logger.log(u'Please check your database owner/permissions: {0}'.format(
                        self.path), logger.WARNING)
+            raise
         except Exception as e:
             logger.log(u'DB error: ' + ex(e), logger.ERROR)
             raise
@@ -85,6 +86,8 @@ class DBConnection(object):
                     automatically, i.e. suffix='v0' will make dbfile.db.v0
         @return: the path to the database file.
         """
+        if hasattr(self, '_db_key'):
+            return self._db_key
         filename = self.filename
         if self.suffix:
             filename = '%s.%s' % (filename, self.suffix)
@@ -201,7 +204,7 @@ class DBConnection(object):
         Execute multiple queries
 
         :param querylist: list of queries
-        :param logTransaction: Boolean to wrap all in one transaction
+        :param logTransaction: Boolean to log each statement in the transaction
         :param fetchall: Boolean, when using a select query force returning all results
         :param expected_rowcount: Optional affected row count per write; a mismatch rolls back the entire batch
         :return: list of results
@@ -209,56 +212,45 @@ class DBConnection(object):
         if expected_rowcount is not None and fetchall:
             raise ValueError('Affected row checks require write queries without fetchall.')
 
-        # Remove Falsey types
-        querylist = [q for q in querylist or [] if q]
+        # Materialize once so a rolled-back attempt replays the entire batch.
+        queries = [query for query in querylist or [] if query]
 
-        sql_results = []
-        attempt = 0
+        def execute_batch():
+            results = []
+            for query in queries:
+                if logTransaction:
+                    logger.log(str(query), logger.DEBUG)
+                results.append(self._execute(query[0], query[1] if len(query) > 1 else None,
+                                             fetchall=fetchall))
+                if expected_rowcount is not None and results[-1].rowcount != expected_rowcount:
+                    raise StaleRecordError('A record changed while preparing a conditional batch write.')
+            return results
 
-        with db_locks[self.filename]:
-            self._set_row_factory()
-            while attempt < 5:
+        return self._run_transaction(execute_batch, begin=True)
+
+    def _run_transaction(self, operation, begin=False):
+        """Retry a complete operation, never a partially consumed transaction."""
+        for attempt in range(5):
+            with db_locks[self._db_key]:
+                self._set_row_factory()
                 try:
-                    for qu in querylist:
-                        if len(qu) == 1:
-                            if logTransaction:
-                                logger.log(qu[0], logger.DEBUG)
-                            sql_results.append(self._execute(qu[0], fetchall=fetchall))
-                        elif len(qu) > 1:
-                            if logTransaction:
-                                logger.log(qu[0] + ' with args ' + str(qu[1]), logger.DEBUG)
-                            sql_results.append(self._execute(qu[0], qu[1], fetchall=fetchall))
-                        if expected_rowcount is not None and sql_results[-1].rowcount != expected_rowcount:
-                            raise StaleRecordError('A record changed while preparing a conditional batch write.')
+                    if begin:
+                        self.connection.execute('BEGIN')
+                    result = operation()
                     self.connection.commit()
-                    logger.log(u'Transaction with ' + str(len(sql_results)) + u' queries executed', logger.DEBUG)
-
-                    # finished
-                    break
-                except StaleRecordError:
+                    return result
+                except sqlite3.OperationalError as error:
                     self._try_rollback()
-                    raise
-                except sqlite3.OperationalError as e:
-                    sql_results = []
-                    self._try_rollback()
-                    if 'unable to open database file' in e.args[0] or 'database is locked' in e.args[0]:
-                        logger.log(u'DB error: ' + ex(e), logger.WARNING)
-                        attempt += 1
-                        if attempt >= 5:
-                            raise
-                        time.sleep(1)
-                    else:
-                        logger.log(u'DB error: ' + ex(e), logger.ERROR)
+                    retryable = ('unable to open database file' in str(error)
+                                 or 'database is locked' in str(error))
+                    if not retryable or attempt == 4:
                         raise
-                except sqlite3.DatabaseError as e:
-                    sql_results = []
+                    logger.log(u'DB error: ' + ex(error), logger.WARNING)
+                except BaseException:
                     self._try_rollback()
-                    logger.log(u'Fatal error executing query: ' + ex(e), logger.ERROR)
                     raise
-
-            # time.sleep(0.02)
-
-            return sql_results
+            # Other callers can use the rolled-back connection during backoff.
+            time.sleep(1)
 
     def _try_rollback(self):
         if not self.connection:
@@ -285,42 +277,14 @@ class DBConnection(object):
         if query is None:
             return
 
-        sql_results = None
-        attempt = 0
+        def execute_query():
+            if args is None:
+                logger.log(self.filename + ': ' + query, logger.DB)
+            else:
+                logger.log(self.filename + ': ' + query + ' with args ' + str(args), logger.DB)
+            return self._execute(query, args, fetchall=fetchall, fetchone=fetchone)
 
-        with db_locks[self.filename]:
-            self._set_row_factory()
-            while attempt < 5:
-                try:
-                    if args is None:
-                        logger.log(self.filename + ': ' + query, logger.DB)
-                    else:
-                        logger.log(self.filename + ': ' + query + ' with args ' + str(args), logger.DB)
-
-                    sql_results = self._execute(query, args, fetchall=fetchall, fetchone=fetchone)
-                    self.connection.commit()
-
-                    # get out of the connection attempt loop since we were successful
-                    break
-                except sqlite3.OperationalError as e:
-                    self._try_rollback()
-                    if 'unable to open database file' in e.args[0] or 'database is locked' in e.args[0]:
-                        logger.log(u'DB error: ' + ex(e), logger.WARNING)
-                        attempt += 1
-                        if attempt >= 5:
-                            raise
-                        time.sleep(1)
-                    else:
-                        logger.log(u'DB error: ' + ex(e), logger.ERROR)
-                        raise
-                except sqlite3.DatabaseError as e:
-                    self._try_rollback()
-                    logger.log(u'Fatal error executing query: ' + ex(e), logger.ERROR)
-                    raise
-
-            # time.sleep(0.02)
-
-            return sql_results
+        return self._run_transaction(execute_query)
 
     def select(self, query, args=None):
         """
@@ -363,20 +327,21 @@ class DBConnection(object):
         :param keyDict:  columns in table to update/insert
         """
 
-        changesBefore = self.connection.total_changes
+        def execute_upsert():
+            conditions = ' AND '.join(column + ' = ?' for column in keyDict)
+            update = ('UPDATE [' + tableName + '] SET '
+                      + ', '.join(column + ' = ?' for column in valueDict)
+                      + ' WHERE ' + conditions)
+            result = self._execute(update, list(itervalues(valueDict)) + list(itervalues(keyDict)))
+            if result.rowcount == 0:
+                columns = list(valueDict) + list(keyDict)
+                insert = ('INSERT INTO [' + tableName + '] (' + ', '.join(columns)
+                          + ') VALUES (' + ', '.join('?' for _ in columns) + ')')
+                self._execute(insert, list(itervalues(valueDict)) + list(itervalues(keyDict)))
 
-        def gen_params(my_dict):
-            return [x + ' = ?' for x in my_dict]
-
-        query = 'UPDATE [' + tableName + '] SET ' + ', '.join(gen_params(valueDict)) + ' WHERE ' + ' AND '.join(
-            gen_params(keyDict))
-
-        self.action(query, list(itervalues(valueDict)) + list(itervalues(keyDict)))
-
-        if self.connection.total_changes == changesBefore:
-            query = 'INSERT INTO [' + tableName + '] (' + ', '.join(list(valueDict) + list(keyDict)) + ')' + \
-                    ' VALUES (' + ', '.join(['?'] * len(list(valueDict) + list(keyDict))) + ')'
-            self.action(query, list(itervalues(valueDict)) + list(itervalues(keyDict)))
+        # Some legacy tables have no UNIQUE key. Keep their update/insert
+        # semantics, but protect both statements with one lock and transaction.
+        self._run_transaction(execute_upsert, begin=True)
 
     def tableInfo(self, tableName):
         """
