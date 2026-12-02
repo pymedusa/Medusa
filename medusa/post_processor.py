@@ -465,7 +465,7 @@ class PostProcessor(object):
             other_files += self.list_associated_files(file_path, refine=True, inventory=inventory)
         if subtitles:
             other_files += self.list_associated_files(file_path, subfolders=True, subtitles_only=True,
-                                                     refine=True, inventory=inventory)
+                                                      refine=True, inventory=inventory)
             # Remove possible duplicates
             if associated_files:
                 other_files = list(set(other_files))
