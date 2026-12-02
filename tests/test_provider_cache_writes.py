@@ -17,6 +17,7 @@ def cache_factory(monkeypatch, tmp_path):
     connection = sqlite3.connect(str(tmp_path / 'cache.db'))
     database = object.__new__(db.DBConnection)
     database.filename = str(tmp_path / 'cache.db')
+    database._db_key = database.filename
     database.row_type = 'dict'
     database.connection = connection
     monkeypatch.setitem(db.db_locks, database.filename, threading.Lock())
