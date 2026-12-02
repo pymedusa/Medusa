@@ -827,6 +827,8 @@ class Series(TV):
             if not isinstance(episodes, EpisodeCache):
                 self.episodes[season] = EpisodeCache(
                     (number, episode) for number, episode in episodes.items() if episode is not None)
+            for episode in self.episodes[season].values():
+                episode._scene_numbering_stale = True
 
     def erase_cached_parse(self):
         """Erase parsed cached results."""
@@ -914,6 +916,7 @@ class Series(TV):
             if key not in loaded:
                 cached = self.episodes.get(key[0], {}).get(key[1])
                 loaded[key] = copy.copy(cached) if cached is not None else Episode(self, *key, db_row=row, numbering=numbering)
+                loaded[key]._refresh_scene_numbering(row=row, numbering=numbering)
             return loaded[key]
 
         episodes = [hydrate(row) for row in rows]
