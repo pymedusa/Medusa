@@ -24,6 +24,7 @@ def search_dependencies(monkeypatch):
     monkeypatch.setattr(search.Series, 'find_by_identifier', lookup_series)
     monkeypatch.setattr(search.Episode, 'find_by_series_and_episode', lookup_episode)
     database = Mock()
+    database.return_value.mass_action.return_value = [Mock(name='update_cursor')]
     monkeypatch.setattr(search.db, 'DBConnection', database)
     message = Mock()
     monkeypatch.setattr(search.ws, 'Message', message)
@@ -68,7 +69,7 @@ async def test_null_episode_rejects_whole_request(
     )
 
     assert response.code == 400
-    assert 'episodes' in json.loads(response.body)['error']
+    assert 'episodes[{0}]'.format(episodes.index(None)) in json.loads(response.body)['error']
     assert_no_search_work(search_dependencies)
 
 
@@ -116,9 +117,7 @@ async def test_valid_episode_selection(
     )
 
     assert response.code == 202
-    dependencies.lookup_episode.assert_called_once()
-    assert dependencies.lookup_episode.call_args.args[0] is dependencies.series
-    assert type(dependencies.lookup_episode.call_args.args[1]) is type(search.EpisodeNumber.from_slug(slug))
+    dependencies.lookup_episode.assert_called_once_with(dependencies.series, search.EpisodeNumber.from_slug(slug))
     kwargs = {'manual_search_type': 'episode'} if kind == 'manual' else {}
     dependencies.queues[kind].assert_called_once_with(dependencies.series, [dependencies.episode], **kwargs)
     dependencies.schedulers['forced_search_queue_scheduler'].action.add_item.assert_called_once_with(
@@ -144,6 +143,22 @@ async def test_valid_but_missing_episode(search_dependencies, http_client, creat
     assert response.code == 404
     search_dependencies.database.assert_not_called()
     search_dependencies.schedulers['forced_search_queue_scheduler'].action.add_item.assert_not_called()
+
+
+@pytest.mark.gen_test
+@pytest.mark.parametrize('selection', [
+    {'episodes': ['s01e02']},
+    {'season': ['s01']},
+    {'episodes': ['s01e02'], 'options': {'paused': True}},
+])
+async def test_backlog_selection_requires_show(search_dependencies, http_client, create_url, auth_headers, selection):
+    """A targeted request without a show must not start or pause the library backlog."""
+    response = await http_client.fetch(
+        create_url('/search/backlog'), method='PUT', body=json.dumps(selection), raise_error=False, **auth_headers
+    )
+    assert response.code == 400
+    assert 'show' in json.loads(response.body)['error']
+    assert_no_search_work(search_dependencies)
 
 
 @pytest.mark.gen_test
