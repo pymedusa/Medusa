@@ -29,7 +29,7 @@ from builtins import str
 from contextlib2 import suppress
 
 from medusa import common, db, helpers, logger, naming, providers
-from medusa.app import app
+from medusa.app import DEFAULT_TRACKERS, app
 from medusa.helper.common import try_int
 from medusa.helpers.utils import split_and_strip
 from medusa.logger.adapters.style import BraceAdapter
@@ -844,7 +844,8 @@ class ConfigMigrator(object):
             9: 'Added setting "enable_manualsearch" for providers (dynamic setting)',
             10: 'Convert all csv config items to lists',
             11: 'Convert provider ratio type string to int',
-            12: 'Add new metadata option overwrite_nfo'
+            12: 'Add new metadata option overwrite_nfo',
+            13: 'Reduce default public magnet trackers'
         }
 
     def migrate_config(self):
@@ -1326,3 +1327,21 @@ class ConfigMigrator(object):
         app.METADATA_WDTV = add_new_option(app.METADATA_WDTV)
         app.METADATA_TIVO = add_new_option(app.METADATA_TIVO)
         app.METADATA_MEDE8ER = add_new_option(app.METADATA_MEDE8ER)
+
+    def _migrate_v13(self):
+        """Replace only the unchanged legacy tracker defaults."""
+        legacy_trackers = [
+            'udp://tracker.coppersurfer.tk:6969/announce',
+            'udp://tracker.leechers-paradise.org:6969/announce',
+            'udp://tracker.zer0day.to:1337/announce', 'udp://tracker.opentrackr.org:1337/announce',
+            'http://tracker.opentrackr.org:1337/announce', 'udp://p4p.arenabg.com:1337/announce',
+            'http://p4p.arenabg.com:1337/announce', 'udp://explodie.org:6969/announce',
+            'udp://9.rarbg.com:2710/announce', 'http://explodie.org:6969/announce',
+            'http://tracker.dler.org:6969/announce', 'udp://public.popcorn-tracker.org:6969/announce',
+            'udp://tracker.internetwarriors.net:1337/announce', 'udp://ipv4.tracker.harry.lu:80/announce',
+            'http://ipv4.tracker.harry.lu:80/announce', 'udp://mgtracker.org:2710/announce',
+            'http://mgtracker.org:6969/announce', 'udp://tracker.mg64.net:6969/announce',
+            'http://tracker.mg64.net:6881/announce', 'http://torrentsmd.com:8080/announce'
+        ]
+        if app.TRACKERS_LIST == legacy_trackers:
+            app.TRACKERS_LIST = list(DEFAULT_TRACKERS)

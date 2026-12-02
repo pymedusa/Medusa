@@ -9,6 +9,15 @@ import sys
 from threading import Lock
 
 
+# A small fallback set for public magnets; users can configure additional trackers.
+DEFAULT_TRACKERS = (
+    'udp://tracker.opentrackr.org:1337/announce',
+    'udp://open.stealth.si:80/announce',
+    'udp://tracker.torrent.eu.org:451/announce',
+    'udp://open.demonii.com:1337/announce',
+)
+
+
 CUSTOMIZABLE_LOGS = [
     'Missed file: {missed_file}',
     'Problem(s) during processing, failed for the following files/folders: ',
@@ -80,7 +89,7 @@ class MedusaApp(object):
         self.CONFIG_FILE = None
 
         # This is the version of the config we EXPECT to find
-        self.CONFIG_VERSION = 12
+        self.CONFIG_VERSION = 13
 
         # Default encryption version (0 for None)
         self.ENCRYPTION_VERSION = 0
@@ -651,19 +660,7 @@ class MedusaApp(object):
 
         self.UNDESIRED_WORDS = ['internal', 'xvid']
 
-        self.TRACKERS_LIST = [
-            'udp://tracker.coppersurfer.tk:6969/announce',
-            'udp://tracker.leechers-paradise.org:6969/announce',
-            'udp://tracker.zer0day.to:1337/announce', 'udp://tracker.opentrackr.org:1337/announce',
-            'http://tracker.opentrackr.org:1337/announce', 'udp://p4p.arenabg.com:1337/announce',
-            'http://p4p.arenabg.com:1337/announce', 'udp://explodie.org:6969/announce',
-            'udp://9.rarbg.com:2710/announce', 'http://explodie.org:6969/announce',
-            'http://tracker.dler.org:6969/announce', 'udp://public.popcorn-tracker.org:6969/announce',
-            'udp://tracker.internetwarriors.net:1337/announce', 'udp://ipv4.tracker.harry.lu:80/announce',
-            'http://ipv4.tracker.harry.lu:80/announce', 'udp://mgtracker.org:2710/announce',
-            'http://mgtracker.org:6969/announce', 'udp://tracker.mg64.net:6969/announce',
-            'http://tracker.mg64.net:6881/announce', 'http://torrentsmd.com:8080/announce'
-        ]
+        self.TRACKERS_LIST = list(DEFAULT_TRACKERS)
 
         self.REQUIRE_WORDS = []
         self.IGNORED_SUBS_LIST = ['dk', 'fin', 'heb', 'kor', 'nor', 'nordic', 'pl', 'swe']
