@@ -1,7 +1,34 @@
 """Keep pending episode changes alive without retaining idle worker objects."""
 from collections.abc import MutableMapping
+from contextvars import ContextVar
+from functools import wraps
 from threading import RLock
 from weakref import WeakValueDictionary, ref
+
+
+_job_episodes = ContextVar('job_episodes', default=None)
+
+
+def retain_episode_cache(function):
+    """Reuse clean objects throughout one worker operation, then release them."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        if _job_episodes.get() is not None:
+            return function(*args, **kwargs)
+        token = _job_episodes.set({})
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _job_episodes.reset(token)
+    return wrapped
+
+
+def _retain_for_job(episode):
+    """Keep an active operation's episode identities until that operation exits."""
+    retained = _job_episodes.get()
+    if retained is not None:
+        retained[id(episode)] = episode
+    return episode
 
 
 class EpisodeCache(MutableMapping):
@@ -18,12 +45,13 @@ class EpisodeCache(MutableMapping):
         """Return the dirty or still actively referenced clean episode."""
         with self._lock:
             if key in self._dirty:
-                return self._dirty[key]
-            return self._clean[key]
+                return _retain_for_job(self._dirty[key])
+            return _retain_for_job(self._clean[key])
 
     def __setitem__(self, key, episode):
         """Register an episode and pin it only while its changes are unsaved."""
         with self._lock:
+            _retain_for_job(episode)
             self._clean[key] = episode
             episode._episode_cache = ref(self)
             if episode.dirty:
