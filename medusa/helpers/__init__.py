@@ -275,7 +275,7 @@ def list_media_files(path):
 
 
 def copy_file(src_file, dest_file):
-    """Copy a file from source to destination.
+    """Copy a file from source to destination, propagating copy failures.
 
     :param src_file: Path of source file
     :type src_file: str
@@ -291,15 +291,21 @@ def copy_file(src_file, dest_file):
     try:
         shutil.copyfile(src_file, dest_file)
     except (SpecialFileError, Error) as error:
-        log.warning('Error copying file: {error}', {'error': error})
+        log.warning('Unable to copy "{source}" to "{destination}": {error}',
+                    {'source': src_file, 'destination': dest_file, 'error': error})
+        raise
     except OSError as error:
-        msg = BraceMessage('OSError: {0!r}', error)
+        msg = BraceMessage('Unable to copy "{0}" to "{1}": {2!r}', src_file, dest_file, error)
+        if error.errno == errno.EIO:
+            msg = BraceMessage('{0}. The operating system reported an input/output error. '
+                               'Check the underlying storage or mount and system logs.', msg)
         if error.errno == errno.ENOSPC:
             # Only warn if device is out of space
             log.warning(msg)
         else:
             # Error for any other OSError
             log.error(msg)
+        raise
     else:
         try:
             shutil.copymode(src_file, dest_file)
@@ -315,12 +321,10 @@ def move_file(src_file, dest_file):
     :param dest_file: Path of destination file
     :type dest_file: str
     """
-    try:
-        shutil.move(src_file, dest_file)
-        fix_set_group_id(dest_file)
-    except OSError:
-        copy_file(src_file, dest_file)
-        os.unlink(src_file)
+    # shutil.move already copies across filesystems and only removes the source
+    # after that copy succeeds. Propagate failures without retrying or unlinking.
+    shutil.move(src_file, dest_file)
+    fix_set_group_id(dest_file)
 
 
 def link(src, dst):

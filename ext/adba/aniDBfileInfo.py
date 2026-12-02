@@ -23,6 +23,7 @@ import os
 import pickle
 import sys
 import requests
+import tempfile
 import time
 import ttl_cache
 import xml.etree.cElementTree as etree
@@ -117,25 +118,39 @@ def read_tvdb_map_xml(file_path=None):
         file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anime-list.xml")
     elif not file_path.endswith(".xml"):
         file_path = os.path.join(file_path, "anime-list.xml")
-    return read_xml_into_etree(file_path)
+    return read_xml_into_etree(file_path, is_mapping=True)
+
+
+def _parse_xml(path, expected_root=None):
+    root = etree.ElementTree().parse(path)
+    if expected_root is not None and root.tag != expected_root:
+        raise etree.ParseError("Expected XML root %s, got %s" % (expected_root, root.tag))
+    return root
 
 
 @ttl_cache(180.0)
-def read_xml_into_etree(filePath):
+def read_xml_into_etree(filePath, is_mapping=False):
     if not filePath:
         return None
 
-    if not os.path.isfile(filePath):
-        if not get_anime_titles_xml(filePath):
-            return
-    else:
+    expected_root = "anime-list" if is_mapping else "animetitles"
+    cached = None
+    try:
+        cached = _parse_xml(filePath, expected_root)
         mtime = os.path.getmtime(filePath)
-        if time.time() > mtime + 24 * 60 * 60:
-            if not get_anime_titles_xml(filePath):
-                return
+        if time.time() <= mtime + 24 * 60 * 60:
+            return cached
+    except (OSError, etree.ParseError):
+        # Missing, truncated, or incorrect XML must be fetched again even if fresh.
+        pass
 
-    xml_a_setree = etree.ElementTree().parse(filePath)
-    return xml_a_setree
+    download = get_anime_list_xml if is_mapping else get_anime_titles_xml
+    if download(filePath):
+        try:
+            return _parse_xml(filePath, expected_root)
+        except (OSError, etree.ParseError) as error:
+            logger.warning("Could not read refreshed XML cache %s: %s", filePath, error)
+    return cached
 
 
 def _remove_file_failed(file):
@@ -145,28 +160,38 @@ def _remove_file_failed(file):
         logger.warning("Error occurred while trying to remove file %s", file)
 
 
-def download_file(url, filename):
+def download_file(url, filename, expected_root=None):
+    temporary_path = None
     try:
-        r = requests.get(url, stream=True, verify=False)
-        r.raise_for_status()
-        with open(filename, 'wb') as fp:
-            for chunk in r.iter_content(chunk_size=1024):
-                if chunk:
-                    fp.write(chunk)
-                    fp.flush()
+        with requests.get(url, stream=True, verify=False, timeout=30) as response:
+            response.raise_for_status()
+            # Keep the live cache readable until a complete, valid download is ready.
+            with tempfile.NamedTemporaryFile(
+                    mode='wb', dir=os.path.dirname(os.path.abspath(filename)),
+                    prefix=os.path.basename(filename) + '.', suffix='.tmp', delete=False) as fp:
+                temporary_path = fp.name
+                for chunk in response.iter_content(chunk_size=1024):
+                    if chunk:
+                        fp.write(chunk)
 
-    except (requests.HTTPError, requests.exceptions.RequestException):
-        _remove_file_failed(filename)
+        _parse_xml(temporary_path, expected_root)
+        os.replace(temporary_path, filename)
+        temporary_path = None
+    except (requests.exceptions.RequestException, OSError, etree.ParseError) as error:
+        logger.warning("Could not refresh XML cache %s: %s", filename, error)
         return False
-    except (requests.ConnectionError, requests.Timeout):
-        return False
+    finally:
+        if temporary_path is not None:
+            _remove_file_failed(temporary_path)
 
     return True
 
 
 def get_anime_titles_xml(path):
-    return download_file("https://raw.githubusercontent.com/ScudLee/anime-lists/master/animetitles.xml", path)
+    return download_file("https://raw.githubusercontent.com/ScudLee/anime-lists/master/animetitles.xml", path,
+                         expected_root="animetitles")
 
 
 def get_anime_list_xml(path):
-    return download_file("https://raw.githubusercontent.com/ScudLee/anime-lists/master/anime-list.xml", path)
+    return download_file("https://raw.githubusercontent.com/ScudLee/anime-lists/master/anime-list.xml", path,
+                         expected_root="anime-list")
