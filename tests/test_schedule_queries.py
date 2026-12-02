@@ -21,7 +21,7 @@ def schedule_database():
                        'network TEXT, paused INTEGER, quality INTEGER, runtime INTEGER, show_name TEXT, status TEXT)')
     today = date.today().toordinal()
     shows = [(1, 83, 0, range(-10, 16)), (3, 83, 0, (8, 9, 10)),
-             (3, 84, 1, range(-10, 16)), (3, 85, 0, (-1, 7, 9))]
+             (3, 84, 1, range(-10, 16)), (3, 85, 0, (-1, 7, 9)), (3, 86, None, (0,))]
     for indexer, showid, paused, offsets in shows:
         connection.execute('INSERT INTO tv_shows VALUES (?,?,?,?,?,?,?,?,?,?)',
                            (indexer, showid, '20:00', '', f'Network {indexer}', paused, 1, 60, f'Show {showid}', 'Continuing'))
