@@ -230,6 +230,15 @@ class Episode(TV):
         'show': 'series',
     }
 
+    def __setattr__(self, key, value):
+        """Pin cached episodes while dirty, including when a failed save unwinds."""
+        super(Episode, self).__setattr__(key, value)
+        if key == '_TV__dirty':
+            cache_ref = self.__dict__.get('_episode_cache')
+            cache = cache_ref() if cache_ref is not None else None
+            if cache is not None:
+                cache.sync_dirty(self)
+
     def __init__(self, series, season, episode, filepath='', *, db_row=None, numbering=None, initialize=True, persist=True):
         """Instantiate a Episode with database information."""
         super(Episode, self).__init__(

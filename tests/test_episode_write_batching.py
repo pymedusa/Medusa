@@ -120,7 +120,7 @@ def test_batched_updates_match_standalone_subtitle_persistence(episode_writer, m
     indexed = metadata(2)
     show.load_episodes_from_indexer(tvapi=indexed)
     monkeypatch.setattr(app, 'SUBTITLES_MULTI', False)
-    first, second = show.episodes[1][1], show.episodes[1][2]
+    first, second = show.get_all_episodes()
     first.subtitles = second.subtitles = ['en']
     Episode.save_many([first, second])
     first.subtitles = second.subtitles = ['fr']
@@ -159,7 +159,7 @@ def test_cold_refresh_hydrates_once_and_updates_existing_records_without_constru
 def test_batch_holds_episode_locks_and_does_not_deadlock_duplicate_objects(episode_writer, monkeypatch):
     show, database, _, _ = episode_writer
     show.load_episodes_from_indexer(tvapi=metadata(2))
-    episodes = list(show.episodes[1].values())
+    episodes = show.get_all_episodes()
     for episode in episodes:
         episode.name += ' changed'
     write = database.mass_action
@@ -191,7 +191,7 @@ def test_guarded_insert_preserves_identity_when_another_writer_created_it(episod
 def test_indexer_load_does_not_hold_lock_around_file_quality_inspection(episode_writer, monkeypatch, tmp_path):
     show, database, _, _ = episode_writer
     show.load_episodes_from_indexer(tvapi=metadata(1))
-    episode = show.episodes[1][1]
+    episode = show.get_all_episodes()[0]
     path = tmp_path / 'fixture.mkv'
     path.write_bytes(b'fixture')
     episode._location = str(path)
