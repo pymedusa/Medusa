@@ -84,7 +84,7 @@ from medusa.search import queue as search_queue
 from medusa.tv import series as tv_series
 from medusa.tv.base import Identifier, TV
 
-from six import itervalues, viewitems
+from six import itervalues
 
 try:
     import xml.etree.cElementTree as ETree
@@ -104,22 +104,23 @@ class EpisodeNumber(Identifier):
                        r'(?:e(?P<abs_episode>\d{1,4})))\b', re.IGNORECASE)
 
     @classmethod
-    def from_slug(cls, slug):
-        """Create episode number from slug. E.g.: s01e02."""
-        match = cls.regex.match(slug)
-        if match:
+    def from_slug(cls, slug, *, strict=False):
+        """Parse an episode number. Strict mode requires the entire string to be an identifier."""
+        if strict and not isinstance(slug, str):
+            return None
+        match = cls.regex.fullmatch(slug) if strict else cls.regex.match(slug)
+        if not match:
+            return None
+
+        air_date = match.group('air_date')
+        if air_date is not None:
             try:
-                result = {k: int(v) if k != 'air_date' else datetime.strptime(v, cls.date_fmt)
-                          for k, v in viewitems(match.groupdict()) if v is not None}
-                if result:
-                    if 'air_date' in result:
-                        return AirByDateNumber(**result)
-                    if 'season' in result and 'episode' in result:
-                        return RelativeNumber(**result)
-                    if 'abs_episode' in result:
-                        return AbsoluteNumber(**result)
+                return AirByDateNumber(datetime.strptime(air_date, cls.date_fmt))
             except ValueError:
-                pass
+                return None
+        if match.group('season') is not None:
+            return RelativeNumber(int(match.group('season')), int(match.group('episode')))
+        return AbsoluteNumber(int(match.group('abs_episode')))
 
 
 class RelativeNumber(Identifier):

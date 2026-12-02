@@ -96,6 +96,15 @@ class ClientStatus(ConstsBitwize):
         if status_string:
             self.set_status_string(status_string)
 
+    @property
+    def download_finished(self):
+        """Return whether the client currently reports a finished download."""
+        if self.status & (ClientStatusEnum.DOWNLOADING.value | ClientStatusEnum.EXTRACTING.value |
+                          ClientStatusEnum.FAILED.value):
+            return False
+        # Deluge can report Seeded as soon as the ratio is met, even during a download.
+        return ClientStatusEnum.COMPLETED in self or (ClientStatusEnum.SEEDED in self and self.progress == 100)
+
 
 class DownloadHandler(object):
     """Download handler checker class."""
@@ -124,15 +133,24 @@ class DownloadHandler(object):
             'force': self.forced
         }
 
-    def _get_history_results_from_db(self, provider_type, exclude_status=None, include_status=None):
-        if self._history_rows is None:
-            history_results = self.main_db_con.select(
-                'SELECT rowid AS history_id, * FROM history '
-                'WHERE info_hash IS NOT NULL AND provider_type = ? AND client_status < 1024',
-                [provider_type])
-        else:
-            history_results = self._history_rows
+    def _select_history(self, client):
+        """Read active history only for IDs owned by the configured client."""
+        is_torrent = isinstance(client, GenericClient)
+        params = ['torrent' if is_torrent else 'nzb']
+        query = ('SELECT rowid AS history_id, * FROM history '
+                 'WHERE info_hash IS NOT NULL AND provider_type = ? AND client_status < 1024')
+        if is_torrent:
+            task_id_prefix = getattr(client, 'task_id_prefix', None)
+            if task_id_prefix:
+                query += ' AND info_hash GLOB ?'
+                params.append(task_id_prefix + '*')
+            else:
+                query += " AND info_hash NOT GLOB '*:*'"
+        return self.main_db_con.select(query, params)
 
+    def _get_history_results_from_db(self, client, exclude_status=None, include_status=None):
+        provider_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
+        history_results = self._select_history(client) if self._history_rows is None else self._history_rows
         seen = set()
         for result in history_results:
             status = result['client_status']
@@ -200,10 +218,7 @@ class DownloadHandler(object):
 
     def _run_client(self, client, client_type):
         """Read active history once and share status observations across the pass."""
-        self._history_rows = self.main_db_con.select(
-            'SELECT rowid AS history_id, info_hash, resource, client_status, provider_type, provider '
-            'FROM history WHERE info_hash IS NOT NULL AND provider_type = ? AND client_status < 1024',
-            [client_type])
+        self._history_rows = self._select_history(client)
         self._history_by_download = defaultdict(list)
         self._history_by_id = {}
         for row in self._history_rows:
@@ -241,7 +256,7 @@ class DownloadHandler(object):
         ]
 
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
-        for history_result in self._get_history_results_from_db(client_type, exclude_status=excluded):
+        for history_result in self._get_history_results_from_db(client, exclude_status=excluded):
             try:
                 status = self._get_client_status(client, history_result['info_hash'])
             except DownloadClientConnectionException as error:
@@ -269,7 +284,7 @@ class DownloadHandler(object):
 
         queued = set()
         for history_result in self._get_history_results_from_db(
-            client_type,
+            client,
             include_status=[
                 ClientStatusEnum.COMPLETED.value,
                 ClientStatusEnum.FAILED.value,
@@ -289,6 +304,12 @@ class DownloadHandler(object):
                 continue
 
             if not status:
+                continue
+
+            # A task can resume checking/downloading after its history was marked
+            # complete. Use the current state before touching its files.
+            failed = ClientStatusEnum.FAILED in status
+            if not failed and not status.download_finished:
                 continue
 
             log.debug(
@@ -319,7 +340,7 @@ class DownloadHandler(object):
             queued.add(history_result['info_hash'])
             self._postprocess(
                 status.destination, history_result['info_hash'], status.resource,
-                failed=str(status) == 'Failed', client_type=client_type
+                failed=failed, client_type=client_type
             )
 
     def _check_torrent_ratio(self, client):
@@ -341,7 +362,7 @@ class DownloadHandler(object):
 
         acted = set()
         for history_result in self._get_history_results_from_db(
-            'torrent', include_status=include,
+            client, include_status=include,
         ):
             if history_result['info_hash'] in acted:
                 continue
@@ -372,7 +393,7 @@ class DownloadHandler(object):
                             '\nAbandon check torrent ratio. error: {error}', {'error': error})
                 continue
 
-            if not status:
+            if not status or not status.download_finished:
                 continue
 
             action_after_seeding = desired_ratio * 1.0 > 0.0
@@ -450,7 +471,7 @@ class DownloadHandler(object):
         """Update status in the history table for torrents/nzb's that can't be located anymore."""
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
 
-        for history_result in self._get_history_results_from_db(client_type):
+        for history_result in self._get_history_results_from_db(client):
             try:
                 if not self._get_client_status(client, history_result['info_hash']):
                     log.debug(

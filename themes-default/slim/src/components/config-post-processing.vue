@@ -37,7 +37,7 @@
                             <div class="col-xs-12 col-md-10">
                                 <fieldset class="component-group-list">
                                     <config-toggle-slider v-model="postprocessing.downloadHandler.enabled" label="Enable download handler" id="enable_download_handler">
-                                        <p>Enable download handler</p>
+                                        <p>{{ torrentMethod === 'downloadstation' ? 'Download Station tracking applies to new downloads submitted by Medusa. For a remote NAS, set the post-processing directory to the local location of your configured torrent directory. Removing a task keeps its completed files.' : 'Enable download handler' }}</p>
                                         <p><b>Note:</b>Do not combine with scheduled post processing or external pp scripts!</p>
                                     </config-toggle-slider>
 
@@ -513,7 +513,7 @@ export default {
             ];
             const removeWithData = [{ value: 'remove_with_data', text: 'Remove torrent with data' }];
 
-            if (!['rtorrent'].includes(torrentMethod)) {
+            if (!['rtorrent', 'downloadstation'].includes(torrentMethod)) {
                 actions = [...actions, ...removeWithData];
             }
             return actions;
