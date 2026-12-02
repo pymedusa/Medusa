@@ -77,7 +77,7 @@ def test_unique_lookup_still_resolves_within_series_and_indexer(episode_lookup, 
 
     assert series.Series.get_episode(show, **lookup_options) is episode_factory.return_value
 
-    episode_factory.assert_called_once_with(show, 1, 7)
+    episode_factory.assert_called_once_with(show, 1, 7, '')
     assert show.episodes[1][7] is episode_factory.return_value
     assert not caplog.records
 

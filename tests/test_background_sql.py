@@ -65,3 +65,15 @@ def test_episode_scheduler_excludes_paused_or_orphaned_rows_before_hydration(dat
     episode_updater.EpisodeUpdater().run()
     assert database.reads[-1][2] == []
     find.assert_not_called()
+@pytest.mark.parametrize('paused', [0, None])
+def test_episode_scheduler_includes_legacy_unpaused_rows(database, monkeypatch, paused):
+    """A NULL pause flag is normalized to false when loading a series."""
+    database.connection.execute('INSERT INTO tv_shows VALUES (3,42,?,0)', [paused])
+    database.connection.execute('INSERT INTO tv_episodes VALUES(3,42,1,1,100,?,0,0)', [common.UNAIRED])
+    monkeypatch.setattr(episode_updater, 'DBConnection', lambda: database)
+    monkeypatch.setattr(episode_updater, 'network_dict', {'fixture': 'UTC'})
+    find = Mock(return_value=None)
+    monkeypatch.setattr(episode_updater.Show, 'find_by_id', find)
+    episode_updater.EpisodeUpdater().run()
+    assert len(database.reads[-1][2]) == 1
+    find.assert_called_once()

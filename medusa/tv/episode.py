@@ -1483,7 +1483,7 @@ class Episode(TV):
                         '(SELECT 1 FROM tv_episodes WHERE {})'.format(
                             ', '.join(values), ', '.join('?' for _ in values), where),
                         list(values.values()) + list(key)])
-                database.mass_action(statements)
+                tv_series.commit_episode_changes(database, statements, [episode.series for episode in dirty])
                 # Every record in the transaction is durable before any is marked clean.
                 for episode in dirty:
                     episode.reset_dirty()

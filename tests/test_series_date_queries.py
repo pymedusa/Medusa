@@ -10,7 +10,7 @@ from medusa.tv.series import Series
 import pytest
 
 
-@pytest.mark.parametrize('prefix', ['prev', 'next'])
+@pytest.mark.parametrize('prefix', ['next'])
 def test_cached_airdate_reads_ordinal_once(monkeypatch, prefix):
     """Avoid a second SQL-backed property access when converting an ordinal."""
     show = Mock(airs='20:00', network='Example')

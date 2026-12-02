@@ -21,7 +21,7 @@ def test_episode_deletion_is_scoped_to_its_indexer(create_tvshow, monkeypatch):
             with connection:
                 connection.execute(sql, args)
 
-        monkeypatch.setattr(db, 'DBConnection', lambda: SimpleNamespace(action=action))
+        monkeypatch.setattr(db, 'DBConnection', lambda: SimpleNamespace(mass_action=lambda queries: [action(*query) for query in queries]))
         show = create_tvshow(indexer=3, indexerid=83)
         episode = show.get_episode(1, 1, initialize=False)
         with pytest.raises(EpisodeDeletedException):
@@ -37,7 +37,7 @@ def test_failed_episode_delete_preserves_pending_cached_changes(create_tvshow, m
     def action(sql, args):
         raise sqlite3.OperationalError('isolated deletion failure')
 
-    monkeypatch.setattr(db, 'DBConnection', lambda: SimpleNamespace(action=action))
+    monkeypatch.setattr(db, 'DBConnection', lambda: SimpleNamespace(mass_action=lambda queries: [action(*query) for query in queries]))
     show = create_tvshow(indexer=3, indexerid=83)
     episode = show.get_episode(1, 1, initialize=False)
     episode.name = 'Pending title'

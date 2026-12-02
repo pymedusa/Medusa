@@ -22,7 +22,7 @@ def database(monkeypatch):
     connection = sqlite3.connect(':memory:')
     connection.row_factory = sqlite3.Row
     connection.executescript("""
-        CREATE TABLE tv_shows (paused INTEGER, airdate_offset INTEGER);
+        CREATE TABLE tv_shows (paused INTEGER, airdate_offset INTEGER, indexer INTEGER, indexer_id INTEGER);
         CREATE TABLE tv_episodes (indexer INTEGER, showid INTEGER, season INTEGER,
                                  episode INTEGER, airdate INTEGER, status INTEGER);
     """)
@@ -90,7 +90,7 @@ CASES = [
 def test_airdate_status_transition(database, monkeypatch, label, instant, zone, airdate, airs, network, offset, wanted):
     """Keep the existing future-airdate, midnight and offset protections."""
     freeze(monkeypatch, instant, zone)
-    database.execute('INSERT INTO tv_shows VALUES (0, ?)', [offset])
+    database.execute('INSERT INTO tv_shows VALUES (0, ?, 1, 12)', [offset])
     database.execute('INSERT INTO tv_episodes VALUES (1, 12, 1, 2, ?, ?)', [date.fromisoformat(airdate).toordinal(), common.UNAIRED])
     episode = SimpleNamespace(season=1, status=common.UNAIRED, lock=threading.RLock(), pretty_name=lambda: 'Example S01E02')
     episode.get_sql = lambda: ('UPDATE tv_episodes SET status = ? WHERE indexer = 1 AND showid = 12 AND episode = 2', [episode.status])
@@ -199,7 +199,7 @@ def test_previous_date_reflects_updater_commit(database, monkeypatch, write_resu
     """Show the new previous date only when the status update succeeds."""
     freeze(monkeypatch, '2026-11-30T01:00:00-08:00', 'America/Los_Angeles')
     today = date(2026, 11, 30).toordinal()
-    database.execute('INSERT INTO tv_shows VALUES (0, 0)')
+    database.executemany('INSERT INTO tv_shows VALUES (0, 0, ?, 12)', [(1,), (3,)])
     shows = {}
     for indexer in (1, 3):
         database.executemany('INSERT INTO tv_episodes VALUES (?, 12, 1, ?, ?, ?)',
