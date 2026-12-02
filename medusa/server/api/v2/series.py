@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from operator import attrgetter, methodcaller
 
 from medusa import app, ws
 from medusa.common import IGNORED, SKIPPED, WANTED
@@ -52,12 +53,9 @@ class SeriesHandler(BaseRequestHandler):
         if not series_slug:
             detailed = self._parse_boolean(self.get_argument('detailed', default=False))
             episodes = self._parse_boolean(self.get_argument('episodes', default=False))
-            data = [
-                s.to_json(detailed=detailed, episodes=episodes)
-                for s in Series.find_series(predicate=filter_series)
-            ]
-
-            return self._paginate(data, sort='title')
+            shows = Series.find_series(predicate=filter_series)
+            return self._paginate(shows, sort='title', sort_keys={'title': attrgetter('title')},
+                                  serialize=methodcaller('to_json', detailed=detailed, episodes=episodes))
 
         identifier = SeriesIdentifier.from_slug(series_slug)
         if not identifier:
