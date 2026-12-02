@@ -44,12 +44,14 @@ valid_thread_names = [
     'SHOWUPDATER',
     'EPISODEUPDATER',
     'THREAD',
-    'TORNADO',
+    'TORNADO',  # Retain the filter for historical logs and older UI bundles.
+    'UVICORN',
     'DOWNLOADHANDLER',
     'TRAKTCHECKER',
 ]
 
 thread_name_overrides = {
+    'TORNADO': {'TORNADO', 'UVICORN'},
     'THREAD': 'Thread',
     'SHOWQUEUE': {name for name in valid_thread_names if name and name.startswith('SHOWQUEUE-')},
     'SEARCHQUEUE': {name for name in valid_thread_names if name and name.startswith('SEARCHQUEUE-')},

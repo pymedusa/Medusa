@@ -4,6 +4,7 @@ from __future__ import unicode_literals
 
 from collections import defaultdict
 from itertools import chain
+from json import loads as json_decode
 
 from medusa import app, image_cache, ui
 from medusa.helper.exceptions import (
@@ -12,8 +13,6 @@ from medusa.helper.exceptions import (
 )
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.tv.series import Series, SeriesIdentifier
-
-from tornado.escape import json_decode
 
 
 class SeriesMassOperation(BaseRequestHandler):

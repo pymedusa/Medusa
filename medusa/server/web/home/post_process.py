@@ -8,13 +8,11 @@ import logging
 from medusa import app
 from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.process_tv import PostProcessQueueItem
+from medusa.server.http import route
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.home.handler import Home
 
 from six import string_types, text_type
-
-from tornroutes import route
-
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

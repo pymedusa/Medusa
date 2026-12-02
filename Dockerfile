@@ -77,6 +77,7 @@ COPY --from=builder /unrar/unrar /usr/local/bin/
 COPY . /app/medusa/
 
 WORKDIR /app/medusa
+RUN pip install --no-cache-dir -r requirements.txt
 EXPOSE 8081
 VOLUME /config /downloads /tv /anime
 

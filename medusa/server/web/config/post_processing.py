@@ -14,12 +14,11 @@ from medusa import (
     ui,
 )
 from medusa.helper.exceptions import ex
+from medusa.server.http import route
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
 
 import rarfile
-
-from tornroutes import route
 
 
 @route('/config/postProcessing(/?.*)')

@@ -3,6 +3,7 @@
 from __future__ import division
 from __future__ import unicode_literals
 
+import asyncio
 import base64
 import json
 import logging
@@ -20,14 +21,11 @@ import jwt
 
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
+from medusa.server.http import HTTPError, RequestHandler
+from medusa.server.http import url_concat
 
 from six import ensure_text, iteritems, string_types, text_type, viewitems
 from six.moves import collections_abc
-
-from tornado.gen import coroutine
-from tornado.httputil import url_concat
-from tornado.ioloop import IOLoop
-from tornado.web import HTTPError, RequestHandler
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -50,8 +48,7 @@ def make_async(instance, method):
     :return: An instance-bound async-wrapped method.
     :rtype: callable
     """
-    @coroutine
-    def async_call(self, *args, **kwargs):
+    async def async_call(self, *args, **kwargs):
         """Call the actual HTTP method asynchronously."""
         content = self._check_authentication()
         if content is not None:
@@ -61,7 +58,7 @@ def make_async(instance, method):
         # Authentication check passed, run the method in a thread
         # On Python 3+, exceptions contain their original stack trace.
         prepared = partial(method, *args, **kwargs)
-        content = yield IOLoop.current().run_in_executor(executor, prepared)
+        content = await asyncio.get_running_loop().run_in_executor(executor, prepared)
 
         self.finish(content)
 

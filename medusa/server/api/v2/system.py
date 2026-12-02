@@ -5,6 +5,7 @@ from __future__ import unicode_literals
 import logging
 import os
 import time
+from json import loads as json_decode
 
 from medusa import app, ui
 from medusa import helpers
@@ -13,8 +14,6 @@ from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
 from medusa.updater.version_checker import CheckVersion
-
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

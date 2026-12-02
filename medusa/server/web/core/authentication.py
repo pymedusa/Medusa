@@ -15,12 +15,11 @@ from medusa import (
     logger,
     notifiers,
 )
+from medusa.server.http import RequestHandler
 from medusa.server.web.core.base import (
     BaseHandler,
     PageTemplate,
 )
-
-from tornado.web import RequestHandler
 
 
 class KeyHandler(RequestHandler):

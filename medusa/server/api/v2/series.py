@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from json import loads as json_decode
 from operator import attrgetter, methodcaller
 
 from medusa import app, ws
@@ -20,8 +21,6 @@ from medusa.server.api.v2.base import (
 from medusa.tv.series import SaveSeriesException, Series, SeriesIdentifier
 
 from six import itervalues, viewitems
-
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

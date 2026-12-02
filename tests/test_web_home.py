@@ -7,7 +7,7 @@ from medusa.server.web.home.handler import Home
 
 import pytest
 
-from tornado.web import Application
+from medusa.server.http import Application
 
 
 HOME_BODY = '<main>Medusa home</main>'
@@ -28,11 +28,11 @@ def home_render(monkeypatch, app_config):
 
 @pytest.fixture
 def app(home_render):
-    """Exercise the actual Home dispatcher through a local Tornado application."""
+    """Exercise the actual Home dispatcher through a local ASGI application."""
     return Application([(r'/home(/?.*)', Home)])
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('method', ['GET', 'POST'])
 @pytest.mark.parametrize('query', ['', '0=value', 'unrelated=value', '0=first&0=second'])
 async def test_home_renders_with_query_arguments(http_client, base_url, home_render, method, query):
@@ -51,7 +51,7 @@ async def test_home_renders_with_query_arguments(http_client, base_url, home_ren
     exceptions.assert_not_called()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_home_renders_with_form_arguments(http_client, base_url, home_render):
     """POST form fields reach the same dispatcher without becoming render arguments."""
     template, exceptions = home_render
@@ -66,7 +66,7 @@ async def test_home_renders_with_form_arguments(http_client, base_url, home_rend
     exceptions.assert_not_called()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('method', ['GET', 'POST'])
 @pytest.mark.parametrize('route', ['settings', 'path-kwargs/', 'path.args', 'request', 'current_user', 'unknown-page'])
 async def test_non_callable_routes_render_page_fallback(http_client, base_url, home_render, monkeypatch, method, route):
@@ -109,7 +109,7 @@ def show_actions(monkeypatch, app_config):
     return show, queue, notifications, recent
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('method', ['GET', 'POST'])
 @pytest.mark.parametrize('action', SHOW_ACTIONS)
 @pytest.mark.parametrize('slug, message', [
@@ -143,7 +143,7 @@ async def test_show_action_rejects_invalid_or_missing_show(http_client, base_url
     assert medusa_app.SHOWS_RECENT == recent
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('action', SHOW_ACTIONS)
 async def test_valid_show_action_preserves_behavior(http_client, base_url, home_render, show_actions, action):
     """Valid requests retain their queue operations, notifications, and redirects."""
@@ -179,7 +179,7 @@ async def test_valid_show_action_preserves_behavior(http_client, base_url, home_
     exceptions.assert_not_called()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('action', SHOW_ACTIONS)
 async def test_show_action_rejects_duplicate_shows(http_client, base_url, home_render, show_actions, app_config, action):
     """Render a lookup error when the requested show is ambiguous."""
@@ -196,7 +196,7 @@ async def test_show_action_rejects_duplicate_shows(http_client, base_url, home_r
     assert notifications.mock_calls == []
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_rescan_queue_error_preserves_notification_and_redirect(http_client, base_url, home_render, show_actions):
     """A known queue rejection still notifies the user and returns to the existing show."""
     from medusa.helper.exceptions import CantRefreshShowException

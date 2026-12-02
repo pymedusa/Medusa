@@ -3,9 +3,8 @@
 from __future__ import unicode_literals
 
 from medusa import app
+from medusa.server.http import route
 from medusa.server.web.core.base import PageTemplate, WebRoot
-
-from tornroutes import route
 
 
 @route('/schedule(/?.*)')

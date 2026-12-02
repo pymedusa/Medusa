@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from json import loads as json_decode
 from os import mkdir, path
 
 from medusa import app, helpers
@@ -15,8 +16,6 @@ from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.scene_numbering import xem_refresh
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.tv.series import Series, SeriesIdentifier
-
-from tornado.escape import json_decode
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

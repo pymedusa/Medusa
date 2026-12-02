@@ -8,10 +8,9 @@ from medusa import (
     app,
     helpers,
 )
+from medusa.server.http import route
 from medusa.server.web.core import PageTemplate, WebRoot
 from medusa.server.web.home import Home
-
-from tornroutes import route
 
 
 @route('/manage(/?.*)')

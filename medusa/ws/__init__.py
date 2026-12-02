@@ -59,4 +59,4 @@ class Message(object):
             return
         main_io_loop = app.instance.web_server.io_loop
         for client in clients:
-            main_io_loop.add_callback(client.write_message, msg)
+            main_io_loop.call_soon_threadsafe(client.write_message, msg)

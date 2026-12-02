@@ -52,9 +52,11 @@ from six.moves.urllib.parse import quote
 
 import subliminal
 
-from tornado.log import access_log, app_log, gen_log
-
 import traktor
+
+access_log = logging.getLogger('uvicorn.access')
+app_log = logging.getLogger('uvicorn.error')
+gen_log = logging.getLogger('uvicorn')
 
 # log levels
 DB = 5
@@ -728,7 +730,7 @@ class Logger(object):
 
         modules_config = {
             'subliminal': app.SUBLIMINAL_LOG,
-            'tornado': app.WEB_LOG
+            'uvicorn': app.WEB_LOG
         }
 
         for modname, active in viewitems(modules_config):

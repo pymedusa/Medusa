@@ -4,10 +4,9 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.http import route
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
-
-from tornroutes import route
 
 INVALID_CHARS = ['||']
 

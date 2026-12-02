@@ -13,9 +13,8 @@ from dateutil import tz
 
 from medusa import app, db, logger, network_timezones
 from medusa.helper.common import try_int
+from medusa.server.http import authenticated
 from medusa.server.web.core.base import BaseHandler
-
-from tornado.web import authenticated
 
 
 class CalendarHandler(BaseHandler):

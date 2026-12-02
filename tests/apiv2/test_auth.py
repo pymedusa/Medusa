@@ -7,7 +7,7 @@ import json
 import pytest
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_no_api_key(http_client, create_url):
     # given
     expected = {'error': 'No authorization token.'}
@@ -22,7 +22,7 @@ async def test_no_api_key(http_client, create_url):
     assert expected == json.loads(response.body)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_bad_api_key(http_client, create_url):
     # given
     expected = {'error': 'No authorization token.'}
@@ -49,7 +49,7 @@ async def test_bad_api_key(http_client, create_url):
     ('pass:word', 'pass', 401),
     ('pass:word', 'pass:wrong', 401),
 ])
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_basic_auth_password(http_client, create_url, app_config, password, submitted_password, expected_status):
     """Basic authentication preserves colons in passwords and rejects mismatches."""
     app_config('WEB_USERNAME', 'alice')

@@ -352,3 +352,33 @@ def monkeypatch_function_return(monkeypatch):
                 create_function(return_value)
             )
     return mock_function
+
+
+@pytest.fixture
+def base_url():
+    """Base URL for in-process ASGI requests."""
+    return 'http://testserver'
+
+
+@pytest.fixture
+def http_client(app):
+    """Exercise production ASGI dispatch with the existing API assertions."""
+    import httpx
+    from types import SimpleNamespace
+
+    class Client:
+        async def fetch(self, url, method='GET', body=None, headers=None,
+                        auth_username=None, auth_password=None, raise_error=True,
+                        follow_redirects=True, **kwargs):
+            headers = dict(headers or {})
+            if method == 'POST' and body is not None:
+                headers.setdefault('Content-Type', 'application/x-www-form-urlencoded')
+            auth = (auth_username, auth_password) if auth_username is not None else None
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as client:
+                response = await client.request(method, url, content=body, headers=headers,
+                                                auth=auth, follow_redirects=follow_redirects)
+            if raise_error:
+                response.raise_for_status()
+            return SimpleNamespace(code=response.status_code, body=response.content, headers=response.headers)
+
+    return Client()

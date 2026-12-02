@@ -9,9 +9,8 @@ import time
 import jwt
 
 from medusa import app
+from medusa.server.http import authenticated
 from medusa.server.web.core.base import BaseHandler
-
-from tornado.web import authenticated
 
 
 class TokenHandler(BaseHandler):

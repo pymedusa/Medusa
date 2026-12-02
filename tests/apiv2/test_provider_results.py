@@ -58,7 +58,7 @@ def cached_provider(monkeypatch):
     connection.close()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('episode, expected', [
     (1, {'single', 'multi_first', 'multi_last', 'zero_multi'}),
     (2, {'multi_first', 'multi_last'}),
@@ -78,7 +78,7 @@ async def test_provider_results_match_episode_membership(
     assert all(episode in row['episodes'] for row in results)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('season, expected', [
     (0, {'special_single', 'special_multi'}),
     (1, {'single', 'multi_first', 'multi_last', 'eleven', 'season_pack', 'zero_single', 'zero_multi'})
@@ -94,7 +94,7 @@ async def test_provider_results_without_episode_keep_all_season_releases(
     assert {row['identifier'] for row in json.loads(response.body)} == expected
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_provider_results_paginate_after_episode_filtering(
         cached_provider, http_client, create_url, auth_headers):
     """Matching multi-episode results remain available across API pages without duplicates."""

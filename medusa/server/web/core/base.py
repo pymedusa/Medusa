@@ -4,9 +4,7 @@ from __future__ import unicode_literals
 
 import os
 import re
-import sys
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 
 from mako.exceptions import RichTraceback
 from mako.lookup import TemplateLookup
@@ -21,6 +19,13 @@ from medusa import (
     logger,
 )
 from medusa.server.api.v1.core import function_mapper
+from medusa.server.http import (
+    RequestHandler,
+    StaticFileHandler,
+    addslash,
+    authenticated,
+)
+from medusa.server.http import route
 
 from requests.compat import urljoin
 
@@ -29,18 +34,6 @@ from six import (
     text_type,
     viewitems,
 )
-
-from tornado.concurrent import run_on_executor
-from tornado.escape import utf8
-from tornado.gen import coroutine
-from tornado.web import (
-    RequestHandler,
-    StaticFileHandler,
-    addslash,
-    authenticated,
-)
-
-from tornroutes import route
 
 mako_lookup = None
 mako_cache = None
@@ -187,8 +180,7 @@ class BaseHandler(RequestHandler):
             assert isinstance(status, int)
             assert 300 <= status <= 399
         self.set_status(status)
-        self.set_header('Location', urljoin(utf8(self.request.uri),
-                                            utf8(url)))
+        self.set_header('Location', urljoin(self.request.uri, url))
 
     def get_current_user(self):
         if app.WEB_USERNAME and app.WEB_PASSWORD:
@@ -199,17 +191,10 @@ class BaseHandler(RequestHandler):
 class WebHandler(BaseHandler):
     """Base Handler for the web server."""
 
-    # Python 3.5 doesn't support thread_name_prefix
-    if sys.version_info[:2] == (3, 5):
-        executor = ThreadPoolExecutor()
-    else:
-        executor = ThreadPoolExecutor(thread_name_prefix='Thread')
-
     def __init__(self, *args, **kwargs):
         super(WebHandler, self).__init__(*args, **kwargs)
 
     @authenticated
-    @coroutine
     def get(self, route, *args, **kwargs):
         try:
             # route -> method obj
@@ -218,7 +203,7 @@ class WebHandler(BaseHandler):
             if not callable(method):
                 raise AttributeError('No callable handler for route: {0}'.format(route))
 
-            results = yield self.async_call(method)
+            results = self.async_call(method)
             self.finish(results)
 
         except Exception:
@@ -228,7 +213,6 @@ class WebHandler(BaseHandler):
             return self.finish(t.render())
 
     @authenticated
-    @coroutine
     def post(self, route, *args, **kwargs):
         try:
             # route -> method obj
@@ -237,7 +221,7 @@ class WebHandler(BaseHandler):
             if not callable(method):
                 raise AttributeError('No callable handler for route: {0}'.format(route))
 
-            results = yield self.async_call(method)
+            results = self.async_call(method)
             self.finish(results)
 
         except Exception:
@@ -246,7 +230,6 @@ class WebHandler(BaseHandler):
             t = PageTemplate(rh=self, filename='index.mako')
             return self.finish(t.render())
 
-    @run_on_executor
     def async_call(self, function):
         try:
             kwargs = self.request.arguments

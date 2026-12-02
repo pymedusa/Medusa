@@ -2,10 +2,9 @@
 
 from __future__ import unicode_literals
 
+from medusa.server.http import route
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.manage.handler import Manage
-
-from tornroutes import route
 
 
 @route('/manage/manageSearches(/?.*)')

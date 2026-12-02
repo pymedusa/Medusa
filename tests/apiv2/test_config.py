@@ -31,7 +31,7 @@ from six import integer_types, iteritems, itervalues, string_types, text_type
 
 from tests.apiv2.conftest import TEST_API_KEY
 
-from tornado.httpclient import HTTPError
+from httpx import HTTPStatusError as HTTPError
 
 
 @pytest.fixture
@@ -187,7 +187,7 @@ def config_main(monkeypatch, app_config):
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get(http_client, create_url, auth_headers, config_main):
     # given
     expected = config_main
@@ -202,7 +202,7 @@ async def test_config_get(http_client, create_url, auth_headers, config_main):
     assert expected == json.loads(response.body)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('query', [
     'defaultPage',
     'wikiUrl',
@@ -221,7 +221,7 @@ async def test_config_get_detailed(http_client, create_url, auth_headers, config
     assert expected == json.loads(response.body)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_detailed_bad_request(http_client, create_url, auth_headers):
     # given
     url = create_url('/config/main/abcdef/')
@@ -231,10 +231,10 @@ async def test_config_get_detailed_bad_request(http_client, create_url, auth_hea
         await http_client.fetch(url, **auth_headers)
 
     # then
-    assert 400 == error.value.code
+    assert 400 == error.value.response.status_code
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_not_found(http_client, create_url, auth_headers):
     # given
     url = create_url('/config/abcdef/')
@@ -244,10 +244,10 @@ async def test_config_get_not_found(http_client, create_url, auth_headers):
         await http_client.fetch(url, **auth_headers)
 
     # then
-    assert 404 == error.value.code
+    assert 404 == error.value.response.status_code
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_patch_rejects_disabled_tcp_without_unix_socket(http_client, create_url, auth_headers):
     url = create_url('/config/main')
     body = {'webInterface': {'port': 0, 'unixSocket': ''}}
@@ -255,11 +255,11 @@ async def test_config_patch_rejects_disabled_tcp_without_unix_socket(http_client
     with pytest.raises(HTTPError) as error:
         await http_client.fetch(url, method='PATCH', body=json.dumps(body), **auth_headers)
 
-    assert error.value.code == 400
+    assert error.value.response.status_code == 400
 
 
 @pytest.mark.parametrize('settings', [{}, {'brokenProviders': ['known-broken']}])
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_recent_shows_patch_only_saves_persistent_settings(
         http_client, create_url, auth_headers, app_config, monkeypatch, settings):
     """Share recent-show navigation without writing unrelated configuration."""
@@ -287,7 +287,7 @@ async def test_recent_shows_patch_only_saves_persistent_settings(
     message.push.assert_called_once_with()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_consts(http_client, create_url, auth_headers):
     # given
 
@@ -359,7 +359,7 @@ def config_metadata(monkeypatch, app_config):
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_metadata(http_client, create_url, auth_headers, config_metadata):
     # given
     expected = config_metadata
@@ -435,7 +435,7 @@ def config_system(monkeypatch):
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_system(http_client, create_url, auth_headers, config_system):
     # given
     expected = config_system
@@ -513,7 +513,7 @@ def config_postprocessing():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_postprocessing(http_client, create_url, auth_headers, config_postprocessing):
     # given
     expected = config_postprocessing
@@ -586,7 +586,7 @@ def config_clients():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_clients(http_client, create_url, auth_headers, config_clients):
     # given
     expected = config_clients
@@ -812,7 +812,7 @@ def config_notifiers():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_notifiers(http_client, create_url, auth_headers, config_notifiers):
     # given
     expected = config_notifiers
@@ -863,7 +863,7 @@ def config_search():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_search(http_client, create_url, auth_headers, config_search):
     # given
     expected = config_search
@@ -926,7 +926,7 @@ def config_layout():
     return section_data
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_layout(http_client, create_url, auth_headers, config_layout):
     # given
     expected = config_layout
@@ -973,7 +973,7 @@ def config_subtitles():
     }
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_config_get_subtitles(http_client, create_url, auth_headers, config_subtitles):
     # given
     expected = config_subtitles

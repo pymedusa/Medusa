@@ -3,10 +3,9 @@
 from __future__ import unicode_literals
 
 from medusa import ui
+from medusa.server.http import route
 from medusa.server.web.core.base import PageTemplate, WebRoot
 from medusa.show.history import History as HistoryTool
-
-from tornroutes import route
 
 
 @route('/history(/?.*)')

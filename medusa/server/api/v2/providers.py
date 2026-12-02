@@ -6,6 +6,7 @@ import logging
 import re
 from collections import OrderedDict
 from datetime import datetime
+from json import loads as json_decode
 
 from dateutil import parser
 
@@ -24,8 +25,6 @@ from medusa.server.api.v2.base import (
 )
 
 from requests.compat import urljoin
-
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

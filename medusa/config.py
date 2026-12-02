@@ -34,14 +34,13 @@ from medusa.helper.common import try_int
 from medusa.helpers.utils import split_and_strip
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.schedulers import scheduler
+from medusa.server.http import StaticFileHandler
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import urlsplit
 
 from six import iteritems, string_types, text_type
 from six.moves.urllib.parse import urlunsplit, uses_netloc
-
-from tornado.web import StaticFileHandler
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -467,14 +466,14 @@ def change_theme(theme_name):
 
     log.info('Switching theme from "{old}" to "{new}"', {'old': old_theme_name, 'new': theme_name})
 
-    for rule in static_file_handlers.target.rules:
-        if not rule.target_kwargs['path'] or old_data_root not in rule.target_kwargs['path']:
+    for rule in static_file_handlers:
+        if not rule.kwargs['path'] or old_data_root not in rule.kwargs['path']:
             # Skip other static file handlers
             continue
 
-        old_path = rule.target_kwargs['path']
+        old_path = rule.kwargs['path']
         new_path = old_path.replace(old_data_root, app.THEME_DATA_ROOT)
-        rule.target_kwargs['path'] = new_path
+        rule.kwargs['path'] = new_path
 
         log.debug('Changed {old} to {new}', {'old': old_path, 'new': new_path})
 

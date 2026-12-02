@@ -7,6 +7,7 @@ import random
 import string
 import time
 from builtins import range
+from json import loads as json_decode
 
 import jwt
 
@@ -15,8 +16,6 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import BaseRequestHandler
 
 from six import text_type
-
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

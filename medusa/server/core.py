@@ -2,6 +2,7 @@
 
 from __future__ import unicode_literals
 
+import asyncio
 import errno
 import logging
 import os
@@ -46,6 +47,13 @@ from medusa.server.api.v2.series_mass_operation import SeriesMassOperation
 from medusa.server.api.v2.series_operation import SeriesOperationHandler
 from medusa.server.api.v2.stats import StatsHandler
 from medusa.server.api.v2.system import SystemHandler
+from medusa.server.http import (
+    Application,
+    RedirectHandler,
+    StaticFileHandler,
+    url,
+)
+from medusa.server.http import route
 from medusa.server.web import (
     CalendarHandler,
     KeyHandler,
@@ -56,20 +64,7 @@ from medusa.server.web import (
 from medusa.server.web.core.base import AuthenticatedStaticFileHandler
 from medusa.ws.handler import WebSocketUIHandler
 
-import six
-
-from tornado import netutil
-from tornado.httpserver import HTTPServer
-from tornado.ioloop import IOLoop
-from tornado.web import (
-    Application,
-    RedirectHandler,
-    StaticFileHandler,
-    url,
-)
-
-from tornroutes import route
-
+import uvicorn
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -109,11 +104,20 @@ def _remove_stale_unix_socket(path):
 
 def _bind_unix_socket(path):
     """Bind a Unix socket when supported by the current platform."""
-    if not hasattr(socket, 'AF_UNIX') or not hasattr(netutil, 'bind_unix_socket'):
+    if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('Unix sockets are not supported on this platform')
 
     _remove_stale_unix_socket(path)
-    return netutil.bind_unix_socket(path, mode=0o660)
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.bind(path)
+        os.chmod(path, 0o660)
+        sock.listen(128)
+        sock.setblocking(False)
+        return sock
+    except BaseException:
+        sock.close()
+        raise
 
 
 def _remove_owned_unix_socket(path, expected_stat):
@@ -234,7 +238,7 @@ class AppWebServer(threading.Thread):
         threading.Thread.__init__(self)
         self.daemon = True
         self.alive = True
-        self.name = 'TORNADO'
+        self.name = 'UVICORN'
 
         self.options = options or {}
         self.options.setdefault('port', 8081)
@@ -277,7 +281,7 @@ class AppWebServer(threading.Thread):
         # websocket root
         self.options['web_socket'] = r'{root}/ws'.format(root=app.WEB_ROOT)
 
-        # tornado setup
+        # ASGI server setup
         self.enable_https = self.options['enable_https']
         self.https_cert = self.options['https_cert']
         self.https_key = self.options['https_key']
@@ -299,7 +303,7 @@ class AppWebServer(threading.Thread):
         # Load the app
         self.app = Application(
             [],
-            debug=True,
+            debug=False,
             autoreload=False,
             gzip=app.WEB_USE_GZIP,
             cookie_secret=app.WEB_COOKIE_SECRET,
@@ -309,13 +313,13 @@ class AppWebServer(threading.Thread):
 
         self.app.add_handlers('.*$', get_apiv2_handlers(self.options['api_v2_root']))
 
-        # Websocket handler
-        self.app.add_handlers('.*$', [
-            (r'{base}/ui(/?.*)'.format(base=self.options['web_socket']), WebSocketUIHandler)
-        ])
+        self.app.add_api_websocket_route(
+            self.options['web_socket'] + '/ui', WebSocketUIHandler.serve)
+        self.app.add_api_websocket_route(
+            self.options['web_socket'] + '/ui/{path:path}', WebSocketUIHandler.serve)
 
         # Static File Handlers
-        self.app.add_handlers('.*$', [
+        self.app.static_file_handlers = self.app.add_handlers('.*$', [
             # favicon
             (r'{base}/favicon\.ico()'.format(base=self.options['theme_path']), StaticFileHandler,
              {'path': os.path.join(self.options['theme_data_root'], 'assets', 'img', 'ico', 'favicon.ico')}),
@@ -353,10 +357,6 @@ class AppWebServer(threading.Thread):
              {'path': os.path.join(self.options['theme_data_root'], 'index.html'), 'default_filename': 'index.html'}),
         ])
 
-        # Used for hot-swapping themes
-        # This is the 2nd rule from the end, because the last one is always `self.app.wildcard_router`
-        self.app.static_file_handlers = self.app.default_router.rules[-2]
-
         # API v1 handlers
         self.app.add_handlers('.*$', [
             # Main handler
@@ -383,91 +383,56 @@ class AppWebServer(threading.Thread):
 
     def _get_webui_routes(self):
         webroot = self.options['theme_path']
-        route._routes = list(reversed([url(webroot + u.regex.pattern, u.handler_class, u.kwargs, u.name) for u in route.get_routes()]))
-        return route.get_routes()
+        return [url(webroot + u.regex.pattern, u.handler_class, u.kwargs, u.name)
+                for u in reversed(route.get_routes())]
 
     def run(self):
-        # Start event loop in python3
-        if six.PY3:
-            import asyncio
-            import sys
-
-            # We need to set the WindowsSelectorEventLoop event loop on python 3 (3.8 and higher) running on windows
-            if sys.platform == 'win32':
-                try:
-                    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-                except AttributeError:  # Only available since Python 3.7.0
-                    pass
-            asyncio.set_event_loop(asyncio.new_event_loop())
-
-        if self.enable_https:
-            protocol = 'https'
-            self.server = HTTPServer(self.app, xheaders=app.HANDLE_REVERSE_PROXY,
-                                     ssl_options={'certfile': self.https_cert, 'keyfile': self.https_key})
-        else:
-            protocol = 'http'
-            self.server = HTTPServer(self.app, xheaders=app.HANDLE_REVERSE_PROXY)
-
         unix_socket = self.options.get('unix_socket')
-        tcp_enabled = self.options['port'] != 0
-
-        # At least one of the TCP listener or the unix socket must be active
-        if not tcp_enabled and not unix_socket:
-            log.error('Cannot start the web server: the TCP listener is disabled '
-                      '(port 0) and no unix socket is configured.')
-            os._exit(1)  # pylint: disable=protected-access
-
-        if tcp_enabled:
-            log.info('Starting Medusa on {scheme}://{host}:{port}{web_root}/', {
-                'scheme': protocol, 'host': self.options['host'],
-                'port': self.options['port'], 'web_root': self.options['theme_path']
-            })
-        if unix_socket:
-            log.info('Starting Medusa on unix://{path}{web_root}/', {
-                'path': unix_socket, 'web_root': self.options['theme_path']
-            })
-
+        if self.options['port'] == 0 and not unix_socket:
+            log.error('Cannot start the web server without a TCP or Unix listener')
+            self.alive = False
+            return
+        sockets = []
         try:
             if unix_socket:
-                sock = _bind_unix_socket(unix_socket)
+                sockets.append(_bind_unix_socket(unix_socket))
                 self._unix_socket_stat = os.stat(unix_socket)
-                self.server.add_sockets([sock])
-            if tcp_enabled:
-                self.server.listen(self.options['port'], self.options['host'])
-        except Exception as ex:
-            if tcp_enabled and app.LAUNCH_BROWSER and not self.daemon:
-                app.instance.launch_browser('https' if app.ENABLE_HTTPS else 'http', self.options['port'], app.WEB_ROOT)
-                log.info('Launching browser and exiting')
-            log.info('Could not start the web server (port: {port}, unix socket: {path}). Exception: {ex}', {
-                'port': self.options['port'] if tcp_enabled else None,
-                'path': unix_socket or None,
-                'ex': ex
-            })
-            os._exit(1)  # pylint: disable=protected-access
+            if self.options['port']:
+                sock = socket.create_server((self.options['host'], self.options['port']),
+                                            family=socket.AF_INET6 if ':' in self.options['host'] else socket.AF_INET)
+                sockets.append(sock)
+            config = uvicorn.Config(
+                self.app, log_config=None, access_log=False, timeout_graceful_shutdown=4,
+                proxy_headers=False,
+                ssl_certfile=self.https_cert if self.enable_https else None,
+                ssl_keyfile=self.https_key if self.enable_https else None)
+            self.server = uvicorn.Server(config)
 
-        try:
-            self.io_loop = IOLoop.current()
-            self.io_loop.start()
-        except (IOError, ValueError):
-            # Ignore errors like 'ValueError: I/O operation on closed kqueue fd'. These might be thrown during a reload.
-            pass
+            async def serve():
+                self.io_loop = asyncio.get_running_loop()
+                await self.server.serve(sockets=sockets)
+
+            asyncio.run(serve())
+        except Exception:
+            log.exception('Could not run the web server')
+            raise
+        finally:
+            self.alive = False
+            for sock in sockets:
+                sock.close()
+            if unix_socket:
+                _remove_owned_unix_socket(unix_socket, self._unix_socket_stat)
 
     def shutDown(self):
         self.alive = False
-        self.io_loop.stop()
-        unix_socket = self.options.get('unix_socket')
-        if unix_socket:
-            try:
-                _remove_owned_unix_socket(unix_socket, self._unix_socket_stat)
-            except OSError as ex:
-                log.warning('Failed to remove unix socket {path}: {ex}',
-                            {'path': unix_socket, 'ex': ex})
+        if self.server is not None:
+            self.server.should_exit = True
 
     def log_request(self, handler):
         """
         Write a completed HTTP request to the logs.
 
-        This method handles logging Tornado requests.
+        This method handles logging ASGI requests.
         """
         if not app.WEB_LOG:
             return

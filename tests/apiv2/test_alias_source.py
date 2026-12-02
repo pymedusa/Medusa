@@ -22,7 +22,7 @@ def refresh_history(monkeypatch):
     connection.close()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('history', [
     [], [('custom_exceptions', 1700000000)],
     [('custom_exceptions', 1700000000), ('xem', 1700000100), ('anidb', 1700000200)],
@@ -51,7 +51,7 @@ async def test_alias_sources_with_missing_refresh_history(
     assert refresh_history.execute('SELECT COUNT(*) FROM scene_exceptions_refresh').fetchone()[0] == len(history)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('timestamp', [None, 0, 1700000000])
 async def test_refresh_timestamp_field(refresh_history, http_client, create_url, auth_headers, timestamp):
     """The field endpoint keeps numeric timestamps, including the never-refreshed sentinel."""
@@ -62,7 +62,7 @@ async def test_refresh_timestamp_field(refresh_history, http_client, create_url,
     assert json.loads(response.body) == (timestamp or 0)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('path,status', [('/alias-source/unknown', 404), ('/alias-source/local/unknown', 400)])
 async def test_unknown_alias_resource(refresh_history, http_client, create_url, auth_headers, path, status):
     """Missing history must not hide errors for unknown sources or fields."""

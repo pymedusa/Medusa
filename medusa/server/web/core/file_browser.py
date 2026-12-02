@@ -7,9 +7,8 @@ import os
 
 from medusa.browser import list_folders
 from medusa.helpers.utils import truth_to_bool
+from medusa.server.http import route
 from medusa.server.web.core.base import WebRoot
-
-from tornroutes import route
 
 
 @route('/browser(/?.*)')

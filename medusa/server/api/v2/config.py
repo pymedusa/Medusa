@@ -8,6 +8,7 @@ import inspect
 import logging
 import platform
 import sys
+from json import loads as json_decode
 from random import choice
 
 from medusa import (
@@ -55,8 +56,6 @@ from medusa.subtitles import (
 
 from six import iteritems, itervalues, text_type
 from six.moves import map
-
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())

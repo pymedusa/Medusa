@@ -43,6 +43,7 @@ from medusa.scene_numbering import (
 from medusa.search import SearchType
 from medusa.search.manual import update_finished_search_queue_item
 from medusa.search.queue import SnatchQueueItem
+from medusa.server.http import route
 from medusa.server.web.core import (
     PageTemplate,
     WebRoot,
@@ -56,8 +57,6 @@ from requests.compat import unquote_plus
 from requests.exceptions import RequestException
 
 from six import iteritems, text_type
-
-from tornroutes import route
 
 import trakt
 from trakt.errors import TraktException

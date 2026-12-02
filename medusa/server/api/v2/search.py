@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 from collections import defaultdict
+from json import loads as json_decode
 
 from medusa import app, db, ws
 from medusa.common import WANTED
@@ -17,8 +18,6 @@ from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier, commit_episode_changes
 
 from six import itervalues
-
-from tornado.escape import json_decode
 
 
 class SearchHandler(BaseRequestHandler):

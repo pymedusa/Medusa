@@ -83,6 +83,7 @@ from medusa.media.fan_art import ShowFanArt
 from medusa.media.network_logo import ShowNetworkLogo
 from medusa.media.poster import ShowPoster
 from medusa.search.queue import BacklogQueueItem
+from medusa.server.http import RequestHandler
 from medusa.show.coming_episodes import ComingEpisodes
 from medusa.show.history import History
 from medusa.show.show import Show
@@ -94,9 +95,6 @@ from medusa.updater.version_checker import CheckVersion
 from requests.compat import unquote_plus
 
 from six import binary_type, iteritems, itervalues, string_types, text_type, viewitems
-
-from tornado.web import RequestHandler
-
 
 if sys.version_info[0] == 2:
     from future import standard_library
@@ -1257,7 +1255,7 @@ class CMD_Logs(ApiCall):
         data = [line for line in read_loglines(formatter=text_type, max_lines=50,
                                                predicate=lambda l: filter_logline(l, min_level=min_level,
                                                                                   thread_name=lambda
-                                                                                  name: name != 'TORNADO'))]
+                                                                                  name: name not in ('TORNADO', 'UVICORN')))]
         return _responds(RESULT_SUCCESS, data)
 
 
