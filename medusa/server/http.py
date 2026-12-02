@@ -1,7 +1,7 @@
-"""FastAPI transport for Medusa's synchronous domain handlers.
+"""Application setup and compatibility bridge for legacy pages and API v1.
 
-The handler facade preserves the existing HTTP contracts while ASGI owns routing,
-connections, file responses and WebSockets. It has no Tornado dependency.
+API v2 uses native APIRouter operations and does not enter this dispatcher.
+Static assets are mounted as Starlette applications.
 """
 import asyncio
 import inspect
@@ -13,17 +13,14 @@ import sys
 import time
 from functools import wraps
 from http import HTTPStatus
-from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 
-from itsdangerous import BadSignature, URLSafeTimedSerializer
-
+from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
-from starlette.responses import FileResponse, Response
-from starlette.staticfiles import NotModifiedResponse, StaticFiles
+from starlette.responses import Response
 
 _MISSING = object()
 
@@ -56,17 +53,6 @@ def authenticated(method):
     return wrapped
 
 
-def addslash(method):
-    """Redirect directory-style routes to their canonical trailing slash."""
-    @wraps(method)
-    def wrapped(self, *args, **kwargs):
-        if not self.request.path.endswith('/'):
-            self.redirect(self.request.path + '/' + ('?' + self.request.query if self.request.query else ''), permanent=True)
-            return
-        return method(self, *args, **kwargs)
-    return wrapped
-
-
 class RequestHandler:
     """Request-local state shared by the API and legacy page controllers."""
 
@@ -80,7 +66,6 @@ class RequestHandler:
         self._write_buffer = []
         self._finished = False
         self._headers_written = False
-        self._response = None
         self.set_default_headers()
         self.initialize(**kwargs)
 
@@ -168,24 +153,17 @@ class RequestHandler:
         self.set_header('Location', url)
         self.finish()
 
+    def _session_connection(self):
+        return SimpleNamespace(app=self.application, cookies=self.request.cookies)
+
     def _serializer(self):
-        secret = self.settings['cookie_secret']
-        if not secret:
-            raise RuntimeError('A cookie secret is required')
-        return URLSafeTimedSerializer(secret, salt='medusa-session')
+        from medusa.server.security import session_signer
+        return session_signer(self._session_connection())
 
     def get_secure_cookie(self, name, max_age_days=31):
-        """Verify the signature, name and age of a session cookie."""
-        value = self.request.cookies.get(name)
-        if not value:
-            return None
-        try:
-            payload = self._serializer().loads(value, max_age=max_age_days * 86400)
-            if payload['name'] == name:
-                return payload['value'].encode('utf-8')
-        except (BadSignature, KeyError, TypeError):
-            pass
-        return None
+        """Read the same signed session used by FastAPI dependencies."""
+        from medusa.server.security import read_session
+        return read_session(self._session_connection(), name, max_age_days)
 
     def set_secure_cookie(self, name, value, expires_days=30, **kwargs):
         """Issue a signed, HTTP-only session cookie."""
@@ -222,37 +200,6 @@ class RequestHandler:
     def head(self, *args, **kwargs):
         """Reuse GET handling while the transport suppresses the body."""
         return self.get(*args, **kwargs)
-
-
-class StaticFileHandler(RequestHandler):
-    """Serve files through Starlette with path containment checks."""
-
-    def initialize(self, path, default_filename=None):
-        """Initialize route-specific handler options."""
-        self.root = path
-        self.default_filename = default_filename
-
-    def get(self, path='', **kwargs):
-        """Prepare the response for a GET request."""
-        if not self.root:
-            raise HTTPError(404)
-        root = Path(self.root).resolve()
-        target = (root / path).resolve() if root.is_dir() else root
-        if root.is_dir() and not target.is_relative_to(root):
-            raise HTTPError(403)
-        if target.is_dir() and self.default_filename:
-            target /= self.default_filename
-        if not target.is_file():
-            raise HTTPError(404)
-        self._response = FileResponse(target, stat_result=target.stat())
-        if StaticFiles().is_not_modified(self._response.headers, self.request.headers):
-            self._response = NotModifiedResponse(self._response.headers)
-            self.set_status(304)
-
-    @classmethod
-    def reset(cls):
-        """Keep the theme-switching interface; file responses are not cached here."""
-        pass
 
 
 class RedirectHandler(RequestHandler):
@@ -297,39 +244,39 @@ class route:  # noqa: N801
 
 
 class Application(FastAPI):
-    """ASGI application dispatching the existing ordered route contracts."""
+    """FastAPI application with an isolated fallback for legacy controllers."""
 
     def __init__(self, handlers=(), **settings):
-        super().__init__(docs_url=None, redoc_url=None, openapi_url=None)
+        super().__init__(title='Medusa API', docs_url=None, redoc_url=None, openapi_url=None)
+        from medusa.server.api.v2.routing import api_http_error, api_unexpected_error
+        self.add_exception_handler(HTTPException, api_http_error)
+        self.add_exception_handler(Exception, api_unexpected_error)
+        from medusa.server.security import LoginRequired, login_required
+        self.add_exception_handler(LoginRequired, login_required)
+        self.add_middleware(ProxyHeadersMiddleware)
+        self.add_middleware(ServerHeadersMiddleware)
+        self.add_middleware(CORSMiddleware, allow_origins=['*'],
+                            allow_methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+                            allow_headers=['*'], expose_headers=['Link', 'X-Pagination-Count', 'X-Pagination-Page',
+                                                                 'X-Pagination-Limit', 'X-Pagination-Total'])
         self.settings = settings
         self.handler_routes = []
         self.add_handlers('.*', handlers)
         if settings.get('gzip'):
             self.add_middleware(GZipMiddleware)
-        self.add_api_route('/{path:path}', self.dispatch,
-                           methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-                           include_in_schema=False)
 
     def add_handlers(self, host, handlers):
         """Append routes, preserving the original registration precedence."""
         routes = [item if isinstance(item, url) else url(*item) for item in handlers]
+        if routes and not self.handler_routes:
+            self.add_api_route('/{path:path}', self.dispatch,
+                               methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+                               include_in_schema=False)
         self.handler_routes.extend(routes)
         return routes
 
     async def dispatch(self, request: Request):
         """Translate an ASGI request into a request-local domain handler."""
-        from medusa import app
-        if app.HANDLE_REVERSE_PROXY:
-            forwarded = request.headers.get('x-real-ip') or request.headers.get('x-forwarded-for', '').split(',')[-1].strip()
-            try:
-                ipaddress.ip_address(forwarded)
-            except ValueError:
-                pass
-            else:
-                request.scope['client'] = (forwarded, 0)
-            scheme = request.headers.get('x-scheme') or request.headers.get('x-forwarded-proto', '').split(',')[-1].strip()
-            if scheme in ('http', 'https'):
-                request.scope['scheme'] = scheme
         body = await request.body()
         query = parse_qs(request.url.query, keep_blank_values=True)
         arguments = {k: list(v) for k, v in query.items()}
@@ -366,19 +313,56 @@ class Application(FastAPI):
                     handler._write_buffer.clear()
                     handler.set_status(error.status_code if isinstance(error, HTTPError) else 500)
                     handler.write_error(handler.get_status(), exc_info=sys.exc_info())
-                response = handler._response
-                if response is None:
-                    content = b''.join(handler._write_buffer)
-                    if handler.get_status() in (204, 304):
-                        content = b''
-                    response = Response(content, status_code=handler.get_status(),
-                                        headers=handler._headers, media_type='text/html')
-                else:
-                    response.headers.update(handler._headers)
+                content = b''.join(handler._write_buffer)
+                if handler.get_status() in (204, 304):
+                    content = b''
+                response = Response(content, status_code=handler.get_status(),
+                                    headers=handler._headers, media_type='text/html')
                 response.raw_headers.extend(handler._cookies)
-                if request.method == 'HEAD' and not isinstance(response, FileResponse):
+                if request.method == 'HEAD':
                     response.body = b''
-                if self.settings.get('log_function'):
-                    self.settings['log_function'](handler)
                 return response
         return Response('Not Found', status_code=404)
+
+
+class ProxyHeadersMiddleware:
+    """Apply the configured trusted-proxy policy before constructing requests."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        """Validate forwarded addresses and schemes for HTTP and WebSockets."""
+        from medusa import app
+        if scope['type'] in ('http', 'websocket') and app.HANDLE_REVERSE_PROXY:
+            from starlette.datastructures import Headers
+            headers = Headers(scope=scope)
+            forwarded = headers.get('x-real-ip') or headers.get('x-forwarded-for', '').split(',')[-1].strip()
+            scope = dict(scope)
+            try:
+                ipaddress.ip_address(forwarded)
+            except ValueError:
+                pass
+            else:
+                scope['client'] = (forwarded, 0)
+            scheme = headers.get('x-scheme') or headers.get('x-forwarded-proto', '').split(',')[-1].strip()
+            if scheme in ('http', 'https'):
+                scope['scheme'] = {'http': 'ws', 'https': 'wss'}[scheme] if scope['type'] == 'websocket' else scheme
+        await self.app(scope, receive, send)
+
+
+class ServerHeadersMiddleware:
+    """Attach the server version consistently to native and legacy responses."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        """Add the public version header without buffering response bodies."""
+        async def send_headers(message):
+            from medusa import app
+            if message['type'] == 'http.response.start' and app.APP_VERSION:
+                message = dict(message)
+                message['headers'] = list(message['headers']) + [(b'x-medusa-server', app.APP_VERSION.encode())]
+            await send(message)
+        await self.app(scope, receive, send_headers)

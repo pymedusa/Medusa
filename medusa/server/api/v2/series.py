@@ -10,7 +10,7 @@ from medusa import app, ws
 from medusa.common import IGNORED, SKIPPED, WANTED
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    APIController,
     BooleanField,
     IntegerField,
     ListField,
@@ -26,7 +26,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SeriesHandler(BaseRequestHandler):
+class SeriesHandler(APIController):
     """Series request handler."""
 
     #: resource name
@@ -35,8 +35,6 @@ class SeriesHandler(BaseRequestHandler):
     identifier = ('series_slug', r'\w+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST', 'PATCH', 'DELETE', )
 
     def get(self, series_slug, path_param=None):
         """Query series information.
@@ -79,7 +77,7 @@ class SeriesHandler(BaseRequestHandler):
         if series_slug is not None:
             return self._bad_request('Series slug should not be specified')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         if not data or 'id' not in data:
             return self._bad_request('Invalid series data')
 
@@ -138,7 +136,7 @@ class SeriesHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         indexer_id = data.get('id', {}).get(identifier.indexer.slug)
         if indexer_id is not None and indexer_id != identifier.id:
             return self._bad_request('Conflicting series identifier')

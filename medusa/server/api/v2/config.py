@@ -36,7 +36,7 @@ from medusa.sbdatetime import date_presets, time_presets
 from medusa.schedulers.download_handler import status_strings
 from medusa.schedulers.utils import generate_schedulers
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    APIController,
     BooleanField,
     EnumField,
     FloatField,
@@ -77,7 +77,7 @@ def season_folders_validator(value):
     return not (app.NAMING_FORCE_FOLDERS and value is False)
 
 
-class ConfigHandler(BaseRequestHandler):
+class ConfigHandler(APIController):
     """Config request handler."""
 
     #: resource name
@@ -86,8 +86,6 @@ class ConfigHandler(BaseRequestHandler):
     identifier = ('identifier', r'\w+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'PATCH',)
     #: patch mapping
     patches = {
         # Main
@@ -591,7 +589,7 @@ class ConfigHandler(BaseRequestHandler):
         if identifier != 'main':
             return self._not_found('Config not found')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
 
         # Refuse a configuration with no listeners
         web_interface = data.get('webInterface') or {}

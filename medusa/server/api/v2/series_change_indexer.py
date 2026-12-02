@@ -5,23 +5,21 @@ from __future__ import unicode_literals
 from json import loads as json_decode
 
 from medusa import app
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import Series, SeriesIdentifier
 
 
-class SeriesChangeIndexer(BaseRequestHandler):
+class SeriesChangeIndexer(APIController):
     """Change shows indexer."""
 
     #: resource name
     name = 'changeindexer'
     #: identifier
     identifier = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self):
         """Change an existing show's indexer to another."""
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         old_slug = data.get('oldSlug')
         new_slug = data.get('newSlug')
 

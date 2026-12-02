@@ -2,20 +2,19 @@
 """Request handler for notifications data."""
 from __future__ import unicode_literals
 
-
 import logging
 import re
 
 from medusa import app, notifiers, ui
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import Series, SeriesIdentifier
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class NotificationsHandler(BaseRequestHandler):
+class NotificationsHandler(APIController):
     """Notifications data request handler."""
 
     #: resource name
@@ -24,8 +23,6 @@ class NotificationsHandler(BaseRequestHandler):
     identifier = ('resource', r'\w+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST')
 
     def post(self, resource, path_param=None):
         """Post Notifications actions for a specific external source.

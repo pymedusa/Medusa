@@ -10,7 +10,7 @@ from json import loads as json_decode
 from medusa import app, ui
 from medusa import helpers
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
 from medusa.updater.version_checker import CheckVersion
@@ -19,7 +19,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SystemHandler(BaseRequestHandler):
+class SystemHandler(APIController):
     """System operation calls request handler."""
 
     #: resource name
@@ -28,15 +28,13 @@ class SystemHandler(BaseRequestHandler):
     identifier = ('identifier', r'\w+')
     #: path param
     path_param = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self, identifier, *args, **kwargs):
         """Perform an operation on the config."""
         if identifier != 'operation':
             return self._bad_request('Invalid operation')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
 
         if data['type'] == 'RESTART' and data['pid']:
             if not Restart.restart(data['pid']):

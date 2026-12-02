@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from medusa.classes import ErrorViewer, WarningViewer
 from medusa.logger import LOGGING_LEVELS, filter_logline, read_loglines
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 
 from six import text_type
 
@@ -80,15 +80,13 @@ def rename_thread(new_name=None):
         threading.current_thread().name = original_name
 
 
-class LogHandler(BaseRequestHandler):
+class LogHandler(APIController):
     """Log request handler."""
 
     #: resource name
     name = 'log'
     #: identifier
     identifier = ('identifier', r'[a-z]+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST', )
 
     def get(self, identifier=None):
         """Query logs."""
@@ -151,7 +149,7 @@ class LogHandler(BaseRequestHandler):
 
         By definition this method is NOT idempotent.
         """
-        data = json.loads(self.request.body)
+        data = json.loads(self.body)
         if not data or not all([data.get('message')]):
             return self._bad_request('Invalid request')
 

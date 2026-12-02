@@ -24,7 +24,7 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import app_timezone
 from medusa.providers.generic_provider import GenericProvider
 from medusa.sbdatetime import sbdatetime
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.subtitles import subtitle_code_filter, wanted_languages
 from medusa.tv.episode import Episode, EpisodeNumber, RelativeNumber
 from medusa.tv.series import Series, SeriesIdentifier, commit_episode_changes
@@ -35,7 +35,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class InternalHandler(BaseRequestHandler):
+class InternalHandler(APIController):
     """Internal data request handler."""
 
     #: resource name
@@ -44,8 +44,6 @@ class InternalHandler(BaseRequestHandler):
     identifier = ('resource', r'\w+')
     #: path param
     path_param = None
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST')
 
     def get(self, resource, path_param=None):
         """Query internal data.
@@ -488,7 +486,7 @@ class InternalHandler(BaseRequestHandler):
                 },
             ]
         """
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         status = data.get('status')
         shows = data.get('shows', [])
 
@@ -595,7 +593,7 @@ class InternalHandler(BaseRequestHandler):
         Pass an array of ROWID's.
         :example: {remove: [1, 2, 3, 4, 10]}
         """
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         remove = data.get('remove', [])
         if not remove:
             return self._bad_request('Nothing to remove')
@@ -675,7 +673,7 @@ class InternalHandler(BaseRequestHandler):
                 },
             ]
         """
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         language = data.get('language', 'all')
         shows = data.get('shows', [])
 

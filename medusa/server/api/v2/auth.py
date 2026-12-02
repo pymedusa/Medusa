@@ -7,13 +7,14 @@ import random
 import string
 import time
 from builtins import range
-from json import loads as json_decode
 
 import jwt
 
 from medusa import app, helpers, notifiers
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
+
+from pydantic import BaseModel, Field
 
 from six import text_type
 
@@ -21,17 +22,29 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class AuthHandler(BaseRequestHandler):
+class LoginCredentials(BaseModel):
+    """Validated credentials and token lifetime for the public login endpoint."""
+
+    username: str
+    password: str
+    exp: int = Field(default=86400, gt=0)
+
+
+class AccessToken(BaseModel):
+    """The JWT returned after successful authentication."""
+
+    token: str
+
+
+class AuthHandler(APIController):
     """Auth request handler."""
 
     #: resource name
     name = 'authenticate'
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
-    def _check_authentication(self):
-        """Override authentication check for the authentication endpoint."""
-        return None
+    authentication_required = False
+    request_model = LoginCredentials
+    response_model = AccessToken
 
     def post(self, *args, **kwargs):
         """Request JWT."""
@@ -42,43 +55,32 @@ class AuthHandler(BaseRequestHandler):
         if not username.strip() or not password.strip():
             return self._login()
 
-        if not self.request.body:
+        if self.payload is None:
             return self._failed_login(error='No Credentials Provided')
-
-        if self.request.headers['content-type'] != 'application/json':
-            return self._failed_login(error='Incorrect content-type')
-
-        request_body = json_decode(self.request.body)
-        submitted_username = request_body.get('username')
-        submitted_password = request_body.get('password')
-        submitted_exp = request_body.get('exp', 86400)
-        if username != submitted_username or password != submitted_password:
+        if username != self.payload.username or password != self.payload.password:
             return self._failed_login(error='Invalid credentials')
-
-        return self._login(submitted_exp)
+        return self._login(self.payload.exp)
 
     def _login(self, exp=86400):
         self.set_header('Content-Type', 'application/json')
-        if app.NOTIFY_ON_LOGIN and not helpers.is_ip_private(self.request.remote_ip):
-            notifiers.notify_login(self.request.remote_ip)
+        if app.NOTIFY_ON_LOGIN and not helpers.is_ip_private(self.request.client.host):
+            notifiers.notify_login(self.request.client.host)
 
         log.info('{user} logged into the API v2', {'user': app.WEB_USERNAME})
         time_now = int(time.time())
-        return self._ok(data={
-            'token': jwt.encode({
-                'iss': 'Medusa ' + text_type(app.APP_VERSION),
-                'iat': time_now,
-                # @TODO: The jti should be saved so we can revoke tokens
-                'jti': ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(20)),
-                'exp': time_now + int(exp),
-                'username': app.WEB_USERNAME,
-                'apiKey': app.API_KEY
-            }, app.ENCRYPTION_SECRET, algorithm='HS256')
-        })
+        return AccessToken(token=jwt.encode({
+            'iss': 'Medusa ' + text_type(app.APP_VERSION),
+            'iat': time_now,
+            # @TODO: The jti should be saved so we can revoke tokens
+            'jti': ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(20)),
+            'exp': time_now + int(exp),
+            'username': app.WEB_USERNAME,
+            'apiKey': app.API_KEY
+        }, app.ENCRYPTION_SECRET, algorithm='HS256'))
 
     def _failed_login(self, error=None):
         log.warning('{user} attempted a failed login to the API v2 from IP: {ip}', {
             'user': app.WEB_USERNAME,
-            'ip': self.request.remote_ip
+            'ip': self.request.client.host
         })
         return self._unauthorized(error=error)

@@ -1,12 +1,10 @@
 """ASGI WebSocket transport for UI events."""
 import asyncio
 import logging
-from types import SimpleNamespace
 
-from fastapi import WebSocket
+from fastapi import Depends, WebSocket
 
-from medusa import app
-from medusa.server.http import RequestHandler
+from medusa.server.security import require_browser_session
 
 from starlette.websockets import WebSocketDisconnect
 
@@ -35,13 +33,8 @@ class WebSocketUIHandler:
                 await self.websocket.send_text(message)
 
     @staticmethod
-    async def serve(websocket: WebSocket):
+    async def serve(websocket: WebSocket, session=Depends(require_browser_session)):
         """Authenticate a connection and clean up its sender when it closes."""
-        request = SimpleNamespace(cookies=websocket.cookies)
-        handler = RequestHandler(websocket.app, request)
-        if app.WEB_USERNAME and app.WEB_PASSWORD and not handler.get_secure_cookie(app.SECURE_TOKEN):
-            await websocket.close(code=1008)
-            return
         await websocket.accept()
         client = WebSocketUIHandler(websocket)
         clients.append(client)

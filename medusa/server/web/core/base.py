@@ -21,8 +21,6 @@ from medusa import (
 from medusa.server.api.v1.core import function_mapper
 from medusa.server.http import (
     RequestHandler,
-    StaticFileHandler,
-    addslash,
     authenticated,
 )
 from medusa.server.http import route
@@ -322,18 +320,3 @@ class WebRoot(WebHandler):
         # @TODO: Replace this with poster.sort.dir={asc, desc} PATCH /api/v2/config/layout
         app.POSTER_SORTDIR = int(direction)
         app.instance.save_config()
-
-
-class AuthenticatedStaticFileHandler(StaticFileHandler):
-    def __init__(self, *args, **kwargs):
-        super(AuthenticatedStaticFileHandler, self).__init__(*args, **kwargs)
-
-    def get_current_user(self):
-        if app.WEB_USERNAME and app.WEB_PASSWORD:
-            return self.get_secure_cookie(app.SECURE_TOKEN)
-        return True
-
-    @addslash
-    @authenticated
-    def get(self, *args, **kwargs):
-        super(AuthenticatedStaticFileHandler, self).get(*args, **kwargs)

@@ -4,6 +4,9 @@ import threading
 from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
+from urllib.parse import urlencode
+
+from starlette.requests import Request
 
 from dateutil import tz
 
@@ -270,9 +273,9 @@ def test_rolled_back_episode_edit_keeps_warm_result(database, monkeypatch):
 
 
 def series_list_handler(**arguments):
-    """Run the actual list handler and paginator without a Tornado connection."""
-    handler = object.__new__(SeriesHandler)
-    handler.request = SimpleNamespace(query_arguments=arguments, path='/api/v2/series')
+    """Run the actual list controller and paginator with a native request."""
+    handler = SeriesHandler(Request({'type': 'http', 'path': '/api/v2/series',
+                                     'query_string': urlencode(arguments).encode(), 'headers': []}))
     handler.get_argument = lambda key, default=None: arguments.get(key, default)
     handler.set_header = Mock()
     handler._ok = lambda data, headers: (data, headers)

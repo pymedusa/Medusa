@@ -42,9 +42,11 @@ def test_proxy_client_ip_and_failed_login_logs(monkeypatch, handle_reverse_proxy
     cert_dir = Path(__file__).parent / 'fixtures' / 'tls'
     server.https_cert = str(cert_dir / 'test.crt')
     server.https_key = str(cert_dir / 'test.key')
-    server.app = Application([
+    server.app = Application()
+    from medusa.server.api.v2.routing import create_api_router
+    server.app.include_router(create_api_router([auth.AuthHandler], '/api/v2'))
+    server.app.add_handlers('.*', [
         (r'/address', ClientAddressHandler),
-        (r'/authenticate', auth.AuthHandler),
         (r'/login', authentication.LoginHandler),
     ])
     server.start()
@@ -63,7 +65,7 @@ def test_proxy_client_ip_and_failed_login_logs(monkeypatch, handle_reverse_proxy
             ]:
                 expected = forwarded_ip if handle_reverse_proxy else '127.0.0.1'
                 assert client.get('/address', headers=headers).json()['ip'] == expected
-                response = client.post('/authenticate', headers=headers,
+                response = client.post('/api/v2/authenticate', headers=headers,
                                        json={'username': 'alice', 'password': 'wrong-password'})
                 assert response.status_code == 401
                 assert api_log.warning.call_args[0][1]['ip'] == expected

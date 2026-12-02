@@ -313,3 +313,13 @@ TCP/Unix socket settings remain supported.
 
 Browser sessions use signed HTTP-only cookies. Existing Tornado login cookies
 are invalidated by this upgrade, so sign in again after restarting Medusa.
+
+API v2 uses individual FastAPI path operations, authentication dependencies, and
+native request/response objects. Its schema is available at
+`<web-root>/api/v2/openapi.json` with the same API authentication as other
+endpoints. Path parameters and login credentials use FastAPI/Pydantic validation
+(invalid values return HTTP 422). Existing dynamic resource payloads retain their
+domain validation and response formats. Static files use Starlette mounts, and
+browser pages and WebSockets share the signed-session dependency. The older
+server-rendered page controllers and API v1 remain behind an isolated compatibility
+bridge; they are not included in the v2 OpenAPI schema.

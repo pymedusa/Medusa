@@ -24,7 +24,6 @@ from medusa.server.api.v2.alias_source import (
     AliasSourceOperationHandler,
 )
 from medusa.server.api.v2.auth import AuthHandler
-from medusa.server.api.v2.base import BaseRequestHandler, NotFoundHandler
 from medusa.server.api.v2.config import ConfigHandler
 from medusa.server.api.v2.episode_history import EpisodeHistoryHandler
 from medusa.server.api.v2.episodes import EpisodeHandler
@@ -36,6 +35,7 @@ from medusa.server.api.v2.notifications import NotificationsHandler
 from medusa.server.api.v2.postprocess import PostProcessHandler
 from medusa.server.api.v2.providers import ProvidersHandler
 from medusa.server.api.v2.recommended import RecommendedHandler
+from medusa.server.api.v2.routing import create_api_router
 from medusa.server.api.v2.schedule import ScheduleHandler
 from medusa.server.api.v2.search import SearchHandler
 from medusa.server.api.v2.series import SeriesHandler
@@ -50,10 +50,10 @@ from medusa.server.api.v2.system import SystemHandler
 from medusa.server.http import (
     Application,
     RedirectHandler,
-    StaticFileHandler,
     url,
 )
 from medusa.server.http import route
+from medusa.server.static import mount_static
 from medusa.server.web import (
     CalendarHandler,
     KeyHandler,
@@ -61,7 +61,6 @@ from medusa.server.web import (
     LogoutHandler,
     TokenHandler,
 )
-from medusa.server.web.core.base import AuthenticatedStaticFileHandler
 from medusa.ws.handler import WebSocketUIHandler
 
 import uvicorn
@@ -151,85 +150,84 @@ def clean_url_path(*args, **kwargs):
     return build_path
 
 
-def get_apiv2_handlers(base):
+def get_apiv2_controllers():
     """Return api v2 handlers."""
     return [
 
         # Order: Most specific to most generic
         # /api/v2/postprocess
-        PostProcessHandler.create_app_handler(base),
+        PostProcessHandler,
 
         # /api/v2/providers
-        ProvidersHandler.create_app_handler(base),
+        ProvidersHandler,
 
         # /api/v2/history/tvdb1234/episode
-        EpisodeHistoryHandler.create_app_handler(base),
+        EpisodeHistoryHandler,
 
         # /api/v2/notifications
-        NotificationsHandler.create_app_handler(base),
+        NotificationsHandler,
 
         # /api/v2/schedule
-        ScheduleHandler.create_app_handler(base),
+        ScheduleHandler,
 
         # /api/v2/history
-        HistoryHandler.create_app_handler(base),
+        HistoryHandler,
 
         # /api/v2/search
-        SearchHandler.create_app_handler(base),
+        SearchHandler,
 
         # /api/v2/guessit
-        GuessitHandler.create_app_handler(base),
+        GuessitHandler,
 
         # /api/v2/series/tvdb1234/episode
-        EpisodeHandler.create_app_handler(base),
+        EpisodeHandler,
 
         # /api/v2/massedit
-        SeriesMassEdit.create_app_handler(base),
+        SeriesMassEdit,
         # /api/v2/massupdate
-        SeriesMassOperation.create_app_handler(base),
+        SeriesMassOperation,
 
         # /api/v2/series/changeindexer
-        SeriesChangeIndexer.create_app_handler(base),
+        SeriesChangeIndexer,
         # /api/v2/series/tvdb1234/operation
-        SeriesOperationHandler.create_app_handler(base),
+        SeriesOperationHandler,
         # /api/v2/series/tvdb1234/asset
-        SeriesAssetHandler.create_app_handler(base),
+        SeriesAssetHandler,
         # /api/v2/series/tvdb1234/legacy
-        SeriesLegacyHandler.create_app_handler(base),  # To be removed
+        SeriesLegacyHandler,  # To be removed
         # /api/v2/series/tvdb1234
-        SeriesHandler.create_app_handler(base),
+        SeriesHandler,
 
         # /api/v2/config
-        ConfigHandler.create_app_handler(base),
+        ConfigHandler,
 
         # /api/v2/stats
-        StatsHandler.create_app_handler(base),
+        StatsHandler,
 
         # /api/v2/internal
-        InternalHandler.create_app_handler(base),
+        InternalHandler,
 
         # /api/v2/log
-        LogHandler.create_app_handler(base),
+        LogHandler,
 
         # /api/v2/alias-source/xem/operation
-        AliasSourceOperationHandler.create_app_handler(base),
+        AliasSourceOperationHandler,
         # /api/v2/alias-source
-        AliasSourceHandler.create_app_handler(base),
+        AliasSourceHandler,
 
         # /api/v2/alias
-        AliasHandler.create_app_handler(base),
+        AliasHandler,
 
         # /api/v2/system
-        SystemHandler.create_app_handler(base),
+        SystemHandler,
 
         # /api/v2/authenticate
-        AuthHandler.create_app_handler(base),
+        AuthHandler,
 
         # /api/v2/recommeded
-        RecommendedHandler.create_app_handler(base),
+        RecommendedHandler,
 
-        # Always keep this last!
-        NotFoundHandler.create_app_handler(base)
+
     ]
 
 
@@ -308,54 +306,16 @@ class AppWebServer(threading.Thread):
             gzip=app.WEB_USE_GZIP,
             cookie_secret=app.WEB_COOKIE_SECRET,
             login_url=r'{root}/login/'.format(root=self.options['theme_path']),
-            log_function=self.log_request,
         )
 
-        self.app.add_handlers('.*$', get_apiv2_handlers(self.options['api_v2_root']))
+        self.app.include_router(create_api_router(get_apiv2_controllers(), self.options['api_v2_root']))
 
         self.app.add_api_websocket_route(
             self.options['web_socket'] + '/ui', WebSocketUIHandler.serve)
         self.app.add_api_websocket_route(
             self.options['web_socket'] + '/ui/{path:path}', WebSocketUIHandler.serve)
 
-        # Static File Handlers
-        self.app.static_file_handlers = self.app.add_handlers('.*$', [
-            # favicon
-            (r'{base}/favicon\.ico()'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'img', 'ico', 'favicon.ico')}),
-
-            # images
-            (r'{base}/images/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'img')}),
-
-            # cached images
-            (r'{base}/cache/images/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(app.CACHE_DIR, 'images')}),
-
-            # css
-            (r'{base}/css/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'css')}),
-
-            # javascript
-            (r'{base}/js/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'js')}),
-
-            # fonts
-            (r'{base}/fonts/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'fonts')}),
-
-            # videos
-            (r'{base}/videos/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': self.video_root}),
-
-            # vue dist
-            (r'{base}/vue/dist/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'vue')}),
-
-            # vue index.html
-            (r'{base}/vue/?.*()'.format(base=self.options['theme_path']), AuthenticatedStaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'index.html'), 'default_filename': 'index.html'}),
-        ])
+        mount_static(self.app, self.options['theme_path'], self.video_root)
 
         # API v1 handlers
         self.app.add_handlers('.*$', [
@@ -402,7 +362,7 @@ class AppWebServer(threading.Thread):
                                             family=socket.AF_INET6 if ':' in self.options['host'] else socket.AF_INET)
                 sockets.append(sock)
             config = uvicorn.Config(
-                self.app, log_config=None, access_log=False, timeout_graceful_shutdown=4,
+                self.app, log_config=None, access_log=app.WEB_LOG, timeout_graceful_shutdown=4,
                 proxy_headers=False,
                 ssl_certfile=self.https_cert if self.enable_https else None,
                 ssl_keyfile=self.https_key if self.enable_https else None)
@@ -427,40 +387,3 @@ class AppWebServer(threading.Thread):
         self.alive = False
         if self.server is not None:
             self.server.should_exit = True
-
-    def log_request(self, handler):
-        """
-        Write a completed HTTP request to the logs.
-
-        This method handles logging ASGI requests.
-        """
-        if not app.WEB_LOG:
-            return
-
-        level = None
-        if handler.get_status() < 400:
-            level = logging.INFO
-        elif handler.get_status() < 500:
-            # Don't log normal APIv2 RESTful responses as warnings
-            if isinstance(handler, BaseRequestHandler):
-                level = logging.INFO
-            else:
-                level = logging.WARNING
-        else:
-            # If a real exception was raised in APIv2,
-            # let `BaseRequestHandler.log_exception` handle the logging
-            if not isinstance(handler, BaseRequestHandler):
-                level = logging.ERROR
-
-        if level is None:
-            return
-
-        log.log(
-            level,
-            '{status} {summary} {time:.2f}ms',
-            {
-                'status': handler.get_status(),
-                'summary': handler._request_summary(),
-                'time': 1000.0 * handler.request.request_time()
-            }
-        )

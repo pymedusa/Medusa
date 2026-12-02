@@ -11,23 +11,21 @@ from medusa.helper.exceptions import (
     CantRefreshShowException,
     CantUpdateShowException,
 )
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import Series, SeriesIdentifier
 
 
-class SeriesMassOperation(BaseRequestHandler):
+class SeriesMassOperation(APIController):
     """Series mass update operation request handler."""
 
     #: resource name
     name = 'massupdate'
     #: identifier
     identifier = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self):
         """Perform a mass update action."""
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         update = data.get('update', [])
         rescan = data.get('rescan', [])
         rename = data.get('rename', [])

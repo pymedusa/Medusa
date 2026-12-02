@@ -13,15 +13,14 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.providers import get_provider_class
 from medusa.providers.generic_provider import GenericProvider
 from medusa.schedulers.download_handler import ClientStatus
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import Series, SeriesIdentifier
-
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class HistoryHandler(BaseRequestHandler):
+class HistoryHandler(APIController):
     """History request handler."""
 
     #: resource name
@@ -30,8 +29,6 @@ class HistoryHandler(BaseRequestHandler):
     identifier = ('series_slug', r'\w+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST', 'PUT', 'DELETE')
 
     def get(self, series_slug, path_param):
         """
@@ -333,9 +330,9 @@ class HistoryHandler(BaseRequestHandler):
 
         return self._paginate(data_generator=data_generator, headers=headers)
 
-    def delete(self, identifier, **kwargs):
+    def delete(self, series_slug, **kwargs):
         """Delete a history record."""
-        identifier = self._parse(identifier)
+        identifier = self._parse(series_slug)
         if not identifier:
             return self._bad_request('Invalid history id')
 

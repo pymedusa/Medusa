@@ -117,7 +117,7 @@ def test_manual_status_batch_emits_each_show_after_commit(monkeypatch, recorded_
         second if show is second.series else first if number.episode == 1 else rejected
     )))
     handler = Mock()
-    handler.request.body = json.dumps({
+    handler.body = json.dumps({
         'status': WANTED,
         'shows': [
             {'slug': 'tvdb123', 'episodes': ['s01e01', 's01e02']},

@@ -2,7 +2,7 @@
 """Configuration for pytest."""
 from __future__ import unicode_literals
 
-from medusa.server.core import get_apiv2_handlers
+from medusa.server.core import get_apiv2_controllers
 import pytest
 from medusa.server.http import Application
 
@@ -15,7 +15,10 @@ TEST_API_KEY = 'myhiddenkey'
 def app():
     from medusa import app as medusa_app
     medusa_app.APP_VERSION = '0.0.0'
-    return Application(get_apiv2_handlers(''))
+    application = Application()
+    from medusa.server.api.v2.routing import create_api_router
+    application.include_router(create_api_router(get_apiv2_controllers()))
+    return application
 
 
 @pytest.fixture

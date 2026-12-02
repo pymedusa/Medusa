@@ -8,7 +8,7 @@ from json import loads as json_decode
 from medusa import app, db, notifiers, ui
 from medusa.helper.exceptions import ShowDirectoryNotFoundException
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier
@@ -19,7 +19,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SeriesOperationHandler(BaseRequestHandler):
+class SeriesOperationHandler(APIController):
     """Operation request handler for series."""
 
     #: parent resource handler
@@ -30,8 +30,6 @@ class SeriesOperationHandler(BaseRequestHandler):
     identifier = None
     #: path param
     path_param = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self, series_slug):
         """Query series information.
@@ -46,7 +44,7 @@ class SeriesOperationHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         if not data or not all([data.get('type')]):
             return self._bad_request('Invalid request body')
 

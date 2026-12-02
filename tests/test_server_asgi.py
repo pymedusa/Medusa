@@ -1,6 +1,7 @@
 """Transport contracts for the FastAPI migration."""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.responses import FileResponse
 from fastapi.testclient import TestClient
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -8,9 +9,10 @@ from starlette.websockets import WebSocketDisconnect
 from medusa import app
 from tests.test_server_core import unix_socket_path  # noqa: F401
 from medusa.server.core import AppWebServer
-from medusa.server.http import Application, StaticFileHandler
+from medusa.server.http import Application
+from medusa.server.security import require_browser_session
+from medusa.server.static import OptionalStaticFiles
 from medusa.server.web.core.authentication import LoginHandler, LogoutHandler
-from medusa.server.web.core.base import AuthenticatedStaticFileHandler
 from medusa.ws.handler import WebSocketUIHandler, clients
 
 
@@ -23,11 +25,14 @@ def application(monkeypatch, tmp_path):
     monkeypatch.setattr(app, 'WEB_ROOT', '')
     index = tmp_path / 'index.html'
     index.write_text('private shell')
-    application = Application([
-        ('/login', LoginHandler), ('/logout', LogoutHandler),
-        ('/private/()', AuthenticatedStaticFileHandler, {'path': str(index)}),
-        ('/files/(.*)', StaticFileHandler, {'path': str(tmp_path)}),
-    ], cookie_secret='test-secret', login_url='/login')
+    application = Application(cookie_secret='test-secret', login_url='/login')
+    application.mount('/files', OptionalStaticFiles(directory=str(tmp_path)))
+
+    @application.get('/private/', dependencies=[Depends(require_browser_session)])
+    def private_shell():
+        return FileResponse(index)
+
+    application.add_handlers('.*', [('/login', LoginHandler), ('/logout', LogoutHandler)])
     application.add_api_websocket_route('/ws/ui', WebSocketUIHandler.serve)
     return application
 
@@ -75,11 +80,11 @@ def test_static_ranges_head_and_traversal(application, tmp_path):
         assert cached.status_code == 304
         assert cached.content == b''
         assert client.get('/files/missing').status_code == 404
-        assert client.get('/files/%2e%2e/secret').status_code == 403
+        assert client.get('/files/%2e%2e/secret').status_code == 404
         outside = tmp_path.parent / 'outside.txt'
         outside.write_text('secret')
         (tmp_path / 'link').symlink_to(outside)
-        assert client.get('/files/link').status_code == 403
+        assert client.get('/files/link').status_code == 404
 
 
 def test_unix_listener_lifecycle(monkeypatch, unix_socket_path):
@@ -133,3 +138,27 @@ def test_complete_application_route_precedence_and_web_root(monkeypatch, tmp_pat
         assert client.get('/medusa/api/v2/missing', headers={'X-Api-Key': app.API_KEY}).status_code == 404
         assert client.get('/medusa/getkey').json()['success']
         assert client.get('/medusa/login').status_code == 302
+
+
+def test_native_static_mounts_follow_theme_changes(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from medusa.config import change_theme
+    from medusa.server.static import mount_static
+    monkeypatch.setattr(app, 'DATA_ROOT', str(tmp_path))
+    monkeypatch.setattr(app, 'THEME_NAME', 'slim')
+    monkeypatch.setattr(app, 'THEME_DATA_ROOT', str(tmp_path / 'slim'))
+    monkeypatch.setattr(app, 'CACHE_DIR', str(tmp_path / 'cache'))
+    for name in ('slim', 'dark'):
+        css = tmp_path / name / 'assets' / 'css'
+        css.mkdir(parents=True)
+        (css / 'app.css').write_text(name)
+    application = Application()
+    mount_static(application, '/medusa', None)
+    monkeypatch.setattr(app, 'instance', SimpleNamespace(web_server=SimpleNamespace(app=application)))
+    with TestClient(application) as client:
+        assert client.get('/medusa/css/app.css').text == 'slim'
+        assert client.get('/medusa/cache/images/missing.jpg').status_code == 404
+        assert client.get('/medusa/videos/missing.mp4').status_code == 404
+        assert change_theme('dark')
+        assert client.get('/medusa/css/app.css').text == 'dark'
+        assert client.get('/medusa/css/%2e%2e/%2e%2e/secret').status_code == 404
