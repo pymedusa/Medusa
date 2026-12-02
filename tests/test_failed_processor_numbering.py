@@ -33,6 +33,7 @@ def unresolved_show(create_tvshow, monkeypatch):
     show = create_tvshow(indexerid=123, name='Example Show', anime=0, scene=0)
     monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', Mock(return_value=show))
     monkeypatch.setattr('medusa.name_parser.parser.scene_exceptions.get_season_from_name', Mock(return_value=None))
+    monkeypatch.setattr('medusa.scene_numbering.get_custom_numbering', Mock(return_value=None))
     monkeypatch.setattr('medusa.name_parser.parser.helpers.get_all_episodes_from_absolute_number',
                         Mock(return_value=(None, [])))
     return show
