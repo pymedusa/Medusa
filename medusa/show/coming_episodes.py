@@ -207,11 +207,18 @@ def select_schedule_candidates(database, categories, group, paused, today, next_
 
     condition, params = candidates(next_week, None)
     if condition is not None:
+        # A next date outside every requested window cannot contribute a row.
+        # Keep the calendar and open-ended 'later' category unbounded.
+        next_date_filter = ''
+        next_date_params = [next_week]
+        if group and selected and all(end is not None for _, end in selected):
+            next_date_filter = ' AND airdate < ?'
+            next_date_params.append(max(end for _, end in selected))
         # Find each show's next date once, rather than scanning its episodes
         # inside a correlated lookup for every candidate episode.
         results += database.select(
             'WITH next_dates AS (SELECT indexer, showid, MIN(airdate) AS next_airdate '
-            'FROM tv_episodes WHERE season != 0 AND airdate >= ? GROUP BY indexer, showid) '
+            'FROM tv_episodes WHERE season != 0 AND airdate >= ?' + next_date_filter + ' GROUP BY indexer, showid) '
             + base
             + 'AND (e.indexer, e.showid, e.airdate) IN (SELECT indexer, showid, next_airdate FROM next_dates) '
             + f'AND e.status NOT IN ({",".join("?" for _ in later_excluded)}) '
@@ -219,7 +226,7 @@ def select_schedule_candidates(database, categories, group, paused, today, next_
             + 'AND week.showid = e.showid AND week.season != 0 AND week.airdate >= ? '
             + f'AND week.airdate < ? AND week.status NOT IN ({placeholders}))'
             + condition + ' ORDER BY e.rowid',
-            [next_week] + later_excluded + [today, next_week] + excluded + params,
+            next_date_params + later_excluded + [today, next_week] + excluded + params,
         )
 
     condition, params = candidates(recently, today)
