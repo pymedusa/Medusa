@@ -835,9 +835,9 @@ class Series(TV):
         :rtype: dictionary of seasons (int) and count(episodes) (int)
         """
         sql_selection = 'SELECT season, {0} AS number_of_episodes FROM tv_episodes ' \
-                        'WHERE showid = ? GROUP BY season'.format('count(*)' if not last_airdate else 'max(airdate)')
+                        'WHERE indexer = ? AND showid = ? GROUP BY season'.format('count(*)' if not last_airdate else 'max(airdate)')
         main_db_con = db.DBConnection()
-        results = main_db_con.select(sql_selection, [self.series_id])
+        results = main_db_con.select(sql_selection, [self.indexer, self.series_id])
 
         return {int(x['season']): int(x['number_of_episodes']) for x in results}
 
@@ -851,67 +851,30 @@ class Series(TV):
         :return:
         :rtype: list of Episode
         """
-        # subselection to detect multi-episodes early, share_location > 0
-        # If a multi-episode release has been downloaded. For example my.show.S01E1E2.1080p.WEBDL.mkv, you'll find the same location
-        # in the database for those episodes (S01E01 and S01E02). The query is to mark that the location for each episode is shared with another episode.
-        sql_selection = ('SELECT season, episode, (SELECT '
-                         '  COUNT (*) '
-                         'FROM '
-                         '  tv_episodes '
-                         'WHERE '
-                         '  indexer = tve.indexer AND showid = tve.showid '
-                         '  AND season = tve.season '
-                         "  AND location != '' "
-                         '  AND location = tve.location '
-                         '  AND episode != tve.episode) AS share_location '
-                         'FROM tv_episodes tve WHERE indexer = ? AND showid = ?'
-                         )
-        sql_args = [self.indexer, self.series_id]
-
+        query = 'SELECT * FROM tv_episodes WHERE indexer = ? AND showid = ?'
+        args = [self.indexer, self.series_id]
         if season is not None:
-            season = helpers.ensure_list(season)
-            sql_selection += ' AND season IN (?)'
-            sql_args.append(','.join(map(text_type, season)))
-
+            seasons = helpers.ensure_list(season)
+            if not seasons:
+                return []
+            query += ' AND season IN ({})'.format(','.join('?' for _ in seasons))
+            args.extend(seasons)
         if has_location:
-            sql_selection += " AND location != ''"
-
-        # need ORDER episode ASC to rename multi-episodes in order S01E01-02
-        sql_selection += ' ORDER BY season ASC, episode ASC'
-
-        main_db_con = db.DBConnection()
-        results = main_db_con.select(sql_selection, sql_args)
-
-        ep_list = []
-        for cur_result in results:
-            cur_ep = self.get_episode(cur_result['season'], cur_result['episode'])
-            if not cur_ep:
+            query += " AND location != ''"
+        rows = db.DBConnection().select(query + ' ORDER BY season, episode', args)
+        episodes = []
+        related_files = {}
+        for row in rows:
+            episode = self.get_episode(row['season'], row['episode'], db_row=row)
+            if episode is None:
                 continue
-
-            cur_ep.related_episodes = []
-            if cur_ep.location:
-                # if there is a location, check if it's a multi-episode (share_location > 0)
-                # and put them in related_episodes
-                if cur_result['share_location'] > 0:
-                    related_eps_result = main_db_con.select(
-                        'SELECT '
-                        '  season, episode '
-                        'FROM '
-                        '  tv_episodes '
-                        'WHERE '
-                        '  showid = ? '
-                        '  AND season = ? '
-                        '  AND location = ? '
-                        '  AND episode != ? '
-                        'ORDER BY episode ASC',
-                        [self.series_id, cur_ep.season, cur_ep.location, cur_ep.episode])
-                    for cur_related_ep in related_eps_result:
-                        related_ep = self.get_episode(cur_related_ep['season'], cur_related_ep['episode'])
-                        if related_ep and related_ep not in cur_ep.related_episodes:
-                            cur_ep.related_episodes.append(related_ep)
-            ep_list.append(cur_ep)
-
-        return ep_list
+            episodes.append(episode)
+            if row['location']:
+                related_files.setdefault((row['season'], row['location']), []).append(episode)
+        for episode in episodes:
+            related = related_files.get((episode.season, episode.location), []) if episode.location else []
+            episode.related_episodes = [other for other in related if other.episode != episode.episode]
+        return episodes
 
     def get_episode_page(self, season=None, limit=None, offset=0, reverse=False):
         """Read API records without retaining new episodes in the worker cache.
@@ -945,23 +908,29 @@ class Series(TV):
             return loaded[key]
 
         episodes = [hydrate(row) for row in rows]
+        file_keys = list(dict.fromkeys((episode.season, episode.location) for episode in episodes if episode.location))
         related_files = {}
+        if len(rows) == total:
+            related_rows = rows
+        else:
+            related_rows = []
+            # Stay below SQLite's conservative parameter/expression limits.
+            for start in range(0, len(file_keys), 200):
+                keys = file_keys[start:start + 200]
+                predicate = ' OR '.join('(season = ? AND location = ?)' for _ in keys)
+                related_rows.extend(database.select(
+                    'SELECT * FROM tv_episodes WHERE indexer = ? AND showid = ? AND (' + predicate + ') ORDER BY season, episode',
+                    [self.indexer, self.series_id] + [value for key in keys for value in key]))
+        for row in related_rows:
+            if row['location']:
+                related_files.setdefault((row['season'], row['location']), []).append(hydrate(row))
         for episode in episodes:
-            related = []
-            if episode.location:
-                key = (episode.season, episode.location)
-                if key not in related_files:
-                    related_rows = database.select(
-                        'SELECT * FROM tv_episodes WHERE indexer = ? AND showid = ? '
-                        'AND season = ? AND location = ? ORDER BY episode',
-                        [self.indexer, self.series_id, *key])
-                    related_files[key] = [hydrate(row) for row in related_rows]
-                related = [other for other in related_files[key] if other.episode != episode.episode]
-            episode.related_episodes = related
+            related = related_files.get((episode.season, episode.location), []) if episode.location else []
+            episode.related_episodes = [other for other in related if other.episode != episode.episode]
         return episodes, total
 
     def get_episode(self, season=None, episode=None, filepath=None, no_create=False, absolute_number=None,
-                    air_date=None, should_cache=True):
+                    air_date=None, should_cache=True, *, db_row=None):
         """Return TVEpisode given the specified filter.
 
         :param season:
@@ -1047,7 +1016,9 @@ class Series(TV):
         elif no_create:
             return None
 
-        if filepath:
+        if db_row is not None:
+            ep = Episode(self, season, episode, filepath or '', db_row=db_row)
+        elif filepath:
             ep = Episode(self, season, episode, filepath)
         else:
             ep = Episode(self, season, episode)
