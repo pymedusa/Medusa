@@ -20,6 +20,7 @@ from __future__ import unicode_literals
 
 import datetime
 import logging
+from collections import defaultdict
 from builtins import object
 from enum import Enum
 from uuid import uuid4
@@ -107,6 +108,11 @@ class DownloadHandler(object):
         self.forced = False
         self.queueTime = str(datetime.datetime.utcnow())
         self.identifier = str(uuid4())
+        self._history_rows = None
+        self._history_by_download = {}
+        self._history_by_id = {}
+        self._client_statuses = None
+        self._pending_statuses = {}
 
     @property
     def _to_json(self):
@@ -119,46 +125,110 @@ class DownloadHandler(object):
         }
 
     def _get_history_results_from_db(self, provider_type, exclude_status=None, include_status=None):
-        params = [provider_type]
+        if self._history_rows is None:
+            history_results = self.main_db_con.select(
+                'SELECT rowid AS history_id, * FROM history '
+                'WHERE info_hash IS NOT NULL AND provider_type = ? AND client_status < 1024',
+                [provider_type])
+        else:
+            history_results = self._history_rows
 
-        query = 'SELECT * FROM history WHERE info_hash is not null AND provider_type = ?'
-
-        format_param = {}
-        if exclude_status:
-            params += exclude_status
-            query += ' AND client_status not in ({exclude})'
-            format_param['exclude'] = ','.join(['?'] * (len(exclude_status)))
-
-        if include_status:
-            params += include_status
-            query += ' AND client_status in ({include})'
-            format_param['include'] = ','.join(['?'] * (len(include_status)))
-
-        # We don't want any results for client_status removed. This is a bit-set status.
-        # So we check for > 1024.
-        query += ' AND client_status < 1024'
-
-        history_results = self.main_db_con.select(query.format(**format_param), params)
-
-        # If a history item is part of a batch, only return the first occurrence.
-
-        batch_results = {}
+        seen = set()
         for result in history_results:
-            if result['part_of_batch']:
-                if result['info_hash'] not in batch_results:
-                    batch_results[result['info_hash']] = result
-            else:
+            status = result['client_status']
+            if result['provider_type'] != provider_type or status is None or status >= 1024:
+                continue
+            if exclude_status and status in exclude_status:
+                continue
+            if include_status and status not in include_status:
+                continue
+            key = (result['info_hash'], result['resource'])
+            if key not in seen:
+                seen.add(key)
                 yield result
 
-        for result in batch_results.values():
-            yield result
-
     def save_status_to_history(self, history_row, status):
-        """Update history record with a new status."""
+        """Stage status changes without overwriting a concurrent postprocessor update."""
         log.info('Updating status to [{status}] for {resource} with info_hash {info_hash}',
                  {'status': status, 'resource': history_row['resource'], 'info_hash': history_row['info_hash']})
-        self.main_db_con.action('UPDATE history set client_status = ? WHERE info_hash = ? AND resource = ?',
-                                [status.status, history_row['info_hash'], history_row['resource']])
+        if self._history_rows is None:
+            self.main_db_con.action('UPDATE history set client_status = ? WHERE info_hash = ? AND resource = ?',
+                                    [status.status, history_row['info_hash'], history_row['resource']])
+            return
+        key = (history_row['info_hash'], history_row['resource'])
+        for row in self._history_by_download[key]:
+            if row['client_status'] == status.status:
+                continue
+            old_status = self._pending_statuses.get(row['history_id'], (row['client_status'], None))[0]
+            self._pending_statuses[row['history_id']] = (old_status, status.status)
+            row['client_status'] = status.status
+
+    def _flush_statuses(self):
+        """Commit bounded batches, guarding statuses changed by another worker."""
+        changes = [
+            ['UPDATE history SET client_status = ? WHERE rowid = ? AND client_status = ?',
+             [new, row_id, old]]
+            for row_id, (old, new) in self._pending_statuses.items()
+        ]
+        for offset in range(0, len(changes), 100):
+            batch = changes[offset:offset + 100]
+            cursors = self.main_db_con.mass_action(batch)
+            conflicts = [statement[1][1] for statement, cursor in zip(batch, cursors)
+                         if cursor.rowcount == 0]
+            if conflicts:
+                current = self.main_db_con.select(
+                    'SELECT rowid AS history_id, client_status FROM history WHERE rowid IN ({})'.format(
+                        ','.join('?' for _ in conflicts)), conflicts)
+                statuses = {row['history_id']: row['client_status'] for row in current}
+                for row_id in conflicts:
+                    self._history_by_id[row_id]['client_status'] = statuses.get(row_id, 1024)
+        self._pending_statuses.clear()
+
+    def _get_client_status(self, client, info_hash):
+        """Reuse a client's status response for this pass, including missing/error results."""
+        if self._client_statuses is None:
+            return client.get_status(info_hash)
+        if info_hash not in self._client_statuses:
+            try:
+                self._client_statuses[info_hash] = client.get_status(info_hash)
+            except DownloadClientConnectionException as error:
+                self._client_statuses[info_hash] = error
+        status = self._client_statuses[info_hash]
+        if isinstance(status, DownloadClientConnectionException):
+            raise status
+        return status
+
+    def _run_client(self, client, client_type):
+        """Read active history once and share status observations across the pass."""
+        self._history_rows = self.main_db_con.select(
+            'SELECT rowid AS history_id, info_hash, resource, client_status, provider_type, provider '
+            'FROM history WHERE info_hash IS NOT NULL AND provider_type = ? AND client_status < 1024',
+            [client_type])
+        self._history_by_download = defaultdict(list)
+        self._history_by_id = {}
+        for row in self._history_rows:
+            self._history_by_download[(row['info_hash'], row['resource'])].append(row)
+            self._history_by_id[row['history_id']] = row
+        self._client_statuses = {}
+        self._pending_statuses = {}
+        try:
+            self._update_status(client)
+            # Persist completion before queued processing can update the same history.
+            self._flush_statuses()
+            self._check_postprocess(client)
+            if client_type == 'torrent':
+                self._check_torrent_ratio(client)
+            self._flush_statuses()
+            self._clean(client)
+        finally:
+            try:
+                self._flush_statuses()
+            finally:
+                self._history_rows = None
+                self._history_by_download = {}
+                self._history_by_id = {}
+                self._client_statuses = None
+                self._pending_statuses = {}
 
     def _update_status(self, client):
         """Update status (in db) with current state on client."""
@@ -173,7 +243,7 @@ class DownloadHandler(object):
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
         for history_result in self._get_history_results_from_db(client_type, exclude_status=excluded):
             try:
-                status = client.get_status(history_result['info_hash'])
+                status = self._get_client_status(client, history_result['info_hash'])
             except DownloadClientConnectionException as error:
                 log.warning('The client cannot be reached or authentication is failing.'
                             '\nError: {error}', {'error': error})
@@ -197,6 +267,7 @@ class DownloadHandler(object):
         """Check the history table for ready available downlaods, that need to be post-processed."""
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
 
+        queued = set()
         for history_result in self._get_history_results_from_db(
             client_type,
             include_status=[
@@ -208,8 +279,10 @@ class DownloadHandler(object):
                 ClientStatusEnum.COMPLETED.value | ClientStatusEnum.SEEDED.value | ClientStatusEnum.PAUSED.value,
             ],
         ):
+            if history_result['info_hash'] in queued:
+                continue
             try:
-                status = client.get_status(history_result['info_hash'])
+                status = self._get_client_status(client, history_result['info_hash'])
             except DownloadClientConnectionException as error:
                 log.warning('The client cannot be reached or authentication is failing.'
                             '\nAbandon check postprocess. error: {error}', {'error': error})
@@ -243,6 +316,7 @@ class DownloadHandler(object):
                             {'info_hash': history_result['info_hash']})
                 continue
 
+            queued.add(history_result['info_hash'])
             self._postprocess(
                 status.destination, history_result['info_hash'], status.resource,
                 failed=str(status) == 'Failed', client_type=client_type
@@ -265,9 +339,12 @@ class DownloadHandler(object):
         from medusa.providers import get_provider_class
         from medusa.providers.generic_provider import GenericProvider
 
+        acted = set()
         for history_result in self._get_history_results_from_db(
             'torrent', include_status=include,
         ):
+            if history_result['info_hash'] in acted:
+                continue
             provider_id = GenericProvider.make_id(history_result['provider'])
             provider = get_provider_class(provider_id)
             if not provider:
@@ -289,7 +366,7 @@ class DownloadHandler(object):
                 continue
 
             try:
-                status = client.get_status(history_result['info_hash'])
+                status = self._get_client_status(client, history_result['info_hash'])
             except DownloadClientConnectionException as error:
                 log.warning('The client cannot be reached or authentication is failing.'
                             '\nAbandon check torrent ratio. error: {error}', {'error': error})
@@ -328,6 +405,9 @@ class DownloadHandler(object):
                 log.debug('Invalid action {action}', {'action': app.TORRENT_SEED_ACTION})
                 continue
 
+            acted.add(hash)
+            if self._client_statuses is not None:
+                self._client_statuses.pop(hash, None)
             self.save_status_to_history(history_result, ClientStatus(status_string='SeededAction'))
 
     def _postprocess(self, path, info_hash, resource_name, failed=False, client_type=None):
@@ -346,7 +426,7 @@ class DownloadHandler(object):
         """
         # Use the info hash get a segment of episodes.
         history_items = self.main_db_con.select(
-            'SELECT * FROM history WHERE info_hash = ?',
+            'SELECT DISTINCT indexer_id, showid, season, episode FROM history WHERE info_hash = ?',
             [info_hash]
         )
 
@@ -372,7 +452,7 @@ class DownloadHandler(object):
 
         for history_result in self._get_history_results_from_db(client_type):
             try:
-                if not client.get_status(history_result['info_hash']):
+                if not self._get_client_status(client, history_result['info_hash']):
                     log.debug(
                         'Cannot find {client_type} on {client} with info_hash {info_hash}'
                         'Adding status Removed, to prevent from future processing.',
@@ -402,10 +482,7 @@ class DownloadHandler(object):
         try:
             if app.USE_TORRENTS and app.TORRENT_METHOD != 'blackhole':
                 torrent_client = torrent.get_client_class(app.TORRENT_METHOD)()
-                self._update_status(torrent_client)
-                self._check_postprocess(torrent_client)
-                self._check_torrent_ratio(torrent_client)
-                self._clean(torrent_client)
+                self._run_client(torrent_client, 'torrent')
         except NotImplementedError:
             log.warning('Feature not currently implemented for this torrent client({torrent_client})',
                         torrent_client=app.TORRENT_METHOD)
@@ -418,9 +495,7 @@ class DownloadHandler(object):
         try:
             if app.USE_NZBS and app.NZB_METHOD != 'blackhole':
                 nzb_client = sab if app.NZB_METHOD == 'sabnzbd' else nzbget
-                self._update_status(nzb_client)
-                self._check_postprocess(nzb_client)
-                self._clean(nzb_client)
+                self._run_client(nzb_client, 'nzb')
         except NotImplementedError:
             log.warning('Feature not currently implemented for this torrent client({torrent_client})',
                         torrent_client=app.TORRENT_METHOD)
