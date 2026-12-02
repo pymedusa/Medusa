@@ -222,7 +222,9 @@ class PostProcessor(object):
         processed_file_name = os.path.splitext(os.path.basename(file_path))[0].lower()
 
         processed_names = (processed_file_name,)
-        processed_names += tuple((_f for _f in (self._rar_basename(file_path, files),) if _f))
+        archive_basename = self._rar_basename(file_path, files)
+        if archive_basename:
+            processed_names += (archive_basename,)
 
         associated_files = set()
         for found_file in files:
@@ -329,25 +331,19 @@ class PostProcessor(object):
 
     @staticmethod
     def _rar_basename(file_path, files):
-        """Return the lowercase basename of the source rar archive if found."""
-        videofile = os.path.basename(file_path)
-        for rar in files:
+        """Return the matching archive's lowercase basename with a trailing dot, or None."""
+        video_name = os.path.basename(file_path)
+        for path in files:
             try:
-                if not os.path.isfile(rar) or not rarfile.is_rarfile(rar):
+                # is_rarfile() suppresses read errors that should appear in the post-processing log.
+                if not os.path.isfile(path) or not rarfile.get_rar_version(path):
                     continue
-                content = rarfile.RarFile(rar).namelist()
+                if video_name in rarfile.RarFile(path).namelist():
+                    return os.path.splitext(os.path.basename(path))[0].lower() + '.'
             except NeedFirstVolume:
                 continue
-            except OSError as error:
-                log.warning('Unable to inspect file {name} for RAR archive contents: {error}. Skipping file.',
-                            {'name': rar, 'error': error})
-                continue
-            except RarError as error:
-                logger.log(u'An error occurred while reading the following RAR file: {name}. '
-                           u'Error: {message}'.format(name=rar, message=error), logger.WARNING)
-                continue
-            if videofile in content:
-                return os.path.splitext(os.path.basename(rar))[0].lower() + '.'
+            except (OSError, RarError) as error:
+                log.warning('Unable to inspect {path} as a RAR archive: {error}', {'path': path, 'error': error})
 
     def _delete(self, files, associated_files=False):
         """

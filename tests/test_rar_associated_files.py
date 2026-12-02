@@ -24,33 +24,35 @@ def capture_warning(caplog, monkeypatch):
     return caplog
 
 
+def fail_archive_probe(monkeypatch, candidate, error):
+    """Make the archive reader encounter a filesystem error for one candidate."""
+    def open_file(path, *args):
+        if path == str(candidate):
+            raise error
+        return open(path, *args)
+
+    monkeypatch.setattr(rarfile, 'open', open_file, raising=False)
+
+
 @pytest.mark.parametrize('stage', ['probe', 'open', 'contents'])
 @pytest.mark.parametrize('error_number', [errno.EINVAL, errno.EACCES, errno.ENOENT])
 def test_unreadable_candidate_does_not_hide_later_archive(
         tmp_path, monkeypatch, capture_warning, stage, error_number):
     """An invalid, inaccessible or vanished candidate must not abort the archive scan."""
-    bad = str(tmp_path / 'unreadable.mkv')
-    good = str(tmp_path / 'Release.RAR')
-    for path in (bad, good):
-        with open(path, 'wb') as stream:
-            stream.write(rarfile.RAR_ID)
+    bad_path = tmp_path / 'unreadable.mkv'
+    good_path = tmp_path / 'Release.RAR'
+    for path in (bad_path, good_path):
+        path.write_bytes(rarfile.RAR_ID)
+    bad, good = str(bad_path), str(good_path)
     error = OSError(error_number, os.strerror(error_number), bad)
-    original_probe = rarfile.is_rarfile
 
-    def probe(path):
-        if path == bad and stage == 'probe':
-            raise error
-        return original_probe(path)
-
-    def archive(path):
-        if path == bad:
-            if stage == 'open':
-                raise error
-            return Mock(namelist=Mock(side_effect=error))
-        return Mock(namelist=Mock(return_value=['Show.S01E04.mkv']))
-
-    monkeypatch.setattr(rarfile, 'is_rarfile', probe)
-    monkeypatch.setattr(rarfile, 'RarFile', archive)
+    match = Mock(namelist=Mock(return_value=['Show.S01E04.mkv']))
+    if stage == 'probe':
+        fail_archive_probe(monkeypatch, bad, error)
+        monkeypatch.setattr(rarfile, 'RarFile', Mock(return_value=match))
+    else:
+        failed_archive = error if stage == 'open' else Mock(namelist=Mock(side_effect=error))
+        monkeypatch.setattr(rarfile, 'RarFile', Mock(side_effect=[failed_archive, match]))
 
     assert PostProcessor._rar_basename('Show.S01E04.mkv', [bad, good]) == 'release.'
     assert bad in capture_warning.text
@@ -66,14 +68,8 @@ def test_associated_files_survive_unreadable_neighbor(tmp_path, monkeypatch, sub
     neighbor = tmp_path / 'Show.S01E03.mkv'
     for path in (video, subtitle, metadata, neighbor):
         path.write_bytes(b'content')
-    original_probe = rarfile.is_rarfile
 
-    def probe(path):
-        if path == str(neighbor):
-            raise OSError(errno.EINVAL, 'Invalid argument', path)
-        return original_probe(path)
-
-    monkeypatch.setattr(rarfile, 'is_rarfile', probe)
+    fail_archive_probe(monkeypatch, neighbor, OSError(errno.EINVAL, 'Invalid argument', str(neighbor)))
     processor = PostProcessor(str(video))
 
     found = processor.list_associated_files(str(video), subtitles_only=subtitles_only)
