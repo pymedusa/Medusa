@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import stat
+import threading
 import traceback
 from builtins import object
 
@@ -35,6 +36,9 @@ from six import iteritems
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
+
+# Queued downloads and synchronous requests can scan overlapping directories.
+_post_process_lock = threading.Lock()
 
 
 class PostProcessQueueItem(generic_queue.QueueItem):
@@ -147,6 +151,11 @@ class PostProcessQueueItem(generic_queue.QueueItem):
 
     def process_path(self):
         """Process for when we have a valid path."""
+        with _post_process_lock:
+            return self._process_path()
+
+    def _process_path(self):
+        """Resolve and process the path while holding the shared processing lock."""
         process_results = ProcessResult(
             self.path, self.process_method,
             failed=self.failed, episodes=self.episodes,
@@ -222,22 +231,35 @@ class PostProcessorRunner(object):
 
     def run(self, force=False, **kwargs):
         """Run the postprocessor."""
+        uses_configured_directory = 'path' not in kwargs
         path = kwargs.pop('path', app.TV_DOWNLOAD_DIR)
         process_method = kwargs.pop('process_method', app.PROCESS_METHOD)
         failed = kwargs.pop('failed', False)
 
-        if path is None or not os.path.isdir(path):
-            result = "Post-processing attempted but directory doesn't exist: {path}"
+        if not path:
+            if uses_configured_directory:
+                result = (
+                    'Scheduled post-processing has no post-processing directory configured. '
+                    'Set it in Config > Post-Processing, or disable Scheduled Post-Processor '
+                    'if you do not use scheduled scans.'
+                )
+            else:
+                result = 'Post-processing requires a directory. Provide an existing directory to process.'
+            log.warning(result)
+            return result
+
+        if not os.path.isdir(path):
+            result = ('Post-processing directory does not exist or is unavailable: {path}. '
+                      'Check the path and make sure it is accessible to Medusa.')
             log.warning(result, {'path': path})
             return result.format(path=path)
 
         if not os.path.isabs(path):
-            result = 'Post-processing attempted but directory is relative '
-            '(and probably not what you really want to process): {path}'
+            result = 'Post-processing requires an absolute directory path: {path}'
             log.warning(result, {'path': path})
             return result.format(path=path)
 
-        if app.post_processor_scheduler.action.amActive:
+        if not _post_process_lock.acquire(blocking=False):
             result = 'Post-processor is already running.'
             log.info(result)
             return result
@@ -256,6 +278,7 @@ class PostProcessorRunner(object):
 
         finally:
             self.amActive = False
+            _post_process_lock.release()
 
 
 class ProcessResult(object):

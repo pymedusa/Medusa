@@ -51,6 +51,13 @@ class ShowUpdater(object):
     def run(self, force=False):
         """Start show updater."""
         self.amActive = True
+        try:
+            self._run_updates()
+        finally:
+            self.amActive = False
+
+    def _run_updates(self):
+        """Schedule metadata updates and local file checks."""
         refresh_shows = []  # A list of shows, that need to be refreshed
         season_updates = []  # A list of show seasons that have passed their next_update timestamp
         update_max_weeks = 12
@@ -169,10 +176,16 @@ class ShowUpdater(object):
                                      indexer_name=indexer_name, show=show.name, cause=error)
                     continue
 
-                if updated_seasons[show.indexerid]:
+                seasons = updated_seasons.get(show.indexerid) if isinstance(updated_seasons, dict) else None
+                if not isinstance(seasons, list):
+                    logger.warning('Indexer {indexer_name} returned missing or invalid season updates for {show}; '
+                                   'skipping its metadata update.', indexer_name=indexer_name, show=show.name)
+                    continue
+
+                if seasons:
                     logger.info('{show_name}: Adding the following seasons for update to queue: {seasons}',
-                                show_name=show.name, seasons=updated_seasons[show.indexerid])
-                    season_updates.append((show.indexer, show, updated_seasons[show.indexerid]))
+                                show_name=show.name, seasons=seasons)
+                    season_updates.append((show.indexer, show, seasons))
                 elif show.indexerid in indexer_updated_shows.get(show.indexer, []):
                     # This show was marked to have an update, but it didn't get a season update. Let's fully
                     # update the show anyway.
@@ -235,8 +248,6 @@ class ShowUpdater(object):
             logger.info('Completed scheduling show updates and file rescans')
         else:
             logger.info('Completed scheduling file rescans; no metadata updates were needed')
-
-        self.amActive = False
 
 
 class UpdateCache(db.DBConnection):
