@@ -73,6 +73,7 @@ def episode_writer(monkeypatch, create_tvshow):
         events.append((name, event))
         return SimpleNamespace(push=lambda: None)
 
+    publish.lazy = lambda event, factory: publish(event, factory())
     monkeypatch.setattr('medusa.tv.episode.ws.Message', publish)
     monkeypatch.setattr('medusa.tv.episode.ws.clients', [object()])
     yield show, database, events, numbering
