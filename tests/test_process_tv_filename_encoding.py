@@ -54,9 +54,12 @@ def test_invalid_filename_preserves_batch_progress(processing, force, bad_first,
     assert processing.select.call_count == (0 if force else 1)
     assert result.succeeded is False
     assert result.postpone_any is True
-    assert len(result.missed_files) == 1
-    assert 'UTF-8' in result.output
-    assert '\\udcff' in result.output
+    expected_warning = (
+        f'Skipping file {os.path.join(str(processing.root), bad)!r}: its path or release name cannot be encoded as UTF-8. '
+        'Rename the affected file or directory using valid Unicode and retry.'
+    )
+    assert result.missed_files == [expected_warning]
+    assert expected_warning in result.output
     result.output.encode('utf-8')
 
 
@@ -79,32 +82,46 @@ def test_invalid_directory_or_resource_is_also_skipped(processing, invalid_part)
     result.output.encode('utf-8')
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='Windows filenames do not preserve raw undecodable bytes')
+def test_processor_output_escapes_undecodable_sidecar_name(processing):
+    """Keep sidecar diagnostics encodable in both queue updates and plain text."""
+    processing.factory.return_value._output = ['Found subtitle: bad\udcff.srt']
+    result = ProcessResult(str(processing.root))
+    result.process_media(str(processing.root), ['Example.S01E02.mkv'])
+
+    assert 'Found subtitle: bad\\udcff.srt' in result.output_lines
+    result.output.encode('utf-8')
+
+
+@pytest.fixture
+def invalid_video(processing):
+    """Create a filename SQLite cannot encode on filesystems that support one."""
+    directory = processing.root / 'release'
+    directory.mkdir()
+    name = 'Example.S01E01.\udcff.mkv' if os.name == 'nt' else os.fsdecode(b'Example.S01E01.\xff.mkv')
+    video = directory / name
+    try:
+        video.write_bytes(b'original video')
+    except OSError as error:
+        if error.errno == errno.EILSEQ:
+            pytest.skip('This filesystem rejects the test filename')
+        raise
+    return video
+
+
 @pytest.mark.parametrize('force', [False, True])
 @pytest.mark.parametrize('selection', ['directory', 'file', 'resource'])
 @pytest.mark.parametrize('delete_on', [False, True])
-def test_real_invalid_filename_survives_cleanup(processing, force, selection, delete_on):
+def test_real_invalid_filename_survives_cleanup(processing, invalid_video, force, selection, delete_on):
     """Keep the original bytes with manual cleanup and failed-download deletion enabled."""
-    directory = processing.root / 'release'
-    directory.mkdir()
-    bad_bytes = os.fsencode(str(directory)) + b'/Example.S01E01.\xff.mkv'
-    try:
-        stream = open(bad_bytes, 'wb')
-    except OSError as error:
-        if error.errno == errno.EILSEQ:
-            pytest.skip('This filesystem rejects non-UTF-8 filenames')
-        raise
-    with stream:
-        stream.write(b'original video')
+    directory = invalid_video.parent
     good = directory / 'Example.S01E02.mkv'
     good.write_bytes(b'other video')
     sidecar = directory / 'notes.txt'
     sidecar.write_bytes(b'notes')
-    bad = os.fsdecode(bad_bytes)
     update = Mock()
     item = PostProcessQueueItem(
-        path=bad if selection == 'file' else str(directory),
-        resource_name=os.path.basename(bad) if selection == 'resource' else None,
+        path=str(invalid_video if selection == 'file' else directory),
+        resource_name=invalid_video.name if selection == 'resource' else None,
         process_method='move', force=force, proc_type='manual', delete_on=delete_on,
         process_single_resource=True, info_hash='example-hash',
     )
@@ -112,8 +129,7 @@ def test_real_invalid_filename_survives_cleanup(processing, force, selection, de
 
     result = item.process_path()
 
-    with open(bad_bytes, 'rb') as stream:
-        assert stream.read() == b'original video'
+    assert invalid_video.read_bytes() == b'original video'
     assert good.read_bytes() == b'other video'
     assert sidecar.read_bytes() == b'notes'
     processing.failed.assert_not_called()
@@ -123,6 +139,26 @@ def test_real_invalid_filename_survives_cleanup(processing, force, selection, de
     assert len(result.missed_files) == 1
     assert processing.factory.call_count == (1 if selection == 'directory' else 0)
     result.output.encode('utf-8')
+
+
+@pytest.mark.parametrize('failed_download', [False, True], ids=['manual-cleanup', 'failed-download'])
+def test_cleanup_preserves_unvisited_video(processing, invalid_video, failed_download):
+    """A valid file can trigger recursive deletion before a nested video is visited."""
+    directory = invalid_video.parent
+    nested = directory / 'nested'
+    nested.mkdir()
+    video = invalid_video.rename(nested / invalid_video.name)
+    (directory / 'Example.S01E02.mkv').touch()
+    processing.factory.return_value.process.return_value = not failed_download
+    processing.failed.return_value.output = ''
+
+    result = ProcessResult(str(directory), process_method='copy')
+    result.process(proc_type='manual', delete_on=not failed_download)
+
+    assert video.read_bytes() == b'original video'
+    assert sum(repr(str(video)) in message for message in result.missed_files) == 1
+    processing.failed.assert_not_called()
+    assert result.postpone_any
 
 
 @pytest.mark.parametrize('force', [False, True])
