@@ -60,9 +60,10 @@ class EpisodeUpdater(object):
         ).toordinal()
 
         episodes_from_db = main_db_con.select(
-            'SELECT indexer, showid, airdate, season, episode '
-            'FROM tv_episodes '
-            'WHERE status = ? AND (airdate <= ? and airdate > 1)',
+            'SELECT e.indexer, e.showid, e.airdate, e.season, e.episode '
+            'FROM tv_episodes e JOIN tv_shows s '
+            'ON s.indexer = e.indexer AND s.indexer_id = e.showid '
+            'WHERE e.status = ? AND e.airdate <= ? AND e.airdate > 1 AND s.paused = 0',
             [common.UNAIRED, cur_date]
         )
 

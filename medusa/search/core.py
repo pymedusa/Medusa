@@ -467,8 +467,11 @@ def wanted_episodes(series_obj, from_date):
         'WHERE indexer = ? '
         ' AND showid = ?'
         ' AND season > 0'
-        ' AND airdate > ?',
-        [series_obj.indexer, series_obj.series_id, from_date.toordinal()]
+        ' AND airdate > ?'
+        ' AND COALESCE(manually_searched, 0) = 0'
+        ' AND status IN (?, ?, ?, ?, ?)',
+        [series_obj.indexer, series_obj.series_id, from_date.toordinal(),
+         common.WANTED, common.DOWNLOADED, SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
     )
 
     # check through the list of statuses to see if we want any
