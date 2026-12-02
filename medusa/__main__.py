@@ -2381,6 +2381,7 @@ class Application(object):
         :return:
         """
         try:
+            db.close_readers()
             files_list = [app.APPLICATION_DB, app.CONFIG_INI, app.FAILED_DB, app.CACHE_DB, app.RECOMMENDED_DB]
 
             for filename in files_list:
@@ -2409,6 +2410,7 @@ class Application(object):
 
             # shutdown web server
             self.stop_webserver()
+            db.close_readers()
 
             self.clear_cache()  # Clean cache
 

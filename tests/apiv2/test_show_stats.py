@@ -92,3 +92,29 @@ def test_targeted_show_stats_read_committed_status_changes(stats_database):
     assert result['epSnatched'] == 1
     assert result['epDownloaded'] == 1
     assert result['epTotal'] == 2
+
+
+@pytest.mark.gen_test
+async def test_statistics_bytes_preserve_dates_unicode_and_headers(monkeypatch, http_client, create_url, auth_headers):
+    """The faster response retains the existing JSON values and date spellings."""
+    from datetime import datetime, timedelta, timezone
+    from medusa.server.api.v2 import stats
+    from medusa.server.api.v2.base import json_default_encoder
+
+    def payload(**kwargs):
+        return {'stats': [
+            {'epAirsNext': datetime(2026, 1, 2, tzinfo=timezone.utc),
+             'epAirsPrev': datetime(2026, 1, 3, tzinfo=timezone(timedelta(hours=5, minutes=30))),
+             'network': '日本語', 'epTotal': 2 ** 64},
+            {'epAirsNext': None, 'epAirsPrev': date(2026, 1, 1), 'network': 'Réunion'},
+        ], 'maxDownloadCount': 100000}
+
+    expected = json.loads(json.dumps(payload(), default=json_default_encoder))
+    monkeypatch.setattr(stats, 'per_show_stats', payload)
+    response = await http_client.fetch(create_url('/stats/show'), **auth_headers)
+    assert response.code == 200
+    assert json.loads(response.body) == expected
+    assert response.headers['content-type'] == 'application/json; charset=UTF-8'
+    assert int(response.headers['content-length']) == len(response.body)
+    assert json.loads(response.body)['stats'][0]['epAirsNext'].endswith('+00:00')
+    assert b'\\u65e5' not in response.body

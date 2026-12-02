@@ -32,6 +32,7 @@ from medusa.common import (
     WANTED,
 )
 from medusa.db import DBConnection
+from medusa.show.statistics_cache import overall_statistics, statistics_context
 from medusa.helper.exceptions import (
     CantFindShowException,
     MultipleShowObjectsException,
@@ -92,38 +93,36 @@ class Show(object):
 
     @staticmethod
     def overall_stats():
-        db = DBConnection()
-        shows = app.showList
-        today = date.today().toordinal()
+        """Aggregate episode counters in SQLite without materializing episode rows."""
+        database = DBConnection()
 
-        downloaded_status = [DOWNLOADED, ARCHIVED]
-        snatched_status = [SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
-        total_status = [SKIPPED, WANTED]
+        def load(reader):
+            today = date.today().toordinal()
+            downloaded = (DOWNLOADED, ARCHIVED)
+            snatched = (SNATCHED, SNATCHED_PROPER, SNATCHED_BEST)
+            counted = downloaded + snatched
 
-        results = db.select(
-            'SELECT '
-            'COALESCE(SUM(status IN (?, ?)), 0) AS downloaded, '
-            'COALESCE(SUM(status IN (?, ?, ?)), 0) AS snatched, '
-            'COALESCE(SUM(status IN (?, ?, ?, ?, ?) '
-            'OR (airdate <= ? AND status IN (?, ?))), 0) AS total '
-            'FROM tv_episodes '
-            'WHERE season > 0 '
-            'AND episode > 0 '
-            'AND airdate > 1',
-            downloaded_status + snatched_status + downloaded_status + snatched_status + [today] + total_status
-        )
+            def placeholders(values):
+                return ','.join('?' for _ in values)
 
-        return {
-            'episodes': results[0] if results else {
-                'downloaded': 0,
-                'snatched': 0,
-                'total': 0,
-            },
-            'shows': {
-                'active': len([show for show in shows if show.paused == 0 and show.status == 'Continuing']),
-                'total': len(shows),
-            },
-        }
+            totals = reader.select(
+                'SELECT '
+                f'COALESCE(SUM(status IN ({placeholders(downloaded)})), 0) AS downloaded, '
+                f'COALESCE(SUM(status IN ({placeholders(snatched)})), 0) AS snatched, '
+                f'COALESCE(SUM(status IN ({placeholders(counted)}) OR '
+                '(airdate <= ? AND status IN (?, ?))), 0) AS total '
+                'FROM tv_episodes WHERE season > 0 AND episode > 0 AND airdate > 1',
+                list(downloaded + snatched + counted) + [today, SKIPPED, WANTED],
+            )[0]
+            return {
+                'episodes': totals,
+                'shows': {
+                    'active': sum(show.paused == 0 and show.status == 'Continuing' for show in app.showList),
+                    'total': len(app.showList),
+                },
+            }
+
+        return overall_statistics.get_isolated(database, lambda: statistics_context(date.today().toordinal()), load)
 
     @staticmethod
     def pause(indexer_id, series_id, pause=None):

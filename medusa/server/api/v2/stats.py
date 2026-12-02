@@ -18,9 +18,12 @@ from medusa.common import (
     WANTED
 )
 from medusa.network_timezones import parse_date_time
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import BaseRequestHandler, json_default_encoder
 from medusa.show.show import Show
+from medusa.show.statistics_cache import per_show_statistics, statistics_context
 from medusa.tv.series import SeriesIdentifier
+
+from pydantic_core import to_json
 
 from six.moves import map
 
@@ -50,6 +53,12 @@ class StatsHandler(BaseRequestHandler):
             if show_slug is not None and not SeriesIdentifier.from_slug(show_slug):
                 return self._bad_request('Invalid series slug')
             data = per_show_stats(show_slug=show_slug)
+            for row in data['stats']:
+                for field in ('epAirsNext', 'epAirsPrev'):
+                    value = row.get(field)
+                    if isinstance(value, date):
+                        row[field] = value.isoformat()
+            return self._ok(stream=to_json(data, fallback=json_default_encoder))
         else:
             return self._not_found('Statistics not found')
 
@@ -61,8 +70,8 @@ def overall_stats():
     return Show.overall_stats()
 
 
-def per_show_stats(show_slug=None):
-    """Generate per-show statistics, optionally limited to one show."""
+def _read_per_show_rows(database, today, show_slug=None):
+    """Aggregate raw rows without storing timezone-dependent serialized values."""
     pre_today = [SKIPPED, WANTED, FAILED]
     snatched = [SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
     downloaded = [DOWNLOADED, ARCHIVED]
@@ -76,11 +85,12 @@ def per_show_stats(show_slug=None):
         series = SeriesIdentifier.from_slug(show_slug)
         if not series:
             raise ValueError('Invalid series slug')
-        show_filter = 'AND tv_eps.indexer = ? AND tv_eps.showid = ?'
+        show_filter = 'WHERE tv_eps.indexer = ? AND tv_eps.showid = ?'
         params = [series.indexer.id, series.id]
 
     query = dedent("""\
-        SELECT tv_eps.indexer AS indexerId, tv_eps.showid AS seriesId,
+        WITH episode_totals AS (
+        SELECT tv_eps.indexer, tv_eps.showid, tv_eps.status,
             SUM(
                 season > 0 AND
                 episode > 0 AND
@@ -101,6 +111,13 @@ def per_show_stats(show_slug=None):
                     tv_eps.status IN {status_both}
                 )
             ) AS epTotal,
+            SUM(file_size) AS seriesSize
+        FROM tv_episodes tv_eps
+        {show_filter}
+        GROUP BY tv_eps.showid, tv_eps.indexer
+        )
+        SELECT tv_eps.indexer AS indexerId, tv_eps.showid AS seriesId,
+            SUM(epSnatched) AS epSnatched, SUM(epDownloaded) AS epDownloaded, SUM(epTotal) AS epTotal,
             (SELECT airdate FROM tv_episodes
             WHERE tv_episodes.showid=tv_eps.showid AND
                     tv_episodes.indexer=tv_eps.indexer AND
@@ -117,18 +134,17 @@ def per_show_stats(show_slug=None):
             ORDER BY airdate DESC
             LIMIT 1
             ) AS epAirsPrev,
-            SUM(file_size) AS seriesSize,
+            SUM(seriesSize) AS seriesSize,
             tv_shows.airs as airs,
             tv_shows.network as network
-        FROM tv_episodes tv_eps, tv_shows
+        FROM episode_totals tv_eps, tv_shows
         WHERE tv_eps.showid = tv_shows.indexer_id AND tv_eps.indexer = tv_shows.indexer
-        {show_filter}
         GROUP BY tv_eps.showid, tv_eps.indexer;
     """).format(
         status_quality=query_in(snatched),
         status_download=query_in(downloaded),
         status_both=query_in(snatched + downloaded),
-        today=date.today().toordinal(),
+        today=today,
         status_pre_today=query_in(pre_today),
         skipped=SKIPPED,
         wanted=WANTED,
@@ -136,8 +152,19 @@ def per_show_stats(show_slug=None):
         show_filter=show_filter,
     )
 
-    main_db_con = db.DBConnection()
-    sql_result = main_db_con.select(query, params)
+    return database.select(query, params) if params else database.select(query)
+
+
+def per_show_stats(show_slug=None):
+    """Reuse aggregates while converting fresh detached date values per request."""
+    database = db.DBConnection()
+    if show_slug is not None:
+        sql_result = _read_per_show_rows(database, date.today().toordinal(), show_slug)
+    else:
+        sql_result = per_show_statistics.get_isolated(
+            database, lambda: statistics_context(date.today().toordinal()),
+            lambda reader: _read_per_show_rows(reader, date.today().toordinal()),
+        )
 
     stats_data = {}
     stats_data['stats'] = []
