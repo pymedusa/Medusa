@@ -45,7 +45,12 @@ class ShowList(list):
     def find(self, indexer, series_id):
         """Find one matching identity, preserving ambiguous-duplicate behavior."""
         with self._lock:
-            if not self._tracked:
+            try:
+                hash(series_id)
+                indexed = self._tracked
+            except TypeError:
+                indexed = False
+            if not indexed:
                 matches = [show for show in self if show.indexer == indexer and show.indexerid == series_id]
                 return matches[0] if len(matches) == 1 else None
             if self._index is None:

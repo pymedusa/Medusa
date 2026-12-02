@@ -118,3 +118,10 @@ def test_collection_copy_has_independent_generation_and_membership(library):
     duplicate.clear()
     assert len(library) == 3
     assert find(1) is library[0]
+
+
+@pytest.mark.parametrize('identifier', [[1], {'id': 1}])
+def test_unhashable_lookup_arguments_preserve_scan_behavior(library, identifier):
+    """Invalid identifiers previously returned no match rather than raising."""
+    assert Show.find_by_id(list(library), 1, identifier) is None
+    assert find(identifier) is None
