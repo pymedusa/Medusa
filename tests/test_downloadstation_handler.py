@@ -7,9 +7,10 @@ from types import SimpleNamespace
 from medusa import app, history
 from medusa.classes import TorrentSearchResult
 from medusa.clients.torrent.downloadstation import DownloadStationAPI
+from medusa.clients.torrent.qbittorrent import QBittorrentAPI
 from medusa.common import SNATCHED
 from medusa.helper.exceptions import DownloadClientConnectionException
-from medusa.schedulers.download_handler import DownloadHandler
+from medusa.schedulers.download_handler import ClientStatus, ClientStatusEnum, DownloadHandler
 
 from mock import Mock
 
@@ -49,7 +50,7 @@ def task():
 
 def task_id(client):
     """Use the ID that would be persisted after submission."""
-    return client._task_prefix + 'dbid_42'
+    return client.task_id_prefix + 'dbid_42'
 
 
 def result():
@@ -83,7 +84,8 @@ def test_submission_keeps_task_id_separate_from_hash(client, requests_mock, magn
     assert fresh_client._task_id(item.client_id) == 'dbid_42'
 
 
-@pytest.mark.parametrize('data', [{}, {'task_id': None}, {'task_id': ['dbid_42']}, {'task_id': 'dbid_42,dbid_43'}])
+@pytest.mark.parametrize('data', [{}, ['dbid_42'], {'task_id': None}, {'task_id': ['dbid_42']},
+                                  {'task_id': 'dbid_42,dbid_43'}])
 def test_accepted_submission_without_valid_id_is_not_retried(client, requests_mock, data):
     """Keep an accepted download, but do not reuse a stale task ID or submit twice."""
     requests_mock.post(ENTRY, json={'success': True, 'data': data})
@@ -328,30 +330,80 @@ def test_submission_history_and_postprocessing(client, task, requests_mock, data
     assert job.process_single_resource is True
 
 
-@pytest.mark.parametrize('error', [0, 405])
-def test_ratio_action_records_only_success(client, task, requests_mock, monkeypatch, error):
-    """Update history only after the seed action succeeds."""
-    task['status'] = 'seeding'
-    responses = [
-        {'json': {'success': True, 'data': {'tasks': [task]}}},
-        {'json': {'success': True, 'data': [{'id': 'dbid_42', 'error': error}]}}
-    ]
-    requests_mock.get(TASK, responses)
+@pytest.fixture
+def ratio_handler(client, monkeypatch):
+    """Select a post-processed task whose current ratio meets the configured threshold."""
     monkeypatch.setattr(app, 'TORRENT_SEED_ACTION', 'pause')
     monkeypatch.setattr(app, 'TORRENT_SEED_RATIO', 0.5)
     monkeypatch.setattr('medusa.providers.get_provider_class', lambda identifier: SimpleNamespace(ratio=''))
     handler = object.__new__(DownloadHandler)
     handler._get_history_results_from_db = Mock(return_value=[{'info_hash': task_id(client), 'provider': 'test'}])
     handler.save_status_to_history = Mock()
+    return handler
+
+
+@pytest.mark.parametrize('error', [0, 405])
+def test_ratio_action_records_only_success(client, task, requests_mock, ratio_handler, error):
+    """Update history only after the seed action succeeds."""
+    task['status'] = 'seeding'
+    requests_mock.get(TASK, [
+        {'json': {'success': True, 'data': {'tasks': [task]}}},
+        {'json': {'success': True, 'data': [{'id': 'dbid_42', 'error': error}]}}
+    ])
 
     if error:
         with pytest.raises(DownloadClientConnectionException):
-            handler._check_torrent_ratio(client)
-        handler.save_status_to_history.assert_not_called()
+            ratio_handler._check_torrent_ratio(client)
+        ratio_handler.save_status_to_history.assert_not_called()
     else:
-        handler._check_torrent_ratio(client)
-        handler.save_status_to_history.assert_called_once()
-        assert str(handler.save_status_to_history.call_args[0][1]) == 'SeededAction'
+        ratio_handler._check_torrent_ratio(client)
+        ratio_handler.save_status_to_history.assert_called_once()
+        assert str(ratio_handler.save_status_to_history.call_args[0][1]) == 'SeededAction'
+
+
+@pytest.mark.parametrize('state', ['downloading', 'hash_checking', 'error'])
+def test_ratio_action_skips_unfinished_task(client, task, requests_mock, ratio_handler, monkeypatch, state):
+    """A stale completed history row must never authorize removal of an unfinished download."""
+    monkeypatch.setattr(app, 'TORRENT_SEED_ACTION', 'remove')
+    task['status'] = state
+    requests_mock.get(TASK, json={'success': True, 'data': {'tasks': [task]}})
+    client.remove_torrent = Mock()
+    ratio_handler._check_torrent_ratio(client)
+    client.remove_torrent.assert_not_called()
+    ratio_handler.save_status_to_history.assert_not_called()
+
+
+@pytest.mark.parametrize('state,progress,finished', [
+    ('Seeded', 50, False), ('Seeded', 100, True), ('Downloading', 100, False), ('Paused', 100, True),
+])
+def test_seed_ratio_flag_requires_finished_download(state, progress, finished):
+    """Deluge can set Seeded alongside its current download state."""
+    status = ClientStatus(status_string=state)
+    status.add_status_string('Seeded')
+    status.progress = progress
+    assert status.download_finished is finished
+
+
+def test_cleanup_after_switching_clients(client, database, monkeypatch):
+    """Only the client that can track a history ID may mark it removed."""
+    foreign_id = task_id(DownloadStationAPI(HOST, 'other-user', 'test-password'))
+    local_id = task_id(client)
+    for identifier in (HASH, local_id, foreign_id):
+        database.action('INSERT INTO history (provider_type, info_hash, resource, client_status) '
+                        'VALUES (?, ?, ?, ?)', ['torrent', identifier, 'Example', 0])
+
+    handler = DownloadHandler()
+    qbittorrent = object.__new__(QBittorrentAPI)
+    qbittorrent.get_status = Mock(return_value=None)
+    handler._clean(qbittorrent)
+    qbittorrent.get_status.assert_called_once_with(HASH)
+
+    monkeypatch.setattr(client, 'get_status', Mock(return_value=None))
+    handler._clean(client)
+    client.get_status.assert_called_once_with(local_id)
+    statuses = {row['info_hash']: row['client_status'] for row in database.select('SELECT * FROM history', [])}
+    removed = ClientStatusEnum.REMOVED.value
+    assert statuses == {HASH: removed, local_id: removed, foreign_id: 0}
 
 
 def test_regular_torrent_history_keeps_info_hash(database):

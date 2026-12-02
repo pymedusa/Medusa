@@ -25,6 +25,8 @@ from requests.compat import urljoin
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
+TASK_ID_PATTERN = re.compile(r'dbid_[0-9]+')
+
 
 class DownloadStationAPI(GenericClient):
     """Synology Download Station API class."""
@@ -64,7 +66,7 @@ class DownloadStationAPI(GenericClient):
         self.url = self.host
         # Task numbers can repeat on another NAS or account.
         identity = '{0}\0{1}'.format(self.host.rstrip('/'), self.username)
-        self._task_prefix = 'downloadstation:{0}:'.format(sha256(identity.encode('utf-8')).hexdigest()[:16])
+        self.task_id_prefix = 'downloadstation:{0}:'.format(sha256(identity.encode('utf-8')).hexdigest()[:16])
         self._shares = None
         app.TORRENT_PATH = re.sub(r'^/volume\d*/', '', app.TORRENT_PATH)
 
@@ -158,7 +160,7 @@ class DownloadStationAPI(GenericClient):
             'type': '"url"',
             'url': result.url
         }
-        return self._add_tracked_torrent(result, params)
+        return self._add_torrent(result, params)
 
     def _add_torrent_file(self, result):
         # Parameters "type" and "file" must be individually coded as a json string so we add double quotes to those parameters
@@ -173,45 +175,37 @@ class DownloadStationAPI(GenericClient):
             'file': '["torrent"]'
         }
         torrent_file = {'torrent': (f'{result.name}.torrent', result.content)}
-        return self._add_tracked_torrent(result, params, torrent_file)
+        return self._add_torrent(result, params, torrent_file)
 
-    def _add_tracked_torrent(self, result, params, torrent_file=None):
-        """Keep the task ID returned by creation for subsequent handler polls."""
-        if not self._add_torrent(params, torrent_file):
+    def _add_torrent(self, result, params, torrent_file=None):
+        """Return whether the NAS accepted the download, recording a task ID when available."""
+        self.url = urljoin(self.host, 'webapi/entry.cgi')
+        if not self._request(method='post', data=params, files=torrent_file):
             return False
-        data = self.response.json().get('data')
+        response = self.response.json()
+        if not response['success']:
+            code = response.get('error', {}).get('code', 100)
+            log.warning('Add torrent error: {error}', {'error': self.error_map.get(code, code)})
+            return False
+
+        data = response.get('data')
         task_id = data.get('task_id') if isinstance(data, dict) else None
-        if not isinstance(task_id, str) or not re.fullmatch(r'dbid_[0-9]+', task_id):
+        if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
             # The download was accepted. Do not submit it twice, but do not
             # invent an ID that could target a different task either.
             log.warning('Download Station accepted the torrent but returned no usable task ID; '
                         'the download handler cannot track it.')
             return True
-        result.client_id = self._task_prefix + task_id
+        result.client_id = self.task_id_prefix + task_id
+        log.info('Torrent added as task {task_id} to {name}', {'task_id': task_id, 'name': self.name})
         return True
-
-    def _add_torrent(self, params, torrent_file=None):
-        """Add a torrent to DownloadStation."""
-        self.url = urljoin(self.host, 'webapi/entry.cgi')
-        if not self._request(method='post', data=params, files=torrent_file):
-            return False
-        jdata = self.response.json()
-        if jdata['success']:
-            log.info('Torrent added as task {task_id} to {self_name}', {
-                'task_id': (jdata.get('data') or {}).get('task_id', 'unknown'), 'self_name': self.name
-            })
-            return True
-        log.warning('Add torrent error: {error}', {
-            'error': self.error_map[jdata.get('error', {}).get('code', 100)]
-        })
-        return False
 
     def _task_id(self, identifier):
         """Accept only task IDs recorded for this NAS and account."""
         task_id = ''
-        if isinstance(identifier, str) and identifier.startswith(self._task_prefix):
-            task_id = identifier[len(self._task_prefix):]
-        if not re.fullmatch(r'dbid_[0-9]+', task_id):
+        if isinstance(identifier, str) and identifier.startswith(self.task_id_prefix):
+            task_id = identifier[len(self.task_id_prefix):]
+        if not TASK_ID_PATTERN.fullmatch(task_id):
             raise DownloadClientConnectionException(
                 'Download Station cannot track this older download or a task from another NAS/account. '
                 'Only downloads submitted with Download Station task tracking can be monitored.'
@@ -263,18 +257,19 @@ class DownloadStationAPI(GenericClient):
         """Map the task's shared directory to the configured local download directory or NAS volume."""
         if not isinstance(destination, str) or not destination or '\\' in destination:
             raise DownloadClientConnectionException('Download Station returned no usable download directory.')
-        parts = destination.strip('/').split('/')
+        destination = destination.strip('/')
+        parts = destination.split('/')
         if any(part in ('', '.', '..') for part in parts):
             raise DownloadClientConnectionException('Download Station returned an invalid download directory.')
         if app.TV_DOWNLOAD_DIR:
             configured = re.sub(r'^/volume\d+/', '', self.torrent_path or '').strip('/')
-            if configured and destination.strip('/') != configured:
+            if configured and destination != configured:
                 prefix = configured + '/'
-                if not destination.strip('/').startswith(prefix):
+                if not destination.startswith(prefix):
                     raise DownloadClientConnectionException(
                         'Download Station task directory does not match the configured torrent directory.'
                     )
-                return os.path.join(app.TV_DOWNLOAD_DIR, *destination.strip('/')[len(prefix):].split('/'))
+                return os.path.join(app.TV_DOWNLOAD_DIR, *destination[len(prefix):].split('/'))
             return app.TV_DOWNLOAD_DIR
         if self._shares is None:
             data = self._handler_request('SYNO.Core.Share', 'list')
