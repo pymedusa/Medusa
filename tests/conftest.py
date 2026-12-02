@@ -49,6 +49,16 @@ def real_database_classes(monkeypatch):
     monkeypatch.setattr(tv_cache, 'CacheDBConnection', _REAL_CACHE_CONNECTION)
 
 
+
+@pytest.fixture
+def base_url(request, _unused_port):
+    """Use the bound listener address so localhost cannot select an unrelated IPv6 service."""
+    host, port = _unused_port[0].getsockname()[:2]
+    if ':' in host:
+        host = '[' + host + ']'
+    secure = any(name in request.fixturenames for name in ('https_port', 'https_client', 'https_server'))
+    return '{}://{}:{}'.format('https' if secure else 'http', host, port)
+
 def pytest_collection_modifyitems(config, items):
     """Disable test execution if -p no:unittest is defined."""
     plugins = config.getoption('plugins', default=None)
