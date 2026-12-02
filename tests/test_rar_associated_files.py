@@ -55,8 +55,11 @@ def test_unreadable_candidate_does_not_hide_later_archive(
         monkeypatch.setattr(rarfile, 'RarFile', Mock(side_effect=[failed_archive, match]))
 
     assert PostProcessor._rar_basename('Show.S01E04.mkv', [bad, good]) == 'release.'
-    assert bad in capture_warning.text
-    assert os.strerror(error_number) in capture_warning.text
+    if stage == 'probe':
+        assert not capture_warning.records
+    else:
+        assert bad in capture_warning.text
+        assert os.strerror(error_number) in capture_warning.text
 
 
 @pytest.mark.parametrize('subtitles_only', [False, True])

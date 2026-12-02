@@ -335,8 +335,7 @@ class PostProcessor(object):
         video_name = os.path.basename(file_path)
         for path in files:
             try:
-                # is_rarfile() suppresses read errors that should appear in the post-processing log.
-                if not os.path.isfile(path) or not rarfile.get_rar_version(path):
+                if not os.path.isfile(path) or not rarfile.is_rarfile(path):
                     continue
                 if video_name in rarfile.RarFile(path).namelist():
                     return os.path.splitext(os.path.basename(path))[0].lower() + '.'
