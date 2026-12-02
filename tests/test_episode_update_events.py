@@ -139,6 +139,8 @@ def test_manual_status_batch_emits_each_show_after_commit(monkeypatch, recorded_
         assert {payload['series'] for _, payload in events[1:]} == {'tvdb123', 'tvdb124'}
         assert all(payload['status'] == WANTED for _, payload in events[1:])
         handler._ok.assert_called_once_with(data={'count': 2})
+    for show in series.values():
+        assert show.invalidate_prev_airdate.call_count == (0 if write_fails else 1)
 
 
 @pytest.mark.parametrize('write_fails', [False, True, 'uncommitted'])
@@ -183,6 +185,7 @@ def test_single_episode_save_keeps_postcommit_notification(recorded_events, writ
     else:
         Episode.save_to_db(episode)
         assert [event for event, _ in events] == ['commit', 'episodeUpdated']
+    assert episode.series.invalidate_prev_airdate.call_count == (0 if write_fails else 1)
 
 
 @pytest.fixture
