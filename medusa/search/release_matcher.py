@@ -29,7 +29,7 @@ STRONG_EPISODE_PATTERNS = [
     # Four-digit seasons cover year-numbered shows (S2022E04).
     re.compile(
         _SEP_START + r'S(?P<season>\d{1,2}|\d{4})[ ._-]*E(?P<episode>\d{1,3})'
-        r'(?P<more>(?:-?E\d{1,3})*)' + _SEP_END,
+        r'(?P<more>(?:-?E\d{1,3})*)(?:-(?P<range_end>\d{1,3}))?' + _SEP_END,
         re.IGNORECASE,
     ),
     re.compile(
@@ -133,16 +133,37 @@ def token_spans_overlap(first_start, first_width, second_start, second_width):
     return first_start < second_end and second_start < first_end
 
 
+# Repeated marker for the same season right after a match (S01E02.S01E03).
+_REPEATED_EPISODE_MARKER = r'[ ._-]*S0*{season}[ ._-]*E(?P<episode>\d{{1,3}})' + _SEP_END
+
+
 def extract_strong_numbering(release_name):
-    """Extract season and episode from reliable TV numbering patterns."""
+    """Extract season and episode from reliable TV numbering patterns.
+
+    Multi-episode releases list every episode: ``S01E01E02``, ``S01E01-E02``,
+    dash ranges (``S01E02-03``) and repeated markers (``S01E02.S01E03``).
+    """
     for pattern in STRONG_EPISODE_PATTERNS:
         match = pattern.search(release_name)
         if match:
+            season = int(match.group('season'))
             episodes = [int(match.group('episode'))]
-            more = match.groupdict().get('more')
-            if more:
-                episodes.extend(int(number) for number in re.findall(r'\d+', more))
-            return int(match.group('season')), episodes
+            groups = match.groupdict()
+            if groups.get('more'):
+                episodes.extend(int(number) for number in re.findall(r'\d+', groups['more']))
+            range_end = groups.get('range_end')
+            if range_end and int(range_end) > episodes[-1]:
+                episodes.extend(range(episodes[-1] + 1, int(range_end) + 1))
+            elif 'more' in groups:
+                repeated = re.compile(_REPEATED_EPISODE_MARKER.format(season=season), re.IGNORECASE)
+                position = match.end()
+                while True:
+                    follow = repeated.match(release_name, position)
+                    if not follow:
+                        break
+                    episodes.append(int(follow.group('episode')))
+                    position = follow.end()
+            return season, episodes
     return None
 
 

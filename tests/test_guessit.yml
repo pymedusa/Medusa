@@ -4717,6 +4717,15 @@
   container: mp4
   type: episode
 
+# Technical tags after the dash are not an episode title: keep the range
+? Show Name S01-04 - WEB-DL.mkv
+: options: {contextual_manual: true}
+  title: Show Name
+  season: [1, 2, 3, 4]
+  source: Web
+  container: mkv
+  type: episode
+
 # Bare season packs stay as ranges (no episode title)
 ? Show.Name.S01-04.1080p.mkv
 : options: {contextual_manual: true}

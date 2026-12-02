@@ -143,6 +143,18 @@ def test_extract_strong_numbering():
     assert extract_strong_numbering('Alpha.Chronicle.site-1--group') is None
 
 
+@pytest.mark.parametrize('release_name,expected', [
+    ('Alpha.Chronicle.S01E02E03.Title', (1, [2, 3])),
+    ('Alpha.Chronicle.S01E02-E03.Title', (1, [2, 3])),
+    ('Alpha.Chronicle.S01E02.S01E03.Title', (1, [2, 3])),
+    ('Alpha.Chronicle.S01E02-03.Title', (1, [2, 3])),
+    ('Alpha.Chronicle.S01E02-1080p.Title', (1, [2])),
+    ('Alpha.Chronicle.S01E02.S02E03.Title', (1, [2])),
+])
+def test_extract_strong_numbering_multi_episode(release_name, expected):
+    assert extract_strong_numbering(release_name) == expected
+
+
 def test_explicit_numbering_match(alpha_matcher):
     release = 'Alpha.Chronicle.S01E01.mkv'
     match = alpha_matcher.match(release)
@@ -1126,6 +1138,41 @@ def test_reliable_match_keeps_multi_episode_numbering():
             search_result, series, target, matcher) is True
 
     assert search_result.actual_episodes == [1, 2]
+
+
+@pytest.mark.parametrize('release_name', [
+    'Alpha.Chronicle.S01E02.S01E03.mkv',
+    'Alpha.Chronicle.S01E02-03.mkv',
+])
+def test_reliable_match_accepts_second_episode_of_multi_episode_release(release_name):
+    provider = GenericProvider('TestProvider')
+    search_result = Mock()
+    search_result.name = release_name
+    search_result.add_cache_entry = True
+    search_result.result_wanted = True
+
+    target = _episode(1, 3, EPISODE_TITLE)
+    target.scene_episode = None
+    series = _series(SHOW_NAME, [target])
+
+    parsed = Mock()
+    parsed.series = series
+    parsed.quality = 1
+    parsed.release_group = 'GROUP'
+    parsed.version = -1
+    parsed.season_number = 1
+    parsed.episode_numbers = [2, 3]
+
+    strict_parser = Mock()
+    strict_parser.parse.return_value = parsed
+    matcher = _matcher(series, [target])
+
+    with patch('medusa.providers.generic_provider.NameParser') as parser_cls:
+        parser_cls.return_value = strict_parser
+        assert provider._apply_contextual_manual_parse(
+            search_result, series, target, matcher) is True
+
+    assert search_result.actual_episodes == [2, 3]
 
 
 def test_scene_season_exceptions_are_candidates():

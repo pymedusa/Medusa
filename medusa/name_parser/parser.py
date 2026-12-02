@@ -40,6 +40,13 @@ from six import iteritems, text_type
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
+# First episode-numbering marker of a release (``S01E01``, ``1x01``, `` - 01``).
+# Text after it is the episode-title portion, not the series title.
+_EPISODE_NUMBERING_RE = re.compile(
+    r'(?i)(?<![a-z0-9])(?:s\d{1,4}[ ._-]?e\d{1,4}|\d{1,2}x\d{1,3}(?!\d))'
+    r'|\s-\s\d{1,4}(?!\d)'
+)
+
 
 class NameParser(object):
     """Responsible to parse release names."""
@@ -534,7 +541,11 @@ class NameParser(object):
             return search_series
 
         basename = os.path.basename(name.replace('\\', '/'))
-        normalized_release = normalize_series_name_for_comparison(basename)
+        # Only the series-title portion may name a spin-off: an episode title
+        # such as ``Show.Name.S01E01.Show.Name.Nature`` must not switch series.
+        numbering = _EPISODE_NUMBERING_RE.search(basename)
+        series_portion = basename[:numbering.start()] if numbering else basename
+        normalized_release = normalize_series_name_for_comparison(series_portion)
         if not normalized_release:
             return search_series
 
@@ -679,7 +690,13 @@ class NameParser(object):
 
         # Air-by-date shows still often carry SxxExx plus a rebroadcast date
         # (e.g. France5.2020-01-02). Prefer explicit numbering when present.
-        elif result.series.air_by_date and result.is_air_by_date and not result.episode_numbers:
+        # A bare episode token without a season (``- 01 -``) is not explicit
+        # enough to override the date mapping.
+        elif (
+            result.series.air_by_date
+            and result.is_air_by_date
+            and not (result.episode_numbers and result.guess.get('season') is not None)
+        ):
             new_episode_numbers, new_season_numbers = self._parse_air_by_date(result)
 
         # Only real anime shows use absolute numbering. GuessIt often sets

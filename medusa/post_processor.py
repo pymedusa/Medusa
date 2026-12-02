@@ -598,6 +598,12 @@ class PostProcessor(object):
 
             if cur_episodes:
                 episodes = cur_episodes
+                if cur_season != -1:
+                    # Explicit numbering from this resource supersedes a
+                    # date-derived result carried over from an earlier one.
+                    airdate = None
+                    if season == -1:
+                        season = cur_season
 
             # we only get current version from anime
             if cur_version is not None:

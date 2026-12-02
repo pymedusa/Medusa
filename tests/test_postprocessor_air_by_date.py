@@ -51,3 +51,55 @@ def test_analyze_name_uses_airdate_when_no_episode_numbers(monkeypatch, create_t
     assert show is series
     assert season == -1
     assert episodes == [air]
+
+
+def test_parse_info_later_explicit_numbering_clears_earlier_airdate(monkeypatch, create_tvshow):
+    """A date-only result must not override explicit numbering from a later resource."""
+    from collections import OrderedDict
+
+    from medusa.common import Quality
+
+    series = create_tvshow()
+    series.air_by_date = 1
+    processor = PostProcessor('/tmp/Show.Name.S02E04.720p.HDTV.mkv')
+    processor.item_resources = OrderedDict([
+        ('nzb_name', 'Show.Name.2010.01.24'),
+        ('file_name', 'Show.Name.S02E04.720p.HDTV'),
+    ])
+    results = {
+        'Show.Name.2010.01.24': (series, -1, [date(2010, 1, 24)], Quality.UNKNOWN, -1),
+        'Show.Name.S02E04.720p.HDTV': (series, 2, [4], Quality.HDTV, -1),
+    }
+    monkeypatch.setattr(processor, '_analyze_name', lambda name: results[name])
+
+    show, season, episodes, quality, version, airdate = processor._parse_info()
+
+    assert show is series
+    assert season == 2
+    assert episodes == [4]
+    assert airdate is None
+
+
+def test_parse_info_later_numbering_without_season_drops_date_marker(monkeypatch, create_tvshow):
+    from collections import OrderedDict
+
+    from medusa.common import Quality
+
+    series = create_tvshow()
+    series.air_by_date = 1
+    processor = PostProcessor('/tmp/Show.Name.E04.720p.HDTV.mkv')
+    processor.item_resources = OrderedDict([
+        ('nzb_name', 'Show.Name.2010.01.24'),
+        ('file_name', 'Show.Name.E04.720p.HDTV'),
+    ])
+    results = {
+        'Show.Name.2010.01.24': (series, -1, [date(2010, 1, 24)], Quality.UNKNOWN, -1),
+        'Show.Name.E04.720p.HDTV': (series, None, [4], Quality.HDTV, -1),
+    }
+    monkeypatch.setattr(processor, '_analyze_name', lambda name: results[name])
+
+    show, season, episodes, quality, version, airdate = processor._parse_info()
+
+    assert season is None
+    assert episodes == [4]
+    assert airdate is None

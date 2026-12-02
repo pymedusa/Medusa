@@ -147,6 +147,26 @@ def test_air_by_date_prefers_explicit_season_episode(monkeypatch, create_tvshow)
     assert not parse_air.called
 
 
+def test_air_by_date_bare_episode_number_keeps_date_lookup(monkeypatch, create_tvshow):
+    """A bare `` - 01 - `` token is not explicit numbering: keep the date mapping."""
+    series = create_tvshow(anime=0)
+    series.air_by_date = 1
+    get_show = Mock(return_value=series)
+    monkeypatch.setattr(helpers, 'get_show', get_show)
+    parse_series = Mock(return_value=([1], [1], []))
+    parse_air = Mock(return_value=([5], [3]))
+    monkeypatch.setattr(NameParser, '_parse_series', parse_series)
+    monkeypatch.setattr(NameParser, '_parse_air_by_date', parse_air)
+
+    result = NameParser()._parse_string('Show Name - 01 - 2010.11.23.HDTV.mkv')
+
+    assert result.series is series
+    assert parse_air.called
+    assert not parse_series.called
+    assert result.season_number == 3
+    assert result.episode_numbers == [5]
+
+
 def test_non_anime_bare_episode_number_uses_series_parser(monkeypatch, create_tvshow):
     """Bare `` - 01 - `` must not force anime parsing on non-anime shows."""
     series = create_tvshow(anime=0)
@@ -198,6 +218,21 @@ def test_longer_library_name_not_in_release_keeps_parent(monkeypatch, create_tvs
     monkeypatch.setattr(NameParser, '_parse_series', Mock(return_value=([1], [1], [])))
 
     result = NameParser()._parse_string('Show Name(s) - 01 - Episode Title.mkv')
+
+    assert result.series is parent
+
+
+def test_spin_off_name_in_episode_title_keeps_parent(monkeypatch, create_tvshow):
+    """A spin-off name after the episode numbering is an episode title, not the series."""
+    parent = create_tvshow(indexerid=1)
+    parent.name = 'Show Name'
+    spin_off = create_tvshow(indexerid=2)
+    spin_off.name = 'Show Name Nature'
+    monkeypatch.setattr(app, 'showList', [parent, spin_off])
+    monkeypatch.setattr(helpers, 'get_show', Mock(return_value=parent))
+    monkeypatch.setattr(NameParser, '_parse_series', Mock(return_value=([1], [1], [])))
+
+    result = NameParser()._parse_string('Show.Name.S01E01.Show.Name.Nature.mkv')
 
     assert result.series is parent
 

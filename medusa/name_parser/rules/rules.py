@@ -2326,7 +2326,12 @@ class SeasonDashEpisodeNumbers(Rule):
             and episode_number > season_number
             and existing_seasons == set(range(season_number, episode_number + 1))
         )
-        titled_after_marker = bool(re.match(r'\s*-\s*\S', matches.input_string[match.end():]))
+        # Only an actual episode title after the marker qualifies. Technical
+        # tags (``S01-04 - WEB-DL``) must keep the season range intact.
+        titled_after_marker = bool(
+            re.match(r'\s*-\s*\S', matches.input_string[match.end():])
+            and any(title.start >= match.end() for title in matches.named('episode_title'))
+        )
         if len(existing_seasons) > 1:
             if not is_guessit_range or not titled_after_marker:
                 return
