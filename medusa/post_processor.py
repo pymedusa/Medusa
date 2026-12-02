@@ -206,7 +206,7 @@ class PostProcessor(object):
         For a given file path search for associated files and return their absolute paths.
 
         :param file_path: path of the file to check for associated files
-        :param subfolders: also check subfolders while searching files
+        :param subfolders: also search visible subfolders for associated files
         :param subtitles_only: list only associated subtitles
         :param refine: refine the associated files with additional options
         :return: A list containing all files which are associated to the given file
@@ -282,7 +282,7 @@ class PostProcessor(object):
 
         :param path: path to file or folder (folder paths must end with slashes)
         :param pattern: pattern used to match the files
-        :param subfolders: search for files in subfolders
+        :param subfolders: recurse into visible subfolders of the starting directory
         :param basename_only: only match files with the same name
         :param sort: return files sorted by size
         :return: list with found files or empty list
@@ -311,12 +311,11 @@ class PostProcessor(object):
 
         files = []
         for root, directories, filenames in os.walk(directory):
-            # Hidden directories may contain backups, not files belonging to this release.
-            directories[:] = [name for name in directories if not name.startswith('.')]
             for filename in fnmatch.filter(filenames, pattern):
                 files.append(os.path.join(root, filename))
             if not subfolders:
                 break
+            directories[:] = [name for name in directories if not helpers.is_hidden_folder(os.path.join(root, name))]
 
         if sort:
             files = sorted(files, key=os.path.getsize, reverse=True)
