@@ -104,3 +104,14 @@ def test_failed_fetch_restores_standalone_lookup_behavior():
     with pytest.raises(ValueError):
         fail()
     assert not deferred_library_lookup.get()
+
+
+
+def test_null_identity_does_not_match_a_row_selected_for_another_endpoint(mappings_db, monkeypatch):
+    """Batch row distribution must preserve SQL equality semantics for NULL IDs."""
+    connection, _ = mappings_db
+    connection.execute('INSERT INTO indexer_mapping VALUES (?,?,?,?)', [EXTERNAL_TRAKT, None, INDEXER_TVDBV2, 83])
+    monkeypatch.setattr(app, 'showList', [library_show(INDEXER_TVDBV2, 83)])
+    lookup = RecommendationLibraryLookup([(EXTERNAL_TRAKT, None), (INDEXER_TVDBV2, 83)])
+    assert lookup.externals[(EXTERNAL_TRAKT, None)] == load_externals_from_db(EXTERNAL_TRAKT, None) == {}
+    assert lookup.find(EXTERNAL_TRAKT, None) is show_in_library(EXTERNAL_TRAKT, None) is None
