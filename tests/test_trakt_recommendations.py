@@ -31,6 +31,7 @@ def recommendations(monkeypatch):
     monkeypatch.setattr(trakt_helpers.tv, 'popular_shows', collection)
     monkeypatch.setattr(trakt.missing_posters, 'clean', Mock())
     monkeypatch.setattr(trakt, 'log', Mock())
+    monkeypatch.setattr(trakt.RecommendedShow, 'save_many', Mock())
     return SimpleNamespace(provider=provider, user=user, collection=collection, saved=saved)
 
 
@@ -55,11 +56,7 @@ def test_network_failure_preserves_original_error(recommendations, stage, error_
     assert caught.value is error
     trakt.log.warning.assert_called_once()
     trakt.log.exception.assert_not_called()
-    if stage == 'details':
-        job.saved[0].save_to_db.assert_called_once_with()
-    else:
-        job.saved[0].save_to_db.assert_not_called()
-    job.saved[1].save_to_db.assert_not_called()
+    trakt.RecommendedShow.save_many.assert_not_called()
 
 
 def test_collection_authorization_error_is_not_swallowed(recommendations):
@@ -95,8 +92,7 @@ def test_successful_fetch_preserves_results(recommendations, monkeypatch, blackl
     result = job.provider.fetch_popular_shows('popular')
 
     assert result == (bool(blacklist_name), job.saved, [7])
-    for show in job.saved:
-        show.save_to_db.assert_called_once_with()
+    trakt.RecommendedShow.save_many.assert_called_once_with(job.saved)
     trakt.log.warning.assert_not_called()
     trakt.log.exception.assert_not_called()
 
