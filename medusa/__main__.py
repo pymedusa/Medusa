@@ -834,6 +834,15 @@ class Application(object):
             app.TELEGRAM_ID = check_setting_str(app.CFG, 'Telegram', 'telegram_id', '', censor_log='normal')
             app.TELEGRAM_APIKEY = check_setting_str(app.CFG, 'Telegram', 'telegram_apikey', '', censor_log='low')
 
+            app.USE_SIGNAL = check_setting_bool(app.CFG, 'Signal', 'use_signal', False)
+            app.SIGNAL_NOTIFY_ONSNATCH = check_setting_bool(app.CFG, 'Signal', 'signal_notify_onsnatch', False)
+            app.SIGNAL_NOTIFY_ONDOWNLOAD = check_setting_bool(app.CFG, 'Signal', 'signal_notify_ondownload', False)
+            app.SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD = check_setting_bool(app.CFG, 'Signal', 'signal_notify_onsubtitledownload', False)
+            app.SIGNAL_EXECUTABLE = check_setting_str(app.CFG, 'Signal', 'signal_executable', 'signal-cli')
+            app.SIGNAL_ACCOUNT = check_setting_str(app.CFG, 'Signal', 'signal_account', '', censor_log='normal')
+            app.SIGNAL_RECIPIENTS = check_setting_str(app.CFG, 'Signal', 'signal_recipients', '', censor_log='normal')
+            app.SIGNAL_CONFIG_DIR = check_setting_str(app.CFG, 'Signal', 'signal_config_dir', '')
+
             app.USE_DISCORD = bool(check_setting_int(app.CFG, 'Discord', 'use_discord', 0))
             app.DISCORD_NOTIFY_ONSNATCH = bool(check_setting_int(app.CFG, 'Discord', 'discord_notify_onsnatch', 0))
             app.DISCORD_NOTIFY_ONDOWNLOAD = bool(
@@ -1962,6 +1971,16 @@ class Application(object):
         new_config['Telegram']['telegram_notify_onsubtitledownload'] = int(app.TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD)
         new_config['Telegram']['telegram_id'] = app.TELEGRAM_ID
         new_config['Telegram']['telegram_apikey'] = app.TELEGRAM_APIKEY
+
+        new_config['Signal'] = {}
+        new_config['Signal']['use_signal'] = int(app.USE_SIGNAL)
+        new_config['Signal']['signal_notify_onsnatch'] = int(app.SIGNAL_NOTIFY_ONSNATCH)
+        new_config['Signal']['signal_notify_ondownload'] = int(app.SIGNAL_NOTIFY_ONDOWNLOAD)
+        new_config['Signal']['signal_notify_onsubtitledownload'] = int(app.SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD)
+        new_config['Signal']['signal_executable'] = app.SIGNAL_EXECUTABLE
+        new_config['Signal']['signal_account'] = app.SIGNAL_ACCOUNT
+        new_config['Signal']['signal_recipients'] = app.SIGNAL_RECIPIENTS
+        new_config['Signal']['signal_config_dir'] = app.SIGNAL_CONFIG_DIR
 
         new_config['Discord'] = {}
         new_config['Discord']['use_discord'] = int(app.USE_DISCORD)

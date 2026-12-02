@@ -436,6 +436,15 @@ class ConfigHandler(BaseRequestHandler):
         'notifiers.telegram.notifyOnDownload': BooleanField(app, 'TELEGRAM_NOTIFY_ONDOWNLOAD'),
         'notifiers.telegram.notifyOnSubtitleDownload': BooleanField(app, 'TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD'),
 
+        'notifiers.signal.enabled': BooleanField(app, 'USE_SIGNAL'),
+        'notifiers.signal.notifyOnSnatch': BooleanField(app, 'SIGNAL_NOTIFY_ONSNATCH'),
+        'notifiers.signal.notifyOnDownload': BooleanField(app, 'SIGNAL_NOTIFY_ONDOWNLOAD'),
+        'notifiers.signal.notifyOnSubtitleDownload': BooleanField(app, 'SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD'),
+        'notifiers.signal.executable': StringField(app, 'SIGNAL_EXECUTABLE'),
+        'notifiers.signal.account': StringField(app, 'SIGNAL_ACCOUNT'),
+        'notifiers.signal.recipients': StringField(app, 'SIGNAL_RECIPIENTS'),
+        'notifiers.signal.configDir': StringField(app, 'SIGNAL_CONFIG_DIR'),
+
         'notifiers.discord.enabled': BooleanField(app, 'USE_DISCORD'),
         'notifiers.discord.webhook': StringField(app, 'DISCORD_WEBHOOK'),
         'notifiers.discord.tts': BooleanField(app, 'DISCORD_TTS'),
@@ -1075,6 +1084,16 @@ class DataGenerator(object):
         section_data['telegram']['notifyOnSubtitleDownload'] = bool(app.TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD)
         section_data['telegram']['api'] = app.TELEGRAM_APIKEY
         section_data['telegram']['id'] = app.TELEGRAM_ID
+
+        section_data['signal'] = {}
+        section_data['signal']['enabled'] = bool(app.USE_SIGNAL)
+        section_data['signal']['notifyOnSnatch'] = bool(app.SIGNAL_NOTIFY_ONSNATCH)
+        section_data['signal']['notifyOnDownload'] = bool(app.SIGNAL_NOTIFY_ONDOWNLOAD)
+        section_data['signal']['notifyOnSubtitleDownload'] = bool(app.SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD)
+        section_data['signal']['executable'] = app.SIGNAL_EXECUTABLE
+        section_data['signal']['account'] = app.SIGNAL_ACCOUNT
+        section_data['signal']['recipients'] = app.SIGNAL_RECIPIENTS
+        section_data['signal']['configDir'] = app.SIGNAL_CONFIG_DIR
 
         section_data['discord'] = {}
         section_data['discord']['enabled'] = bool(app.USE_DISCORD)
