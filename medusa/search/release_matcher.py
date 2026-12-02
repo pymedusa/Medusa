@@ -296,6 +296,36 @@ class ReleaseMatcher(object):
                     normalized_title
                 )
 
+    def _library_episodes(self, release_season, release_episodes):
+        """Map explicit release episode numbers to library episode numbers.
+
+        Scene numbered shows name releases with scene numbers. Each number is
+        mapped through the library's scene numbering for the requested season.
+        When one number cannot be mapped, only the requested episode is kept.
+        """
+        target = self.target_episode
+        expected_season, expected_episode = expected_release_numbering(self.series, target)
+        if (expected_season, expected_episode) == (target.season, target.episode):
+            return list(release_episodes)
+
+        scene_to_library = {}
+        try:
+            all_episodes = self.series.get_all_episodes()
+        except (AttributeError, TypeError):
+            all_episodes = []
+        for episode in all_episodes or []:
+            if (
+                episode.season == target.season
+                and getattr(episode, 'scene_season', None) == release_season
+                and isinstance(getattr(episode, 'scene_episode', None), int)
+            ):
+                scene_to_library[episode.scene_episode] = episode.episode
+        scene_to_library[expected_episode] = target.episode
+
+        if any(number not in scene_to_library for number in release_episodes):
+            return [target.episode]
+        return [scene_to_library[number] for number in release_episodes]
+
     def _collect_competing_title_tokens(self, normalized_title):
         """Return token lists for longer library titles that contain the target title."""
         target_tokens = normalize_to_tokens(self.target_episode.name)
@@ -423,8 +453,12 @@ class ReleaseMatcher(object):
                     {'release_name': release_name}
                 )
                 # Keep the full explicit multi-episode list when the advisory path
-                # confirms the requested episode is among them.
-                episodes = list(strong_episodes) if len(strong_episodes) > 1 else [target.episode]
+                # confirms the requested episode is among them. Release numbers
+                # may be scene numbers: convert them to library numbering.
+                episodes = (
+                    self._library_episodes(strong_season, strong_episodes)
+                    if len(strong_episodes) > 1 else [target.episode]
+                )
                 if target.episode not in episodes:
                     episodes = [target.episode]
                 return ReleaseMatch(

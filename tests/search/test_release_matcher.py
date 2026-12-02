@@ -1175,6 +1175,32 @@ def test_reliable_match_accepts_second_episode_of_multi_episode_release(release_
     assert search_result.actual_episodes == [2, 3]
 
 
+def test_explicit_multi_episode_scene_numbers_map_to_library_numbers():
+    """Scene numbered releases keep every episode, converted to library numbering."""
+    target = _scene_episode(1, 5, 1, 2, EPISODE_TITLE)
+    following = _scene_episode(1, 6, 1, 3, 'Second Wave')
+    series = _series(SHOW_NAME, [target, following], is_scene=True)
+    matcher = _matcher(series, [target])
+
+    match = matcher.match('Alpha.Chronicle.S01E02E03.mkv')
+
+    assert match.matched
+    assert match.method == 'explicit_numbering'
+    assert match.season == 1
+    assert match.episodes == [5, 6]
+
+
+def test_explicit_multi_episode_unmapped_scene_number_keeps_requested_episode():
+    target = _scene_episode(1, 5, 1, 2, EPISODE_TITLE)
+    series = _series(SHOW_NAME, [target], is_scene=True)
+    matcher = _matcher(series, [target])
+
+    match = matcher.match('Alpha.Chronicle.S01E02E03.mkv')
+
+    assert match.matched
+    assert match.episodes == [5]
+
+
 def test_scene_season_exceptions_are_candidates():
     """Season scene exceptions are keyed by scene season for scene numbered shows."""
     scene_alias = Mock(title='Alpha Saga')
@@ -1342,6 +1368,53 @@ def test_air_date_strict_match_is_retained():
 
     assert search_result.actual_season == 2010
     assert search_result.actual_episodes == [1]
+
+
+@pytest.mark.parametrize('release_name,expected', [
+    # The date is a rebroadcast date: the requested episode title still wins.
+    ('Alpha.Chronicle.First.Contact.2010.11.30.HDTV.720p.x264-Group', True),
+    # Only a date that maps to another episode: rejected.
+    ('Alpha.Chronicle.2010.11.30.HDTV.720p.x264-Group', False),
+])
+def test_air_date_of_another_episode_needs_the_requested_title(release_name, expected):
+    """A conflicting air date never matches alone; the exact episode title is required."""
+    provider = GenericProvider('TestProvider')
+    target = _episode(2010, 1, EPISODE_TITLE)
+    other = _episode(2010, 2, 'Second Wave')
+    series = _series(SHOW_NAME, [target, other], air_by_date=True)
+    search_result = Mock()
+    search_result.name = release_name
+    search_result.add_cache_entry = True
+    search_result.result_wanted = True
+
+    parsed = Mock()
+    parsed.series = series
+    parsed.season_number = 2010
+    parsed.episode_numbers = [2]
+    parsed.is_air_by_date = True
+    parsed.ab_episode_numbers = []
+    parsed.quality = None
+    parsed.release_group = None
+    parsed.version = -1
+    parsed.guess = {}
+
+    strict_parser = Mock()
+    strict_parser.parse.return_value = parsed
+    matcher = _matcher(series, [target])
+
+    with patch('medusa.providers.generic_provider.NameParser') as parser_cls, \
+            patch('medusa.providers.generic_provider.extract_strong_numbering', return_value=None):
+        parser_cls.return_value = strict_parser
+        assert provider._apply_contextual_manual_parse(
+            search_result, series, target, matcher) is expected
+
+    if expected:
+        assert search_result.actual_season == 2010
+        assert search_result.actual_episodes == [1]
+        # A title-only match is never cached as a provider-confirmed episode.
+        assert search_result.add_cache_entry is False
+    else:
+        assert search_result.result_wanted is False
 
 
 def test_year_numbered_sxxexx_not_replaced_by_broadcast_comma():
