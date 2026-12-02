@@ -12,8 +12,9 @@ import pytest
 
 
 @pytest.fixture
-def startup(monkeypatch):
+def startup(monkeypatch, caplog):
     """Use real Series construction while isolating database and airdate I/O."""
+    caplog.set_level('INFO', logger=application_module.logger.name)
     monkeypatch.setattr(app, 'showList', [])
     monkeypatch.setattr(app, 'QUALITY_DEFAULT', 1)
     monkeypatch.setattr(app, 'SUBTITLES_DEFAULT', 0)

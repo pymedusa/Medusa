@@ -2355,7 +2355,8 @@ class Application(object):
     def load_shows_from_db():
         """Populate the showList with shows from the database."""
         from medusa.show.library import ShowList
-        logger.debug('Loading initial show list')
+        started = time.monotonic()
+        logger.info('Loading show library from the database')
 
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select('SELECT indexer, indexer_id, location FROM tv_shows;')
@@ -2374,6 +2375,7 @@ class Application(object):
             except Exception as error:
                 exception_handler.handle(error, 'There was an error creating the show in {location}',
                                          location=sql_show['location'])
+        logger.info('Loaded %s shows in %.1f seconds', len(app.showList), time.monotonic() - started)
 
     @staticmethod
     def restore_db(src_dir, dst_dir):
