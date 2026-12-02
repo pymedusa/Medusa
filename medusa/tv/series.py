@@ -106,6 +106,7 @@ from medusa.scene_numbering import (
 from medusa.search import FORCED_SEARCH
 from medusa.search_templates import SearchTemplates
 from medusa.show.show import Show
+from medusa.show.library import ShowList
 from medusa.subtitles import (
     code_from_code,
     from_country_code_to_name,
@@ -221,6 +222,23 @@ class Series(TV):
     """Represent a TV Show."""
 
     YEAR_MATCH = re.compile(r'.*\(\d{4}\)$')
+    _tracks_library_changes = True
+    _library_fields = frozenset(('indexer', 'indexerid', 'name', 'start_year', 'network',
+                                'classification', 'status', '_airs', 'lang', 'anime', 'sports', 'paused'))
+
+    def __setattr__(self, key, value):
+        """Report relevant live edits without retaining removed show objects."""
+        tracked = key in self._library_fields
+        previous = self.__dict__.get(key) if tracked else None
+        super().__setattr__(key, value)
+        if tracked and previous != value and isinstance(app.showList, ShowList):
+            app.showList.touch(self, key)
+
+    def __delattr__(self, key):
+        """Invalidate views if a tracked attribute is removed."""
+        super().__delattr__(key)
+        if key in self._library_fields and isinstance(app.showList, ShowList):
+            app.showList.touch(self, key)
 
     def __init__(self, indexer, indexerid, lang='', quality=None,
                  season_folders=None, enabled_subtitles=None, *, existing_show_ids=None):
@@ -1966,7 +1984,7 @@ class Series(TV):
         invalidate_local_file_inventory(self)
 
         # remove self from show list
-        app.showList = [x for x in app.showList if x.identifier != self.identifier]
+        app.showList = ShowList(x for x in app.showList if x.identifier != self.identifier)
 
         # clear the cache
         image_cache_dir = os.path.join(app.CACHE_DIR, 'images')

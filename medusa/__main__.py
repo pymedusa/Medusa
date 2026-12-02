@@ -2354,12 +2354,13 @@ class Application(object):
     @staticmethod
     def load_shows_from_db():
         """Populate the showList with shows from the database."""
+        from medusa.show.library import ShowList
         logger.debug('Loading initial show list')
 
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select('SELECT indexer, indexer_id, location FROM tv_shows;')
 
-        app.showList = []
+        app.showList = ShowList()
         loaded_show_ids = set()
         for sql_show in sql_results:
             try:
