@@ -315,3 +315,93 @@ def test_update_coerces_false_string_booleans(show_with_db):
     assert len(templates) == 1
     assert templates[0].default is False
     assert templates[0].season_search is False
+
+
+def generate_without_writes(manager):
+    """Fail if an established library attempts any SQL mutation on reload."""
+    writes = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE, sqlite3.SQLITE_TRANSACTION}
+    connection = manager.main_db_con.connection
+    connection.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY if action in writes else sqlite3.SQLITE_OK)
+    try:
+        return manager.generate()
+    finally:
+        connection.set_authorizer(None)
+
+
+def test_generation_of_existing_templates_is_read_only_and_keeps_user_choices(show_with_db):
+    """Loading an established show preserves IDs, disabled defaults and customs."""
+    manager = search_templates_module.SearchTemplates(show_with_db)
+    manager.generate()
+    manager.main_db_con.action('UPDATE search_templates SET enabled=0 WHERE season_search=0')
+    manager.save({'template': '%SN %EN', 'title': 'My Custom', 'season': -1,
+                  'enabled': 1, 'default': 0, 'seasonSearch': 0})
+    before = manager.main_db_con.select('SELECT * FROM search_templates ORDER BY search_template_id')
+    reloaded = search_templates_module.SearchTemplates(show_with_db)
+    result = generate_without_writes(reloaded)
+    assert len(result) == 3
+    assert any(not template.enabled and template.default for template in result)
+    assert any(template.title == 'My Custom' and not template.default for template in result)
+    assert manager.main_db_con.select('SELECT * FROM search_templates ORDER BY search_template_id') == before
+
+
+def test_generation_repairs_missing_templates_and_adds_new_aliases(show_with_db):
+    """An incomplete library still gets its defaults without resetting choices."""
+    manager = search_templates_module.SearchTemplates(show_with_db)
+    manager.generate()
+    manager.main_db_con.action('DELETE FROM search_templates WHERE season_search=1')
+    manager.main_db_con.action('UPDATE search_templates SET enabled=0')
+    manager.main_db_con.action('INSERT INTO scene_exceptions (indexer,series_id,title,season) VALUES (1,1,?,2)', ['Alias'])
+    templates = manager.generate()
+    assert {(template.title, template.season, template.season_search) for template in templates} == {
+        ('Show Name', -1, False), ('Show Name', -1, True), ('Alias', 2, False), ('Alias', 2, True)}
+    assert not next(template for template in templates if template.title == 'Show Name' and not template.season_search).enabled
+    assert generate_without_writes(manager) == templates
+
+
+@pytest.mark.parametrize('setting,expected', [
+    ('air_by_date', '%SN %A-D'),
+    ('sports', '%SN %ADb'),
+    ('is_scene', '%SN S%0XSE%0XE'),
+])
+def test_generation_updates_changed_search_settings_once(show_with_db, setting, expected):
+    """Skip only unchanged values; configuration changes still refresh defaults."""
+    manager = search_templates_module.SearchTemplates(show_with_db)
+    manager.generate()
+    manager.main_db_con.action('UPDATE search_templates SET enabled=0 WHERE season_search=0')
+    setattr(show_with_db, setting, True)
+    templates = manager.generate()
+    episode = next(template for template in templates if not template.season_search)
+    assert episode.template == expected
+    assert not episode.enabled
+    assert generate_without_writes(manager) == templates
+
+
+def test_generation_after_rename_removes_stale_defaults_but_keeps_customs(show_with_db):
+    """A renamed show gets new defaults and retains its custom search patterns."""
+    manager = search_templates_module.SearchTemplates(show_with_db)
+    manager.generate()
+    manager.save({'template': '%SN %EN', 'title': 'Show Name', 'season': -1,
+                  'enabled': 0, 'default': 0, 'seasonSearch': 0})
+    show_with_db.name = 'New Name'
+    templates = manager.generate()
+    assert len(templates) == 3
+    assert {template.title for template in templates if template.default} == {'New Name'}
+    assert any(template.title == 'Show Name' and not template.default and not template.enabled for template in templates)
+    assert generate_without_writes(manager) == templates
+
+
+def test_generation_repairs_changed_duplicate_without_touching_other_indexer(show_with_db):
+    """One matching row must not hide a stale duplicate or another indexer."""
+    manager = search_templates_module.SearchTemplates(show_with_db)
+    manager.generate()
+    manager.main_db_con.action(
+        'INSERT INTO search_templates (template,title,indexer,series_id,season,enabled,`default`,season_search) '
+        'VALUES (?,?,1,1,-1,0,1,0), (?,?,3,1,-1,0,1,0)',
+        ['old', 'Show Name', 'other indexer', 'Show Name'])
+    templates = manager.generate()
+    episodes = [template for template in templates if not template.season_search]
+    assert len(episodes) == 2
+    assert {template.template for template in episodes} == {'%SN S%0SE%0E'}
+    assert {template.enabled for template in episodes} == {True, False}
+    assert manager.main_db_con.select('SELECT template FROM search_templates WHERE indexer=3') == [{'template': 'other indexer'}]
+    assert generate_without_writes(manager) == templates
