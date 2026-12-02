@@ -233,6 +233,11 @@ class Episode(TV):
 
     def __setattr__(self, key, value):
         """Pin cached episodes while dirty, including when a failed save unwinds."""
+        if self.__dict__.get('_hydrating_db_row', False):
+            # Keep descriptor setters and normalization, but a fresh object's
+            # defaults/database values need no dirty checks or cache pinning.
+            object.__setattr__(self, key, value)
+            return
         super(Episode, self).__setattr__(key, value)
         if key == '_TV__dirty':
             cache_ref = self.__dict__.get('_episode_cache')
@@ -242,48 +247,54 @@ class Episode(TV):
 
     def __init__(self, series, season, episode, filepath='', *, db_row=None, numbering=None, initialize=True, persist=True):
         """Instantiate a Episode with database information."""
-        super(Episode, self).__init__(
-            int(series.indexer) if series else 0,
-            int(series.indexerid) if series else 0,
-            {'series', 'related_episodes', 'wanted_quality'})
-
-        self.series = series
-        self.name = ''
-        self.season = season
-        self.episode = episode
-        self.slug = 's{season:02d}e{episode:02d}'.format(season=self.season, episode=self.episode)
-        self.absolute_number = 0
-        self.description = ''
-        self.subtitles = []
-        self.subtitles_searchcount = 0
-        self.subtitles_lastsearch = str(datetime.min)
-        self.airdate = date.fromordinal(1)
-        self.hasnfo = False
-        self.hastbn = False
-        self._status = UNSET
-        self.quality = Quality.NA
-        self.file_size = 0
-        self.release_name = ''
-        self.is_proper = False
-        self.version = 0
-        self.release_group = ''
-        self._location = filepath
-        self._scene_season = None
-        self._scene_episode = 0
-        self._scene_absolute_number = 0
-        self.manually_searched = False
-        self.related_episodes = []
-        self.wanted_quality = []
-        self.watched = False
-        self._defer_save = not persist
+        if series and initialize and db_row is not None:
+            object.__setattr__(self, '_hydrating_db_row', True)
         try:
+            super(Episode, self).__init__(
+                int(series.indexer) if series else 0,
+                int(series.indexerid) if series else 0,
+                {'series', 'related_episodes', 'wanted_quality'})
+
+            self.series = series
+            self.name = ''
+            self.season = season
+            self.episode = episode
+            self.slug = 's{season:02d}e{episode:02d}'.format(season=self.season, episode=self.episode)
+            self.absolute_number = 0
+            self.description = ''
+            self.subtitles = []
+            self.subtitles_searchcount = 0
+            self.subtitles_lastsearch = str(datetime.min)
+            self.airdate = date.fromordinal(1)
+            self.hasnfo = False
+            self.hastbn = False
+            self._status = UNSET
+            self.quality = Quality.NA
+            self.file_size = 0
+            self.release_name = ''
+            self.is_proper = False
+            self.version = 0
+            self.release_group = ''
+            self._location = filepath
+            self._scene_season = None
+            self._scene_episode = 0
+            self._scene_absolute_number = 0
+            self.manually_searched = False
+            self.related_episodes = []
+            self.wanted_quality = []
+            self.watched = False
+            self._defer_save = not persist
             if series and initialize:
                 if db_row is None:
                     self._specify_episode(self.season, self.episode)
                 else:
                     self._load_db_row(db_row, numbering=numbering)
+                # Filesystem metadata can differ from the loaded row and must
+                # mark the episode dirty just like any subsequent worker edit.
+                self.__dict__.pop('_hydrating_db_row', None)
                 self.check_for_meta_files()
         finally:
+            self.__dict__.pop('_hydrating_db_row', None)
             self._defer_save = False
 
     def __getattr__(self, item):
