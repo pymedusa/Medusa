@@ -13,6 +13,7 @@ from base64 import b64encode
 from builtins import object
 
 from deluge_client import DelugeRPCClient
+from deluge_client.client import RemoteException
 
 from medusa import app
 from medusa.clients.torrent.deluge import read_torrent_status
@@ -292,6 +293,7 @@ class DelugeRPC(object):
         self.port = int(port)
         self.username = username
         self.password = password
+        self.client = None
 
     def connect(self):
         """Connect to the host using synchronousdeluge API."""
@@ -411,16 +413,43 @@ class DelugeRPC(object):
         :return:
         :rtype: bool
         """
+        operation = 'connecting to the daemon'
         try:
             self.connect()
+            operation = 'checking enabled plugins'
+            if 'Label' not in self.client.core.get_enabled_plugins():
+                log.warning(
+                    'DelugeD: Cannot set label "{label}" because the Label plugin is not enabled. '
+                    'Enable it in Deluge or clear the torrent label in Medusa.', {'label': label}
+                )
+                return False
+
+            operation = 'listing labels'
+            if label not in self.client.label.get_labels():
+                operation = 'creating the label'
+                try:
+                    self.client.label.add(label)
+                except RemoteException:
+                    # Another client may have created the label since it was listed.
+                    if label not in self.client.label.get_labels():
+                        raise
+
+            operation = 'assigning the label'
             self.client.label.set_torrent(torrent_id, label)
-        except Exception:
+        except Exception as error:
+            log.warning('DelugeD: Unable to set label "{label}" for torrent {torrent_id} while {operation}. '
+                        'Error: {error}',
+                        {'label': label, 'torrent_id': torrent_id, 'operation': operation, 'error': error})
             return False
         else:
             return True
         finally:
             if self.client:
-                self.disconnect()
+                try:
+                    self.disconnect()
+                except Exception as error:
+                    log.warning('DelugeD: Unable to disconnect after setting the torrent label. Error: {error}',
+                                {'error': error})
 
     def set_torrent_path(self, torrent_id, path):
         """Set Torrent path.
