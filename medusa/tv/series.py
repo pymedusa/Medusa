@@ -657,10 +657,17 @@ class Series(TV):
         self._prev_airdate_revision = object()
 
     @property
-    @ttl_cache(21600.0)
     def next_airdate(self):
         """Return next aired episode airdate."""
-        return self._airdate_from_ordinal(self.next_aired)
+        airdate = self._next_airdate()
+        return sbdatetime.convert_to_setting(airdate) if airdate else None
+
+    @ttl_cache(21600.0)
+    def _next_airdate(self):
+        """Cache the network airdate independently of the display timezone."""
+        ordinal = self.next_aired
+        return (network_timezones.parse_date_time(ordinal, self.airs, self.network)
+                if ordinal > MILLIS_YEAR_1900 else None)
 
     @property
     def countries(self):
@@ -1944,10 +1951,10 @@ class Series(TV):
             log.debug('{id}: ({name}) Could not find a next episode', {'name': self.name, 'id': self.series_id})
         else:
             log.debug(
-                u'{id}: ({name}) Found episode {ep}', {
+                u'{id}: ({name}) Found upcoming air date {airdate}', {
                     'id': self.series_id,
                     'name': self.name,
-                    'ep': episode_num(sql_results[0]['season'], sql_results[0]['episode']),
+                    'airdate': sql_results[0]['airdate'],
                 }
             )
             next_aired_with_time = None
