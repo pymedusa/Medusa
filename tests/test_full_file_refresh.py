@@ -16,7 +16,7 @@ import pytest
 
 
 @pytest.fixture
-def file_library(tmp_path, create_tvshow, monkeypatch):
+def file_library(tmp_path, create_tvshow, monkeypatch, request):
     database = Database()
     original_mass_action = database.mass_action
     database.mass_action = lambda statements: original_mass_action([query for query in statements if query])
@@ -30,7 +30,7 @@ def file_library(tmp_path, create_tvshow, monkeypatch):
     show.anime = False
     show.subtitles = False
     episodes = []
-    for number in range(1, 21):
+    for number in range(1, getattr(request, 'param', 20) + 1):
         folder = tmp_path / f'Season {1 + (number - 1) // 5:02}'
         folder.mkdir(exist_ok=True)
         path = folder / f'Example.S01E{number:02}.mkv'
@@ -67,7 +67,7 @@ def test_full_unchanged_refresh_preserves_files_and_avoids_writes(file_library):
     lib.show.refresh_dir()
     assert len(list(Path(lib.show.location).rglob('*.mkv'))) == 20
     assert all(ep.hasnfo and ep.hastbn for ep in lib.episodes)
-    assert not any(query for batch in lib.database.batches for query in batch)
+    assert lib.database.batches == []
     # Provider existence check before creation, then final flag reconciliation.
     assert lib.provider.has_episode_metadata.call_count == 40
     assert lib.provider.has_episode_thumb.call_count == 40
@@ -98,3 +98,15 @@ def test_multi_episode_file_updates_related_metadata_flags(file_library, monkeyp
     assert related in root.related_episodes
     assert not root.hasnfo and not related.hasnfo
     assert root.hastbn and related.hastbn
+
+
+@pytest.mark.parametrize('file_library', [201], indirect=True)
+def test_release_name_updates_are_written_in_bounded_batches(file_library, monkeypatch):
+    lib = file_library
+    parser = Mock()
+    parser.parse.side_effect = lambda path: SimpleNamespace(
+        episode_numbers=[int(re.search(r'E([0-9]+)', path).group(1))], season_number=1, release_group='Group')
+    monkeypatch.setattr(series_module, 'NameParser', lambda **kwargs: parser)
+    lib.show.refresh_dir()
+    assert [len(batch) for batch in lib.database.batches] == [100, 100, 1]
+    assert lib.database.connection.execute("SELECT COUNT(*) FROM tv_episodes WHERE release_name != ''").fetchone()[0] == 201
