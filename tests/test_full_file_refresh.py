@@ -24,7 +24,8 @@ def file_library(tmp_path, create_tvshow, monkeypatch, request):
     monkeypatch.setattr(app, 'CREATE_MISSING_SHOW_DIRS', False)
     monkeypatch.setattr(app, 'SKIP_REMOVED_FILES', False)
     monkeypatch.setattr(app, 'SUBTITLES_MULTI', True)
-    monkeypatch.setattr('medusa.tv.episode.ws.has_clients', lambda: False)
+    monkeypatch.setattr('medusa.tv.episode.ws.Message', Mock())
+    monkeypatch.setattr(Episode, 'to_json', lambda self: {})
     show = create_tvshow(indexer=3, indexerid=83, name='Example')
     show._location = str(tmp_path)
     show.anime = False

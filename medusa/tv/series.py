@@ -1202,7 +1202,7 @@ class Series(TV):
                 if query:
                     sql_l.append(query)
                 if len(sql_l) >= 100:
-                    db.DBConnection().mass_action(sql_l)
+                    commit_episode_changes(db.DBConnection(), sql_l, [self])
                     sql_l = []
 
         if sql_l:

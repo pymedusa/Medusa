@@ -19,6 +19,7 @@ def refresh(create_tvshow, tmp_path, monkeypatch):
     episodes = {}
     rows = []
     database = Mock()
+    database.mass_action.return_value = [True]
     database.select.return_value = rows
     monkeypatch.setattr(series_module.db, 'DBConnection', Mock(return_value=database))
     monkeypatch.setattr(show, 'load_episodes_from_dir', Mock())
