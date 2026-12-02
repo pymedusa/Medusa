@@ -1466,7 +1466,6 @@ class Episode(TV):
             'watched': self.watched,
         }
 
-
     @staticmethod
     def save_many(episodes):
         """Commit bounded episode batches before clearing dirty state or publishing events."""
