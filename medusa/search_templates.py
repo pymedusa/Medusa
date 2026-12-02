@@ -82,6 +82,7 @@ class SearchTemplates(object):
             self._generate_episode_search_pattern(exception)
             self._generate_season_search_pattern(exception)
 
+        self._clean()
         self.read_from_db()
 
         return self.templates
@@ -193,17 +194,16 @@ class SearchTemplates(object):
         # use a custom update/insert method to get the data into the DB
         self.main_db_con.upsert('search_templates', new_values, control_values)
 
-    def read_from_db(self):
-        """Read templates from db, and re-create the this.templates array."""
-        # Start with cleaning up any templates for scene_exceptions that have been removed.
-        self._clean()
-
+    def read_from_db(self, rows=None):
+        """Read current templates without writing during API/search reads."""
         self.templates = []
-        templates = self.main_db_con.select(
-            'SELECT * '
-            'FROM search_templates '
-            'WHERE indexer=? AND series_id=?',
-            [self.show_obj.indexer, self.show_obj.series_id]
+        templates = rows if rows is not None else self.main_db_con.select(
+            'SELECT * FROM search_templates AS templates '
+            'WHERE indexer=? AND series_id=? '
+            'AND NOT COALESCE((`default` = 1 AND title != ? AND title NOT IN ('
+            'SELECT title FROM scene_exceptions AS aliases '
+            'WHERE aliases.indexer = templates.indexer AND aliases.series_id = templates.series_id)), 0)',
+            [self.show_obj.indexer, self.show_obj.series_id, self.show_obj.name]
         ) or []
 
         for template in templates:
@@ -311,6 +311,7 @@ class SearchTemplates(object):
         Add/Remote/Update custom templates.
         """
         self.templates = []
+        self._clean()
         self.remove_custom()
         for template in templates:
             is_default = bool(_coerce_bool_int(template.get('default', 0)))
