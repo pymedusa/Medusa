@@ -28,6 +28,7 @@ def history_writer(monkeypatch):
     monkeypatch.setattr(Series, 'find_by_identifier', lambda *args: SimpleNamespace(title='Fixture'))
     monkeypatch.setattr(providers, 'get_provider_class', lambda _: None)
     message = Mock()
+    message.lazy = lambda event, factory: message(event, factory())
     monkeypatch.setattr(history.ws, 'Message', message)
     yield connection, batches, message
     connection.close()
