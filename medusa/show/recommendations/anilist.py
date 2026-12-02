@@ -94,9 +94,9 @@ class AniListPopular(BasePopular):  # pylint: disable=too-few-public-methods
             try:
                 recommended_show = self._create_recommended_show(show)
                 if recommended_show:
-                    recommended_show.save_to_db()
                     result.append(recommended_show)
             except Exception:
                 log.warning('Could not parse AniDB show, with exception: {0}', traceback.format_exc())
 
+        RecommendedShow.save_many(result)
         return result

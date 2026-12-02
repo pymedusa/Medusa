@@ -27,7 +27,7 @@ from os.path import join
 from medusa import app, db, helpers
 from medusa.cache import recommended_series_cache
 from medusa.helpers import ensure_list
-from medusa.helpers.externals import load_externals_from_db, save_externals_to_db, show_in_library
+from medusa.helpers.externals import get_externals_sql, load_externals_from_db, show_in_library
 from medusa.imdb import Imdb
 from medusa.indexers.config import EXTERNAL_ANIDB, EXTERNAL_ANILIST, EXTERNAL_IMDB, EXTERNAL_TRAKT
 from medusa.logger.adapters.style import BraceAdapter
@@ -200,45 +200,57 @@ class RecommendedShow(BasePopular):
         return 'Recommended show {0} from recommended list: {1}'.format(self.title, self.recommender)
 
     def save_to_db(self):
-        """Insert or update the recommended show to db."""
-        recommended_db_con = db.DBConnection('recommended.db')
-        # Add to db
+        """Insert or update one recommendation using the shared batch writer."""
+        self.save_many([self])
 
-        existing_show = recommended_db_con.select(
-            'SELECT recommended_show_id from shows WHERE source = ? AND series_id = ?',
-            [self.source, self.series_id]
-        )
-        if not existing_show:
-            recommended_db_con.action(
-                'INSERT INTO shows '
-                '    (source, series_id, mapped_indexer, '
-                '     mapped_series_id, title, rating, '
-                '     votes, is_anime, image_href, '
-                '     image_src, subcat, added, genres, plot) '
-                'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [self.source, self.series_id, self.mapped_indexer, self.mapped_series_id, self.title, self.rating, self.votes,
-                 int(self.is_anime), self.image_href, self.image_src, self.subcat, datetime.now(), ','.join(self.genres), self.plot]
-            )
-        else:
-            query = """UPDATE shows SET title = ?, rating = ?, votes = ?,
-                    is_anime = ?, image_href = ?, image_src = ?, subcat = ?, genres = ?, plot = ?
-                    WHERE recommended_show_id = ?"""
-            params_set = [
-                self.title, self.rating, self.votes, int(self.is_anime),
-                self.image_href, self.image_src, self.subcat, ','.join(self.genres), self.plot
-            ]
-            params_where = [existing_show[0]['recommended_show_id']]
+    @staticmethod
+    def save_many(shows):
+        """Persist recommendation lists and external mappings in bounded transactions."""
+        records = {}
+        mappings = []
+        for show in shows:
+            key = (show.source, str(show.series_id))
+            values = records.setdefault(key, {'source': show.source, 'series_id': show.series_id,
+                                              'added': datetime.now()})
+            values.update(title=show.title, rating=show.rating, votes=show.votes,
+                          is_anime=int(show.is_anime), image_href=show.image_href, image_src=show.image_src,
+                          subcat=show.subcat, genres=','.join(show.genres), plot=show.plot)
+            if show.mapped_indexer and show.mapped_series_id:
+                values.update(mapped_indexer=show.mapped_indexer, mapped_series_id=show.mapped_series_id)
+            mappings.extend(get_externals_sql(show.source, show.series_id, show.ids))
+        if not records:
+            return
 
-            if self.mapped_indexer and self.mapped_series_id:
-                query = query.format(mapped_indexer_and_id=', mapped_indexer = ?, mapped_series_id = ?')
-                params_set += [self.mapped_indexer, self.mapped_series_id]
-            else:
-                query = query.format(mapped_indexer_and_id='')
+        recommended_db = db.DBConnection('recommended.db')
+        entries = list(records.items())
+        for offset in range(0, len(entries), 100):
+            batch = entries[offset:offset + 100]
+            existing = recommended_db.select(
+                'SELECT recommended_show_id, source, series_id FROM shows WHERE ' +
+                ' OR '.join('(source = ? AND series_id = ?)' for _ in batch),
+                [value for key, _ in batch for value in key])
+            existing_ids = {}
+            for row in existing:
+                existing_ids.setdefault((row['source'], str(row['series_id'])), row['recommended_show_id'])
+            statements = []
+            for key, values in batch:
+                if key in existing_ids:
+                    updates = {field: value for field, value in values.items()
+                               if field not in ('source', 'series_id', 'added')}
+                    statements.append([
+                        'UPDATE shows SET {} WHERE recommended_show_id = ?'.format(
+                            ', '.join(field + ' = ?' for field in updates)),
+                        list(updates.values()) + [existing_ids[key]]])
+                else:
+                    statements.append([
+                        'INSERT INTO shows ({}) VALUES ({})'.format(
+                            ', '.join(values), ', '.join('?' for _ in values)), list(values.values())])
+            recommended_db.mass_action(statements)
 
-            recommended_db_con.action(query, params_set + params_where)
-        # If there are any external id's, save them to main/indexer_mappings
-        if self.ids:
-            save_externals_to_db(self.source, self.series_id, self.ids)
+        if mappings:
+            main_db = db.DBConnection()
+            for offset in range(0, len(mappings), 100):
+                main_db.mass_action(mappings[offset:offset + 100])
 
     def to_json(self):
         """Return JSON representation."""

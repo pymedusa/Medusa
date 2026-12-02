@@ -163,8 +163,8 @@ def check_existing_shows(indexed_show, indexer):
                                                           indexerApi(indexer).name))
 
 
-def save_externals_to_db(indexer, series_id, externals):
-    """Save the indexers external id's to the db."""
+def get_externals_sql(indexer, series_id, externals):
+    """Build external ID inserts for callers that batch multiple shows."""
     sql_l = []
 
     for external in externals:
@@ -178,6 +178,12 @@ def save_externals_to_db(indexer, series_id, externals):
                            int(reverse_mappings[external])
                            ]])
 
+    return sql_l
+
+
+def save_externals_to_db(indexer, series_id, externals):
+    """Save the indexers external id's to the db."""
+    sql_l = get_externals_sql(indexer, series_id, externals)
     if sql_l:
         main_db_con = db.DBConnection()
         main_db_con.mass_action(sql_l)

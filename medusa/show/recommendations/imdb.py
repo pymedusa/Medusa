@@ -118,7 +118,6 @@ class ImdbPopular(BasePopular):
                 try:
                     recommended_show = self._create_recommended_show(series)
                     if recommended_show:
-                        recommended_show.save_to_db()
                         result.append(recommended_show)
                 except RequestException:
                     log.warning(
@@ -127,6 +126,7 @@ class ImdbPopular(BasePopular):
                         {'show': series['name'], 'year': series['name']}
                     )
 
+        RecommendedShow.save_many(result)
         return result
 
     @staticmethod
