@@ -12,7 +12,7 @@ import markdown2
 from medusa import app, classes, db, network_timezones, providers, ws
 from medusa.common import (
     DOWNLOADED, Overview, Quality,
-    SNATCHED, SNATCHED_BEST, SNATCHED_PROPER,
+    SNATCHED, SNATCHED_BEST, SNATCHED_PROPER, WANTED,
     statusStrings
 )
 from medusa.helper.common import episode_num, sanitize_filename, try_int
@@ -367,17 +367,7 @@ class InternalHandler(BaseRequestHandler):
             }
             ep_cats = {}
 
-            sql_results = main_db_con.select(
-                """
-                SELECT e.status, e.quality, e.season,
-                e.episode, e.name, e.airdate, e.manually_searched
-                FROM tv_episodes as e
-                WHERE e.season IS NOT NULL AND
-                      e.indexer = ? AND e.showid = ?
-                ORDER BY e.season DESC, e.episode DESC
-                """,
-                [cur_show.indexer, cur_show.series_id]
-            )
+            sql_results = select_backlog_candidates(main_db_con, cur_show, backlog_status, backlog_period)
 
             filtered_episodes = []
             for cur_result in sql_results:
@@ -736,3 +726,35 @@ class InternalHandler(BaseRequestHandler):
             changes if changes else 'The was a problem connecting to github, please refresh and try again', extras=['header-ids']
         )
         return self._ok(data)
+
+
+def select_backlog_candidates(database, show, categories, period):
+    """Exclude impossible backlog candidates before applying show quality rules."""
+    conditions = []
+    params = [show.indexer, show.series_id]
+    if Overview.WANTED in categories:
+        conditions.append('e.status = ?')
+        params.append(WANTED)
+    if Overview.QUAL in categories:
+        conditions.append('(e.status IN (?, ?, ?, ?) AND NOT COALESCE(e.manually_searched, 0))')
+        params.extend([DOWNLOADED, SNATCHED, SNATCHED_PROPER, SNATCHED_BEST])
+    if not conditions:
+        return []
+    query = (
+        'SELECT e.status, e.quality, e.season, e.episode, e.name, e.airdate, e.manually_searched '
+        'FROM tv_episodes e WHERE e.season IS NOT NULL AND e.indexer = ? AND e.showid = ? '
+        'AND e.airdate != 1 AND (' + ' OR '.join(conditions) + ')'
+    )
+    if period:
+        # Keep two days of latitude for network/display timezone differences;
+        # the exact datetime cutoff is still checked by the caller.
+        oldest = (datetime.datetime.now(app_timezone) - period).toordinal() - 2
+        query += ' AND (e.airdate >= ?'
+        params.append(oldest)
+        if not show.network:
+            # Legacy episodes before 1970 without a network have no displayed
+            # datetime and are intentionally exempt from period filtering.
+            query += ' OR e.airdate < ?'
+            params.append(datetime.date(1970, 1, 1).toordinal())
+        query += ')'
+    return database.select(query + ' ORDER BY e.season DESC, e.episode DESC', params)

@@ -39,13 +39,7 @@ class HistoryHandler(BaseRequestHandler):
 
         History records can be specified using a show slug.
         """
-        sql_base = """
-            SELECT rowid, date, action, quality,
-                   provider, version, resource, size, proper_tags,
-                   indexer_id, showid, season, episode, manually_searched,
-                   info_hash, provider_type, client_status, part_of_batch
-            FROM history
-        """
+        sql_from = ' FROM history'
         params = []
 
         arg_page = self._get_page()
@@ -129,23 +123,25 @@ class HistoryHandler(BaseRequestHandler):
             params.append(f'%%{resource}%%')
 
         if where:
-            sql_base += ' WHERE ' + ' AND '.join(f'{item} = ?' for item in where)
+            sql_from += ' WHERE ' + ' AND '.join(f'{item} = ?' for item in where)
 
         if where_with_ops:
-            sql_base += ' WHERE ' if not where else ' AND '
-            sql_base += ' AND '.join(where_with_ops)
+            sql_from += ' WHERE ' if not where else ' AND '
+            sql_from += ' AND '.join(where_with_ops)
 
+        order_by = 'rowid ASC'
         if sort is not None and len(sort) == 1:  # Only support one sort column right now.
             field = sort[0].get('field').lower()
-            order = sort[0].get('type')
+            order = str(sort[0].get('type')).upper()
             if field_map.get(field):
-                sql_base += f' ORDER BY {field_map[field]} {order} '
+                if order not in ('ASC', 'DESC'):
+                    return self._bad_request('Invalid sort direction')
+                order_by = f'{field_map[field]} {order}, rowid ASC'
 
-        if total_rows:
-            sql_base += ' LIMIT ?'
-            params += [total_rows]
-
-        results = db.DBConnection().select(sql_base, params)
+        results, count = read_history_page(
+            db.DBConnection(), sql_from, params, order_by,
+            arg_page, arg_limit, compact_layout, total_rows,
+        )
 
         if compact_layout:
             from collections import OrderedDict
@@ -157,13 +153,11 @@ class HistoryHandler(BaseRequestHandler):
                     group_by_key = f"{item['showslug']}S{item['season']}E{item['episode']}Q{item['quality']}"
                     res.setdefault(group_by_key, []).append(item)
             results = res
-        headers['X-Pagination-Count'] = len(results)
+        headers['X-Pagination-Count'] = count
 
         def data_generator():
             """Read and paginate history records."""
-            start = arg_limit * (arg_page - 1)
-
-            for item in results[start:start + arg_limit]:
+            for item in results:
                 provider = {}
                 release_group = None
                 release_name = None
@@ -252,9 +246,7 @@ class HistoryHandler(BaseRequestHandler):
             Results are provided grouped per showid+season+episode.
             The results are flattened into a structure of [{'actionDate': .., 'showSlug':.., 'rows':Array(history_items)},]
             """
-            start = arg_limit * (arg_page - 1)
-
-            for compact_item in list(results.values())[start:start + arg_limit]:
+            for compact_item in results.values():
                 return_item = {'rows': []}
                 for item in compact_item:
                     provider = {}
@@ -346,3 +338,43 @@ class HistoryHandler(BaseRequestHandler):
             return self._not_found('History row not found')
 
         return self._no_content()
+
+
+def read_history_page(database, sql_from, params, order_by, page, limit, compact, total_rows=None):
+    """Page rows or compact group keys in SQLite before loading event payloads."""
+    offset = (page - 1) * limit
+    cap = int(total_rows) if total_rows not in (None, '') else -1
+    if not compact:
+        size = limit if cap < 0 else min(limit, max(0, cap - offset))
+        totals, result = database.mass_action([
+            ['SELECT COUNT(*) AS total' + sql_from, params],
+            ['SELECT rowid, *' + sql_from + f' ORDER BY {order_by} LIMIT ? OFFSET ?', params + [size, offset]],
+        ], fetchall=True)
+        count = totals[0]['total']
+        return result, min(count, cap) if cap >= 0 else count
+
+    keys = ('indexer_id', 'showid', 'season', 'episode', 'quality')
+    key_sql = ', '.join(keys)
+    sort_column = order_by.split()[0]
+    source = f'SELECT rowid AS history_rowid, {key_sql}, {sort_column} AS sort_value' + sql_from
+    source_params = list(params)
+    if cap >= 0:
+        source += f' ORDER BY {order_by} LIMIT ?'
+        source_params.append(cap)
+    valid = ' AND '.join(f"(COALESCE({key}, 0) != 0 AND {key} != '')" for key in keys[:-1])
+    count_query = (f'WITH source AS ({source}) SELECT COUNT(*) AS total FROM '
+                   f'(SELECT {key_sql} FROM source WHERE {valid} GROUP BY {key_sql})')
+    direction = order_by.split()[1].rstrip(',')
+    joins = ' AND '.join(f'r.{key} IS g.{key}' for key in keys)
+    page_query = (
+        f'WITH source AS ({source}), '
+        f'ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY sort_value {direction}, history_rowid ASC) AS position FROM source), '
+        f'groups AS (SELECT {key_sql}, MIN(position) AS first_position FROM ranked WHERE {valid} GROUP BY {key_sql}), '
+        'selected_groups AS (SELECT * FROM groups ORDER BY first_position LIMIT ? OFFSET ?) '
+        f'SELECT h.rowid, h.* FROM ranked r JOIN selected_groups g ON {joins} '
+        'JOIN history h ON h.rowid = r.history_rowid ORDER BY g.first_position, r.position'
+    )
+    totals, result = database.mass_action([
+        [count_query, source_params], [page_query, source_params + [limit, offset]],
+    ], fetchall=True)
+    return result, totals[0]['total']

@@ -99,7 +99,7 @@ async def test_history_unknown_provider_uses_missing_icon_in_both_layouts(
     series = create_tvshow(indexerid=123)
     row = history_row(series, SNATCHED, 'Nyaa SI', 1)
     monkeypatch.setattr(Series, 'find_by_identifier', classmethod(lambda cls, identifier: None))
-    monkeypatch.setattr(db, 'DBConnection', lambda: Mock(select=Mock(return_value=[row])))
+    monkeypatch.setattr(db, 'DBConnection', lambda: Mock(select=Mock(return_value=[row]), mass_action=Mock(return_value=[[{'total': 1}], [row]])))
 
     url = create_url('/history', compact='true') if compact else create_url('/history')
     response = await http_client.fetch(url, **auth_headers)

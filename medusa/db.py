@@ -219,6 +219,8 @@ class DBConnection(object):
             self._set_row_factory()
             while attempt < 5:
                 try:
+                    if fetchall:
+                        self.connection.execute('BEGIN')
                     for qu in querylist:
                         if len(qu) == 1:
                             if logTransaction:

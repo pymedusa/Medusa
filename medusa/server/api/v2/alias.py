@@ -39,16 +39,16 @@ class AliasHandler(BaseRequestHandler):
             sql_where.append('exception_id')
             params += [identifier]
         else:
-            series_slug = self.get_query_argument('series', None)
+            series_slug = self.get_argument('series', None)
             series_identifier = SeriesIdentifier.from_slug(series_slug)
 
             if series_slug and not series_identifier:
                 return self._bad_request('Invalid series')
 
-            season = self._parse(self.get_query_argument('season', None))
-            exception_type = self.get_query_argument('type', None)
-            episode_search_template = self.get_query_argument('episodetemplate', None)
-            season_search_template = self.get_query_argument('episodetemplate', None)
+            season = self._parse(self.get_argument('season', None))
+            exception_type = self.get_argument('type', None)
+            episode_search_template = self.get_argument('episodetemplate', None)
+            season_search_template = self.get_argument('episodetemplate', None)
 
             if exception_type and exception_type not in ('local', ):
                 return self._bad_request('Invalid type')
@@ -77,6 +77,17 @@ class AliasHandler(BaseRequestHandler):
         if sql_where:
             sql_base += ' WHERE ' + ' AND '.join([where + ' = ? ' for where in sql_where])
 
+        total = None
+        ordering = self._get_sort(default='id') if identifier is None else None
+        # Only the numeric identity is directly equivalent to the serialized
+        # sort key. Computed/nullable fields retain the existing Python path.
+        if identifier is None and (not ordering or all(field == 'id' for field, _ in ordering)):
+            page, limit = self._get_page(), self._get_limit()
+            sql_from = sql_base[sql_base.index('FROM scene_exceptions'):]
+            total = main_db_con.select('SELECT COUNT(*) AS total ' + sql_from, params)[0]['total']
+            order_by = ', '.join('exception_id ' + ('DESC' if reverse else 'ASC') for _, reverse in ordering or [])
+            sql_base += ' ORDER BY ' + (order_by or 'rowid ASC') + ' LIMIT ? OFFSET ?'
+            params += [limit, (page - 1) * limit]
         sql_results = main_db_con.select(sql_base, params)
 
         data = []
@@ -90,7 +101,7 @@ class AliasHandler(BaseRequestHandler):
             data.append(d)
 
         if not identifier:
-            return self._paginate(data, sort='id')
+            return self._paginate(data, sort='id', total=total)
 
         if not data:
             return self._not_found('Alias not found')
