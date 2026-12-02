@@ -2970,12 +2970,25 @@ class FrenchBroadcastEpisodeMarkers(Rule):
         season_n, episode_n = first_value('season'), first_value('episode')
         if season_n is None or episode_n is None:
             return None
-        # Ordinary seasons and explicit year-numbered seasons (S2022E04) are
-        # both authoritative. Only refuse values outside those ranges so a
-        # broadcast comma/bis marker cannot replace them.
-        if 1 <= season_n <= 50 or season_n >= 1900:
+        # Ordinary seasons, season-zero specials (S00E04) and explicit
+        # year-numbered seasons (S2022E04) are all authoritative. Only refuse
+        # values outside those ranges so a broadcast comma/bis marker cannot
+        # replace them.
+        if 0 <= season_n <= 50 or season_n >= 1900:
             return season_n, episode_n
         return None
+
+    @staticmethod
+    def _explicit_episode_count(matches, start, end):
+        """Count the explicit SxxExx episode numbers of a span."""
+        numbers = set()
+        for match in matches.range(
+            start, end,
+            predicate=lambda m: m.name == 'episode' and 'SxxExx' in (m.tags or []),
+        ):
+            values = match.value if isinstance(match.value, list) else [match.value]
+            numbers.update(value for value in values if isinstance(value, int))
+        return len(numbers)
 
     def enabled(self, context):
         """Apply broadcast heuristics only during contextual manual parsing."""
@@ -2996,6 +3009,10 @@ class FrenchBroadcastEpisodeMarkers(Rule):
             # A valid SxxExx pair stays authoritative: a bis / comma marker may only
             # restate it (S03E03 ... 3x03bis), never replace it (S03E04 ... 1, 2).
             explicit_pair = self._explicit_pair(matches, start, end)
+            # A multi-episode SxxExx (S01E02E03) is never rewritten: the
+            # marker could restate one episode only and drop the others.
+            if explicit_pair is not None and self._explicit_episode_count(matches, start, end) > 1:
+                continue
             # Prefer explicit markers over compact codes.
             match = self.bis_pattern.search(chunk)
             if match and explicit_pair in (None, (int(match.group(1)), int(match.group(2)))):
@@ -3022,7 +3039,7 @@ class FrenchBroadcastEpisodeMarkers(Rule):
             season_val = existing_season.value if existing_season else None
             if isinstance(season_val, list):
                 season_val = season_val[0] if season_val else None
-            if existing_episode and season_val and 1 <= int(season_val) <= 50:
+            if explicit_pair is not None or (existing_episode and season_val and 1 <= int(season_val) <= 50):
                 continue
             match = self.compact_pattern.search(chunk)
             if match:

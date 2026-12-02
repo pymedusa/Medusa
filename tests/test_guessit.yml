@@ -4899,6 +4899,25 @@
   container: avi
   type: episode
 
+# Broadcast markers never replace multi-episode or season-zero SxxExx
+? Show Name S01E02E03 - 1x02bis - Episode Title.mkv
+: options: {contextual_manual: true}
+  title: Show Name
+  season: 1
+  episode: [2, 3]
+  episode_title: 1x02bis - Episode Title
+  container: mkv
+  type: episode
+
+? Show Name S00E04 - 11, 10 - Episode Title.mkv
+: options: {contextual_manual: true}
+  title: Show Name
+  season: 0
+  episode: 4
+  episode_title: 11, 10 - Episode Title
+  container: mkv
+  type: episode
+
 # French broadcast markers: NxNNbis, N, N, NNN, dash title, Fr5
 ? Show Name - 3x03bis - Place - Episode Title (extended to 75 minutes, aired 9-04-2016).mp4
 : options: {contextual_manual: true}
