@@ -913,6 +913,53 @@ class Series(TV):
 
         return ep_list
 
+    def get_episode_page(self, season=None, limit=None, offset=0, reverse=False):
+        """Read API records without retaining new episodes in the worker cache.
+
+        Existing cached objects are copied so an active job's in-memory state is
+        preserved without attaching request-local relationships to its cache.
+        A limit requests database pagination in air-date order; None loads rows in season/episode order for the API's other stable sorts.
+        """
+        database = db.DBConnection()
+        where = 'indexer = ? AND showid = ?'
+        args = [self.indexer, self.series_id]
+        if season is not None:
+            where += ' AND season = ?'
+            args.append(season)
+        total = database.select('SELECT COUNT(*) AS total FROM tv_episodes WHERE ' + where, args)[0]['total']
+        query = 'SELECT * FROM tv_episodes WHERE ' + where
+        if limit is None:
+            query += ' ORDER BY season, episode'
+        else:
+            query += ' ORDER BY airdate ' + ('DESC' if reverse else 'ASC') + ', season, episode LIMIT ? OFFSET ?'
+            args = args + [limit, offset]
+        rows = database.select(query, args)
+        # This request-local map also shares objects for multi-episode files.
+        loaded = {}
+
+        def hydrate(row):
+            key = (row['season'], row['episode'])
+            if key not in loaded:
+                cached = self.episodes.get(key[0], {}).get(key[1])
+                loaded[key] = copy.copy(cached) if cached is not None else Episode(self, *key, db_row=row)
+            return loaded[key]
+
+        episodes = [hydrate(row) for row in rows]
+        related_files = {}
+        for episode in episodes:
+            related = []
+            if episode.location:
+                key = (episode.season, episode.location)
+                if key not in related_files:
+                    related_rows = database.select(
+                        'SELECT * FROM tv_episodes WHERE indexer = ? AND showid = ? '
+                        'AND season = ? AND location = ? ORDER BY episode',
+                        [self.indexer, self.series_id, *key])
+                    related_files[key] = [hydrate(row) for row in related_rows]
+                related = [other for other in related_files[key] if other.episode != episode.episode]
+            episode.related_episodes = related
+        return episodes, total
+
     def get_episode(self, season=None, episode=None, filepath=None, no_create=False, absolute_number=None,
                     air_date=None, should_cache=True):
         """Return TVEpisode given the specified filter.
