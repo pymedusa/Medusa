@@ -1499,7 +1499,7 @@ class Episode(TV):
                 # Every record in the transaction is durable before any is marked clean.
                 for episode in dirty:
                     episode.reset_dirty()
-                events = [episode.to_json() for episode in dirty]
+                events = [episode.to_json() for episode in dirty] if ws.clients else []
             for event in events:
                 ws.Message('episodeUpdated', event).push()
 

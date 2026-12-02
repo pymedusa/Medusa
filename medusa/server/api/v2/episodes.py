@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from itertools import islice
 
 from medusa.helper.exceptions import EpisodeDeletedException
 from medusa.logger.adapters.style import BraceAdapter
@@ -13,6 +14,8 @@ from medusa.server.api.v2.base import (
     iter_nested_items,
     set_nested_value,
 )
+from medusa.server.api.v2.episode_ordering import episode_order_by
+from medusa.server.api.v2.episode_patching import resolve_patch_batch
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier
@@ -57,8 +60,17 @@ class EpisodeHandler(BaseRequestHandler):
         if not episode_slug:
             detailed = self._parse_boolean(self.get_argument('detailed', default=False))
             season = self._parse(self.get_argument('season', None), int)
-            data = [e.to_json(detailed=detailed) for e in series.get_all_episodes(season=season)]
-            return self._paginate(data, sort='airDate')
+            # Page common database-backed sorts before hydrating/serializing.
+            # Computed fields and live worker objects retain Python ordering.
+            order = self._get_sort(default='airDate')
+            page, limit = self._get_page(), self._get_limit()
+            order_by = episode_order_by(series, season, order)
+            paged = order_by is not None
+            episodes, total = series.get_episode_page(
+                season=season, limit=limit if paged else None,
+                offset=(page - 1) * limit, order_by=order_by)
+            data = [episode.to_json(detailed=detailed) for episode in episodes]
+            return self._paginate(data, sort='airDate', total=total if paged else None)
 
         episode_number = EpisodeNumber.from_slug(episode_slug)
         if not episode_number:
@@ -112,26 +124,25 @@ class EpisodeHandler(BaseRequestHandler):
         return self._ok(data=accepted)
 
     def _patch_multi(self, series, request_data):
-        """Patch multiple episodes."""
+        """Hydrate and persist at most 100 episode edits per transaction."""
         statuses = {}
-
-        for slug, data in iteritems(request_data):
-            episode_number = EpisodeNumber.from_slug(slug)
-            if not episode_number:
-                statuses[slug] = {'status': 400}
-                continue
-
-            episode = Episode.find_by_series_and_episode(series, episode_number)
-            if not episode:
-                statuses[slug] = {'status': 404}
-                continue
-
-            self._patch_episode(episode, data)
-
-            # Save patched attributes in db.
-            episode.save_to_db()
-
-            statuses[slug] = {'status': 200}
+        remaining = iteritems(request_data)
+        while True:
+            entries = list(islice(remaining, 100))
+            if not entries:
+                break
+            episodes, errors = resolve_patch_batch(series, entries)
+            for slug, data in entries:
+                if slug in errors:
+                    statuses[slug] = {'status': errors[slug]}
+                    continue
+                episode = episodes[slug]
+                with episode.lock:
+                    self._patch_episode(episode, data)
+                statuses[slug] = {'status': 200}
+            # Successful chunks remain committed if a later chunk fails; the
+            # failing chunk retains dirty objects and publishes no events.
+            Episode.save_many(list(episodes.values()))
 
         return self._multi_status(data=statuses)
 

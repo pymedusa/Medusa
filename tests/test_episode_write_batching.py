@@ -74,6 +74,7 @@ def episode_writer(monkeypatch, create_tvshow):
         return SimpleNamespace(push=lambda: None)
 
     monkeypatch.setattr('medusa.tv.episode.ws.Message', publish)
+    monkeypatch.setattr('medusa.tv.episode.ws.clients', [object()])
     yield show, database, events, numbering
     database.connection.close()
 
@@ -205,3 +206,13 @@ def test_indexer_load_does_not_hold_lock_around_file_quality_inspection(episode_
     monkeypatch.setattr(Episode, 'update_status_quality', update_quality)
     show.load_episodes_from_indexer(tvapi=metadata(1))
     assert database.connection.execute('SELECT name FROM tv_episodes').fetchone()['name'] == 'Quality inspected'
+
+
+def test_unobserved_batch_writes_skip_payloads(episode_writer, monkeypatch):
+    """Persist a batch without constructing events for an absent UI."""
+    show, database, events, _ = episode_writer
+    monkeypatch.setattr('medusa.tv.episode.ws.clients', [])
+    monkeypatch.setattr(Episode, 'to_json', Mock(side_effect=AssertionError('Unused payload')))
+    show.load_episodes_from_indexer(tvapi=metadata(2))
+    assert database.connection.execute('SELECT COUNT(*) FROM tv_episodes').fetchone()[0] == 2
+    assert not events
