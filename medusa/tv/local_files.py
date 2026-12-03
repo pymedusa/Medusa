@@ -11,6 +11,7 @@ from medusa.cache import cache
 from medusa.common import ARCHIVED, DOWNLOADED, IGNORED, Quality, SKIPPED, SNATCHED, SNATCHED_BEST, SNATCHED_PROPER, WANTED
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_parser.rules import default_api
+from medusa.tv import series as tv_series
 
 log = BraceAdapter(logging.getLogger(__name__))
 MISSING_DIRECTORY = (None, None, None, None)
@@ -230,7 +231,7 @@ def _write_changes(connection, series, changes):
         ])
 
     try:
-        results = connection.mass_action(queries, expected_rowcount=1)
+        results = tv_series.commit_episode_changes(connection, queries, [series], expected_rowcount=1)
     except db.StaleRecordError:
         return False
     if len(results) != len(changes):

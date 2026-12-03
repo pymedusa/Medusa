@@ -6,6 +6,7 @@ import errno
 import os
 import shutil
 import stat
+from functools import partial
 
 from medusa import helpers
 from medusa.helper.exceptions import EpisodePostProcessingFailedException
@@ -53,9 +54,11 @@ def test_partial_copy_stops_post_processing(tmp_path, monkeypatch, method):
             destination_file.write(source_file.read(4))
         raise OSError(errno.EBADF, 'Bad file descriptor')
 
-    monkeypatch.setattr(shutil, 'copyfile', fail_after_partial_copy)
     if method == 'move':
-        monkeypatch.setattr(shutil, 'move', Mock(side_effect=OSError(errno.EXDEV, 'Cross-device link')))
+        monkeypatch.setattr(os, 'rename', Mock(side_effect=OSError(errno.EXDEV, 'Cross-device link')))
+        monkeypatch.setattr(shutil, 'move', partial(shutil.move, copy_function=fail_after_partial_copy))
+    else:
+        monkeypatch.setattr(shutil, 'copyfile', fail_after_partial_copy)
     chmod = Mock()
     monkeypatch.setattr(helpers, 'chmod_as_parent', chmod)
     processor = PostProcessor(str(source), process_method=method)
@@ -77,7 +80,7 @@ def test_successful_copy_and_fallback_move(tmp_path, monkeypatch, method):
     source.chmod(0o640)
     source_mode = stat.S_IMODE(source.stat().st_mode)
     if method == 'move':
-        monkeypatch.setattr(shutil, 'move', Mock(side_effect=OSError(errno.EXDEV, 'Cross-device link')))
+        monkeypatch.setattr(os, 'rename', Mock(side_effect=OSError(errno.EXDEV, 'Cross-device link')))
         helpers.move_file(str(source), str(destination))
     else:
         helpers.copy_file(str(source), str(destination))
