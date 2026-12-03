@@ -337,3 +337,54 @@ def test_nightly_weekly_batch_starts_without_daytime_delay(nightly_updater, monk
     queue.current_item.start.assert_called_once_with()
     assert queue.current_item.local_only is True
     assert queue.current_item.priority == QueuePriorities.LOW
+
+
+@pytest.mark.parametrize('response', [{}, None, [], {29713007: None}, {29713007: 'invalid'}, {999: [1]}, IndexerUnavailable('offline')])
+def test_bad_season_response_does_not_stop_other_shows(nightly_updater, response):
+    """Continue metadata updates and file rescans after a missing or failed season lookup."""
+    updater, indexer, _, queue = nightly_updater
+    missing, healthy = make_show(29713007), make_show(2)
+    app.showList = [missing, healthy]
+    indexer.get_last_updated_series.return_value = [29713007, 2]
+    indexer.get_last_updated_seasons.side_effect = [response, {2: [1]}]
+
+    updater.run()
+
+    updates = [item for item in queue.queue if item.action_id in (ShowQueueActions.UPDATE, ShowQueueActions.SEASON_UPDATE)]
+    assert len(updates) == 1
+    assert updates[0].show is healthy
+    assert updates[0].action_id == ShowQueueActions.SEASON_UPDATE
+    assert any(item.show is missing and item.action_id == ShowQueueActions.REFRESH and item.local_only for item in queue.queue)
+    assert indexer.get_last_updated_seasons.call_count == 2
+    show_updater.logger.warning.assert_called()
+    assert updater.amActive is False
+
+
+def test_missing_season_result_does_not_advance_update_cache(nightly_updater):
+    """A failed lookup remains eligible for a later metadata update."""
+    updater, indexer, _, queue = nightly_updater
+    app.showList = [make_show(29713007)]
+    indexer.get_last_updated_series.return_value = [29713007]
+    indexer.get_last_updated_seasons.return_value = {}
+
+    updater.run()
+
+    updater.update_cache.set_last_indexer_update.assert_not_called()
+    assert len(queue.queue) == 1
+    assert queue.queue[0].action_id == ShowQueueActions.REFRESH
+    assert queue.queue[0].local_only
+    assert updater.amActive is False
+
+
+def test_unexpected_failure_resets_active_state(nightly_updater, monkeypatch):
+    """Reset the active flag even if an unrelated operation aborts a run."""
+    updater, _, _, _ = nightly_updater
+
+    def fail():
+        assert updater.amActive is True
+        raise RuntimeError('timezone update failed')
+
+    monkeypatch.setattr(show_updater.network_timezones, 'update_network_dict', fail)
+    with pytest.raises(RuntimeError, match='timezone update failed'):
+        updater.run()
+    assert updater.amActive is False
