@@ -26,6 +26,7 @@ import zipfile
 from builtins import chr
 from builtins import str
 from itertools import cycle
+from pathlib import Path
 from xml.etree import ElementTree
 
 from cachecontrol import CacheControlAdapter
@@ -472,54 +473,43 @@ def reflink_file(src_file, dest_file):
 
 
 def make_dirs(path):
-    """Create any folders that are missing and assigns them the permissions of their parents.
+    """Ensure the directory exists. Return False if creation or setup fails.
 
-    :param path:
-    :rtype path: str
+    On POSIX, inherit permissions and notify Synology for each directory we create.
     """
-    log.debug(u'Checking if the path {path} already exists', {'path': path})
+    if os.path.isdir(path):
+        return True
 
-    if not os.path.isdir(path):
-        # Windows, create all missing folders
-        if os.name == 'nt' or os.name == 'ce':
+    directory = path
+    try:
+        if os.name in ('nt', 'ce'):
+            log.debug('Creating directory {path}', {'path': path})
+            os.makedirs(path, exist_ok=True)
+            return True
+
+        from medusa import notifiers
+
+        destination = Path(path).absolute()
+        missing = [str(destination)]
+        for parent in destination.parents:
+            if os.path.isdir(parent):
+                break
+            missing.append(str(parent))
+
+        for directory in reversed(missing):
+            log.debug('Creating directory {path}', {'path': directory})
             try:
-                log.debug(u"Folder {path} didn't exist, creating it",
-                          {'path': path})
-                os.makedirs(path)
-            except (OSError, IOError) as msg:
-                log.error(u'Failed creating {path} : {error!r}',
-                          {'path': path, 'error': msg})
-                return False
-
-        # not Windows, create all missing folders and set permissions
-        else:
-            sofar = ''
-            folder_list = path.split(os.path.sep)
-
-            # look through each subfolder and make sure they all exist
-            for cur_folder in folder_list:
-                sofar += cur_folder + os.path.sep
-
-                # if it exists then just keep walking down the line
-                if os.path.isdir(sofar):
+                os.mkdir(directory)
+            except FileExistsError:
+                if os.path.isdir(directory):
                     continue
+                raise
 
-                try:
-                    log.debug(u"Folder {path} didn't exist, creating it",
-                              {'path': sofar})
-                    os.mkdir(sofar)
-                    # use normpath to remove end separator,
-                    # otherwise checks permissions against itself
-                    chmod_as_parent(os.path.normpath(sofar))
-
-                    # do the library update for synoindex
-                    from medusa import notifiers
-                    notifiers.synoindex_notifier.addFolder(sofar)
-                except (OSError, IOError) as msg:
-                    log.error(u'Failed creating {path} : {error!r}',
-                              {'path': sofar, 'error': msg})
-                    return False
-
+            chmod_as_parent(directory)
+            notifiers.synoindex_notifier.addFolder(directory)
+    except OSError as error:
+        log.error('Failed creating {path} : {error!r}', {'path': directory, 'error': error})
+        return False
     return True
 
 
