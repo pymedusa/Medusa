@@ -151,9 +151,8 @@ def test_rename_associated_file(p, create_dir, monkeypatch):
     ('unknown.hi.srt', 'hi.srt'),
     ('unknown.sdh.srt', 'sdh.srt'),
 ])
-def test_subtitle_language_and_hearing_impaired_suffix(suffix, expected, monkeypatch):
+def test_subtitle_language_and_hearing_impaired_suffix(suffix, expected):
     """Preserve accessibility markers without confusing them with language codes."""
-    monkeypatch.setattr(app, 'SUBTITLES_DIR', '')
     result = Sut.rename_associated_file('library', 'Episode', 'Release.' + suffix)
     assert result == os.path.join('library', 'Episode.' + expected)
 
@@ -162,10 +161,10 @@ def test_subtitle_language_and_hearing_impaired_suffix(suffix, expected, monkeyp
     ('en.hi.srt', 'en.hi.srt'),
     ('EN.HI.srt', 'en.hi.srt'),
     ('PT_BR.SDH.srt', 'pt-BR.sdh.srt'),
+    ('EN.HI.srt.Part.EN.HI.srt', 'EN.HI.srt.Part.en.hi.srt'),
 ])
-def test_hearing_impaired_suffix_without_renaming(suffix, expected, monkeypatch):
+def test_hearing_impaired_suffix_without_renaming(suffix, expected):
     """Normalize the complete subtitle suffix while retaining the release name."""
-    monkeypatch.setattr(app, 'SUBTITLES_DIR', '')
     result = Sut.rename_associated_file('library', None, 'Release.' + suffix)
     assert result == os.path.join('library', 'Release.' + expected)
 
@@ -180,11 +179,11 @@ def test_copy_subtitles_preserves_languages_and_variants(tmp_path, monkeypatch, 
     target = tmp_path / 'library'
     source.mkdir()
     target.mkdir()
-    video = source / 'Release.mkv'
+    video = source / 'Release.it.mkv'
     video.write_bytes(b'video')
-    suffixes = ['en.srt', 'en.hi.srt', 'en.sdh.srt', 'hi.srt', 'sdh.srt']
+    suffixes = ['en.srt', 'en.hi.srt', 'en.sdh.srt', 'hi.srt', 'sdh.srt', 'it.hi.srt']
     for suffix in suffixes:
-        (source / ('Release.' + suffix)).write_text(suffix)
+        (source / (video.stem + '.' + suffix)).write_text(suffix)
 
     processor = Sut(str(video))
     processor._combined_file_operation(str(video), str(target), 'Episode',
