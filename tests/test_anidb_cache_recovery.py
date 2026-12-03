@@ -25,7 +25,6 @@ def configure_anidb(tmp_path, monkeypatch):
     """Configure the region captured by the real AniDB function decorators."""
     region = anidb.anidb_cache
     monkeypatch.setattr(region, '__dict__', region.__dict__.copy())
-    monkeypatch.setattr(cache, 'anidb_cache', region)
     monkeypatch.setattr(cache, 'log', Mock())
     monkeypatch.setattr(app, 'CACHE_DIR', str(tmp_path))
     filename = tmp_path / 'anidb.dbm'
@@ -146,24 +145,29 @@ def test_memory_fallback_honors_expiration(configure_anidb, monkeypatch):
     assert creator.call_count == 2
 
 
-@pytest.mark.parametrize('operation', ['get_serialized_multi', 'set_serialized_multi', 'delete', 'delete_multi'])
-def test_batch_and_invalidation_recovery(configure_anidb, monkeypatch, operation):
-    """All backend entry points remain usable after a storage failure."""
+def test_failed_batch_write_retains_all_values(configure_anidb, monkeypatch):
+    """Keep the entire batch in memory if DBM saves only the first entry."""
+    _, configure = configure_anidb
+    region = configure()
+
+    def write_first_then_fail(backend, mapping):
+        backend.set_serialized('one', mapping['one'])
+        raise OSError(errno.ENOTTY, 'Not a tty')
+
+    monkeypatch.setattr(DBMBackend, 'set_serialized_multi', write_first_then_fail)
+    region.set_multi({'one': 1, 'two': 2})
+    assert region.get_multi(['one', 'two']) == [1, 2]
+    cache.log.warning.assert_called_once()
+
+
+@pytest.mark.parametrize('operation, target', [('delete', 'one'), ('delete_multi', ['one', 'two'])])
+def test_invalidation_recovery(configure_anidb, monkeypatch, operation, target):
+    """Subsequent writes and invalidations use memory after a DBM delete fails."""
     _, configure = configure_anidb
     region = configure()
     region.set_multi({'one': 1, 'two': 2})
-    # DBM batch reads delegate to get_serialized, unlike batch writes/deletes.
-    method = 'get_serialized' if operation == 'get_serialized_multi' else operation
-    monkeypatch.setattr(DBMBackend, method, Mock(side_effect=OSError(errno.ENOTTY, 'Not a tty')))
-    if operation == 'get_serialized_multi':
-        assert region.get_multi(['one', 'two']) == [NO_VALUE, NO_VALUE]
-    elif operation == 'set_serialized_multi':
-        region.set_multi({'one': 3, 'two': 4})
-        assert region.get_multi(['one', 'two']) == [3, 4]
-    elif operation == 'delete':
-        region.delete('one')
-    else:
-        region.delete_multi(['one', 'two'])
+    monkeypatch.setattr(DBMBackend, operation, Mock(side_effect=OSError(errno.ENOTTY, 'Not a tty')))
+    getattr(region, operation)(target)
 
     region.set_multi({'new': 5, 'other': 6})
     region.delete('new')
@@ -191,6 +195,42 @@ def test_initial_creation_failure_uses_memory(configure_anidb, monkeypatch):
     region = configure()
     region.set('key', ['value'])
     assert region.get('key') == ['value']
+    cache.log.warning.assert_called_once()
+
+
+def test_dbm_header_read_failure_uses_memory(configure_anidb, monkeypatch, logger, read_loglines):
+    """DBM format detection can fail before the persistent backend is constructed."""
+    filename, configure = configure_anidb
+    error = OSError(errno.EIO, 'Cannot read header')
+    monkeypatch.setattr(cache, 'log', logger)
+    monkeypatch.setattr(cache.dbm, 'whichdb', Mock(side_effect=error))
+
+    region = configure()
+    result = ['cached']
+    region.set('key', result)
+    result.clear()
+    assert region.get('key') == ['cached']
+    warning, = read_loglines
+    assert warning.level_name == 'WARNING'
+    assert str(filename) in warning.message
+    assert str(error) in warning.message
+
+
+@pytest.mark.parametrize('failed_key', ['first', 'second'])
+def test_failed_batch_read_retries_all_keys_in_memory(configure_anidb, monkeypatch, failed_key):
+    """A batch that switches backend must read all its results from that backend."""
+    _, configure = configure_anidb
+    region = configure()
+    region.set('first', 1)
+    read = DBMBackend.get_serialized
+
+    def fail_on_key(backend, key):
+        if key == failed_key:
+            raise OSError(errno.EIO, 'Cannot read key')
+        return read(backend, key)
+
+    monkeypatch.setattr(DBMBackend, 'get_serialized', fail_on_key)
+    assert region.get_multi(['first', 'second']) == [NO_VALUE, NO_VALUE]
     cache.log.warning.assert_called_once()
 
 
