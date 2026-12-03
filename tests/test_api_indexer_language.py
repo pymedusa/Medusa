@@ -1,12 +1,12 @@
 # coding=utf-8
 """Regression tests for the language used by legacy API searches and imports."""
 
-import os
 from types import SimpleNamespace
 
 from medusa import app
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import INDEXER_TVDBV2, indexerConfig, init_config
+from medusa.indexers.exceptions import IndexerShowNotFoundInLanguage
 from medusa.queues import show_queue
 from medusa.server.api.v1 import core
 
@@ -21,13 +21,10 @@ def indexer_lookup(monkeypatch):
     monkeypatch.setattr(app, 'INDEXER_DEFAULT_LANGUAGE', 'de')
     monkeypatch.setattr(app, 'CACHE_DIR', '')
     monkeypatch.setattr(app, 'PROXY_SETTING', '')
-    monkeypatch.setitem(init_config, 'valid_languages', list(init_config['valid_languages']))
 
     def make_client(**options):
         data = {'id': 123, 'seriesname': 'Example ' + options['language'], 'firstaired': '2020-01-01'}
-        client = MagicMock()
-        client.__getitem__.side_effect = lambda key: SimpleNamespace(data=data) if isinstance(key, int) else [data]
-        return client
+        return {123: SimpleNamespace(data=data), 'Example': [data]}
 
     factory = Mock(side_effect=make_client)
     monkeypatch.setattr(indexerApi, 'indexer', factory)
@@ -43,21 +40,45 @@ def indexer_lookup(monkeypatch):
 def test_search_uses_selected_language(indexer_lookup, monkeypatch, default, requested, expected, lookup, command):
     """Use configured defaults and explicit overrides for both ID and name searches."""
     monkeypatch.setattr(app, 'INDEXER_DEFAULT_LANGUAGE', default)
-    params = {'tvdbid': 123 if lookup == 'id' else 0}
-    if lookup == 'name':
-        params['name'] = 'Example'
+    id_param = 'tvdbid' if command is core.CMD_SearchTVDB else 'indexerid'
+    params = {id_param: 123} if lookup == 'id' else {'name': 'Example'}
     if requested is not None:
         params['lang'] = requested
 
     response = command([], params).run()
 
     assert response['result'] == 'success'
-    assert response['data']['results'][0]['name'] == 'Example ' + expected
+    expected_indexers = list(indexerApi().indexers) if command is core.CMD_SearchIndexers and lookup == 'name' else [INDEXER_TVDBV2]
+    assert response['data']['results'] == [
+        {core.INDEXER_IDS[indexer]: 123, 'indexer': indexer, 'name': 'Example ' + expected, 'first_aired': '2020-01-01'}
+        for indexer in expected_indexers
+    ]
     assert response['data']['langid'] == init_config['langabbv_to_id'][expected]
-    indexer_lookup.assert_called_once()
-    assert indexer_lookup.call_args.kwargs['language'] == expected
+    assert [call.kwargs['language'] for call in indexer_lookup.call_args_list] == [expected] * len(expected_indexers)
     # A per-request choice must not overwrite shared indexer defaults.
     assert all(config['api_params']['language'] == 'en' for config in indexerConfig.values())
+
+
+def test_name_search_decodes_utf8_bytes(indexer_lookup):
+    title = 'Löwenzahn'
+    indexer_lookup.side_effect = [{title: []}]
+
+    response = core.CMD_SearchTVDB([], {'name': title.encode('utf-8')}).run()
+
+    assert response['result'] == 'success'
+
+
+def test_missing_translation_returns_no_id_match(indexer_lookup):
+    client = MagicMock()
+    client.__getitem__.side_effect = IndexerShowNotFoundInLanguage('No German title', 'de')
+    indexer_lookup.side_effect = None
+    indexer_lookup.return_value = client
+
+    response = core.CMD_SearchTVDB([], {'tvdbid': 123}).run()
+
+    assert response['result'] == 'success'
+    assert response['data'] == {'results': [], 'langid': init_config['langabbv_to_id']['de']}
+    client.__getitem__.assert_called_once_with(123)
 
 
 @pytest.mark.parametrize('command,requested,expected', [
@@ -73,22 +94,25 @@ def test_import_uses_same_language_for_lookup_and_queue(
     monkeypatch.setattr(app, 'showList', [])
     monkeypatch.setattr(app, 'ADD_SHOWS_WO_DIR', True)
     monkeypatch.setattr(app, 'QUALITY_DEFAULT', 0)
-    queue = show_queue.ShowQueue.__new__(show_queue.ShowQueue)
-    queue.add_item = Mock()
-    queued_item = Mock()
-    monkeypatch.setattr(show_queue, 'QueueItemAdd', queued_item)
+    queue = show_queue.ShowQueue()
     monkeypatch.setattr(app, 'show_queue_scheduler', SimpleNamespace(action=queue))
     params = {'tvdbid': 123, 'location': str(tmp_path)}
     if requested is not None:
         params['lang'] = requested
 
+    # A settings change during the indexer request applies to the next import.
+    make_client = indexer_lookup.side_effect
+
+    def lookup(**options):
+        monkeypatch.setattr(app, 'INDEXER_DEFAULT_LANGUAGE', 'es')
+        return make_client(**options)
+
+    indexer_lookup.side_effect = lookup
     response = command([], params).run()
 
     assert response['result'] == 'success'
     assert response['data']['name'] == 'Example ' + expected
     assert indexer_lookup.call_args.kwargs['language'] == expected
-    queued_item.assert_called_once()
-    assert queued_item.call_args.kwargs['lang'] == expected
-    path = str(tmp_path) if command is core.CMD_ShowAddExisting else os.path.join(str(tmp_path), 'Example ' + expected)
-    assert queued_item.call_args.args == (INDEXER_TVDBV2, 123, path)
-    queue.add_item.assert_called_once_with(queued_item.return_value)
+    item, = queue.queue
+    path = tmp_path if command is core.CMD_ShowAddExisting else tmp_path / ('Example ' + expected)
+    assert (item.indexer, item.indexer_id, item.show_dir, item.lang) == (INDEXER_TVDBV2, 123, str(path), expected)
