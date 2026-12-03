@@ -58,7 +58,7 @@ def result():
     provider = Mock(name='provider')
     provider.name = 'test'
     provider.provider_type = 'torrent'
-    provider.seed_ratio.return_value = -1
+    provider.seed_ratio = None
     item = TorrentSearchResult(provider, None)
     item.name = 'Example.S01E01'
     item.hash = HASH
