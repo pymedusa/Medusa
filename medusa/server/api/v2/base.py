@@ -328,10 +328,12 @@ class BaseRequestHandler(RequestHandler):
         except ValueError:
             self._raise_bad_request_error('Invalid limit parameter')
 
-    def _paginate(self, data=None, data_generator=None, sort=None, headers={}):
+    def _paginate(self, data=None, data_generator=None, sort=None, headers=None, *, serialize=None, sort_keys=None):
         arg_page = self._get_page()
         arg_limit = self._get_limit()
 
+        if headers is None:
+            headers = {}
         headers.update({
             'X-Pagination-Page': arg_page,
             'X-Pagination-Limit': arg_limit
@@ -349,6 +351,11 @@ class BaseRequestHandler(RequestHandler):
             end = start + arg_limit
             results = data
             if arg_sort:
+                # Sorting by a field available only in the JSON needs the full representation.
+                if serialize and (not sort_keys or any(field not in sort_keys for field, _ in arg_sort)):
+                    results = [serialize(item) for item in results]
+                    serialize = None
+
                 # Compare to earliest datetime instead of None
                 def safe_compare(field, results):
                     if field == 'airDate' and results[field] is None:
@@ -357,7 +364,8 @@ class BaseRequestHandler(RequestHandler):
 
                 try:
                     for field, reverse in reversed(arg_sort):
-                        results = sorted(results, key=partial(safe_compare, field), reverse=reverse)
+                        key = sort_keys[field] if serialize else partial(safe_compare, field)
+                        results = sorted(results, key=key, reverse=reverse)
                 except KeyError:
                     return self._bad_request('Invalid sort query parameter')
 
@@ -393,6 +401,8 @@ class BaseRequestHandler(RequestHandler):
 
         self.set_header('Link', ', '.join(links))
 
+        if serialize:
+            results = [serialize(item) for item in results]
         return self._ok(data=results, headers=headers)
 
     @classmethod

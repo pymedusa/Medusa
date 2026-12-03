@@ -13,7 +13,7 @@ from medusa.helper.exceptions import EpisodePostProcessingFailedException
 from medusa.post_processor import PostProcessor
 from medusa.search import core
 from medusa.server.api.v2 import internal, search
-from medusa.tv.episode import Episode
+from medusa.tv.episode import Episode, RelativeNumber
 from medusa.tv.series import Series
 
 from mock.mock import Mock
@@ -139,6 +139,8 @@ def test_manual_status_batch_emits_each_show_after_commit(monkeypatch, recorded_
         assert {payload['series'] for _, payload in events[1:]} == {'tvdb123', 'tvdb124'}
         assert all(payload['status'] == WANTED for _, payload in events[1:])
         handler._ok.assert_called_once_with(data={'count': 2})
+    for show in series.values():
+        assert show.invalidate_prev_airdate.call_count == (0 if write_fails else 1)
 
 
 @pytest.mark.parametrize('write_fails', [False, True, 'uncommitted'])
@@ -152,19 +154,19 @@ def test_backlog_status_updates_follow_each_segment_commit(monkeypatch, recorded
     monkeypatch.setattr(app, 'forced_search_queue_scheduler', Mock())
     handler = Mock()
     handler._get_episode_segments.return_value = {1: [first], 2: [second]}
-    data = {'showSlug': 'tvdb123', 'episodes': ['s01e01', 's02e01']}
+    episode_numbers = [RelativeNumber(1, 1), RelativeNumber(2, 1)]
     if write_fails == 'uncommitted':
         database.mass_action.side_effect = lambda queries: []
-        search.SearchHandler._search_backlog(handler, data)
+        search.SearchHandler._search_backlog(handler, 'tvdb123', episode_numbers)
         assert events == []
     elif write_fails:
         database.mass_action.side_effect = OSError('write failed')
         with pytest.raises(OSError):
-            search.SearchHandler._search_backlog(handler, data)
+            search.SearchHandler._search_backlog(handler, 'tvdb123', episode_numbers)
         assert events == []
         app.forced_search_queue_scheduler.action.add_item.assert_not_called()
     else:
-        search.SearchHandler._search_backlog(handler, data)
+        search.SearchHandler._search_backlog(handler, 'tvdb123', episode_numbers)
         assert [event for event, _ in events] == ['commit', 'episodeUpdated', 'commit', 'episodeUpdated']
         assert [events[index][1]['season'] for index in (1, 3)] == [1, 2]
 
@@ -183,6 +185,7 @@ def test_single_episode_save_keeps_postcommit_notification(recorded_events, writ
     else:
         Episode.save_to_db(episode)
         assert [event for event, _ in events] == ['commit', 'episodeUpdated']
+    assert episode.series.invalidate_prev_airdate.call_count == (0 if write_fails else 1)
 
 
 @pytest.fixture

@@ -21,6 +21,7 @@ def runner(monkeypatch, caplog):
     monkeypatch.setattr(process_tv, 'log', CustomBraceAdapter(logging.getLogger('test.postprocess_directory')))
     caplog.set_level(logging.WARNING, logger='test.postprocess_directory')
     result = Mock(failed=False, output='Processing finished')
+    result.process.return_value = result.output
     factory = Mock(return_value=result)
     monkeypatch.setattr(process_tv, 'ProcessResult', factory)
     return processor, factory
