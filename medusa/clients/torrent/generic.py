@@ -238,6 +238,8 @@ class GenericClient(object):
         :return:
         :rtype: str or bool
         """
+        # Do not reuse a task ID from an earlier submission or a different client.
+        result.client_id = None
         # Sets per provider seed ratio
         result.ratio = result.provider.seed_ratio()
 
