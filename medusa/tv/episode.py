@@ -2024,68 +2024,36 @@ class Episode(TV):
             tv_series.commit_episode_changes(main_db_con, sql_l, [self.series])
 
     def airdate_modify_stamp(self):
-        """Make the modify date and time of a file reflect the series air date and time.
-
-        Note: Also called from post_processor
-        """
-        if not all([app.AIRDATE_EPISODES, self.airdate, self.location,
-                    self.series, self.series.airs, self.series.network]):
+        """Set file timestamps from a known air date and the configured timezone."""
+        if not app.AIRDATE_EPISODES or not self.airdate or not self.location:
+            return
+        if not self.series or not self.series.airs or not self.series.network:
             return
 
         try:
-            airdate_ordinal = self.airdate.toordinal()
-            if airdate_ordinal < 1:
+            ordinal = self.airdate.toordinal()
+            if ordinal == date.min.toordinal():
                 return
 
-            airdatetime = network_timezones.parse_date_time(airdate_ordinal, self.series.airs, self.series.network)
-
+            airtime = network_timezones.parse_date_time(ordinal, self.series.airs, self.series.network)
             if app.FILE_TIMESTAMP_TIMEZONE == 'local':
-                airdatetime = airdatetime.astimezone(network_timezones.app_timezone)
+                airtime = airtime.astimezone(network_timezones.app_timezone)
 
-            filemtime = datetime.fromtimestamp(
-                os.path.getmtime(self.location)).replace(tzinfo=network_timezones.app_timezone)
+            # The selected zone's wall-clock time is what the file should display.
+            timestamp = time.mktime(airtime.timetuple())
+            if os.path.getmtime(self.location) == timestamp:
+                return
 
-            if filemtime != airdatetime:
-                airdatetime = airdatetime.timetuple()
-                log.debug(
-                    '{id}: About to modify date of {location} to series air date {air_date}', {
-                        'id': self.series.series_id,
-                        'location': self.location,
-                        'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                    }
-                )
-                try:
-                    if helpers.touch_file(self.location, time.mktime(airdatetime)):
-                        log.info(
-                            '{id}: Changed modify date of {location} to series air date {air_date}', {
-                                'id': self.series.series_id,
-                                'location': os.path.basename(self.location),
-                                'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                            }
-                        )
-                    else:
-                        log.warning(
-                            '{id}: Unable to modify date of {location} to series air date {air_date}', {
-                                'id': self.series.series_id,
-                                'location': os.path.basename(self.location),
-                                'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                            }
-                        )
-                except Exception:
-                    log.warning(
-                        '{id}: Failed to modify date of {location} to series air date {air_date}', {
-                            'id': self.series.series_id,
-                            'location': os.path.basename(self.location),
-                            'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                        }
-                    )
+            details = {'id': self.series.series_id, 'location': self.location,
+                       'air_date': airtime.strftime('%b %d,%Y (%H:%M)')}
+            log.debug('{id}: About to modify date of {location} to series air date {air_date}', details)
+            if helpers.touch_file(self.location, timestamp):
+                log.info('{id}: Changed modify date of {location} to series air date {air_date}', details)
+            else:
+                log.warning('{id}: Unable to modify date of {location} to series air date {air_date}', details)
         except Exception:
-            log.warning(
-                '{id}: Failed to modify date of {location}', {
-                    'id': self.series.series_id,
-                    'location': os.path.basename(self.location),
-                }
-            )
+            log.warning('{id}: Failed to modify date of {location}',
+                        {'id': self.series.series_id, 'location': self.location})
 
     def update_status_quality(self, filepath):
         """Update the episode status and quality according to the file information.
