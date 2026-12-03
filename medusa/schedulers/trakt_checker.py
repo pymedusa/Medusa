@@ -77,7 +77,13 @@ class TraktChecker(object):
     def run(self, force=False):
         """Run Trakt Checker."""
         self.amActive = True
+        try:
+            self._run()
+        finally:
+            self.amActive = False
 
+    def _run(self):
+        """Perform the update while run manages the active state."""
         # add shows from Trakt watchlist
         if app.TRAKT_SYNC_WATCHLIST:
             self.todo_wanted = []  # its about to all get re-added
@@ -93,8 +99,6 @@ class TraktChecker(object):
                 self.sync_library()
             except (TraktException, RequestException, JSONDecodeError) as error:
                 log.exception('Trakt exception while running trakt_checker.\nError: {error}', {'error': error})
-
-        self.amActive = False
 
     def find_show(self, indexerid, indexer):
         """Find show in Trakt library."""
@@ -284,7 +288,7 @@ class TraktChecker(object):
             episodes = []
             show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
             for season, episode in shows[show_id]:
-                if not self._check_list(
+                if self._check_list(
                     indexer=show_obj.indexer, indexer_id=show_obj.series_id,
                     season=season, episode=episode,
                     list_type='Collection'
@@ -371,7 +375,7 @@ class TraktChecker(object):
                 if not self._check_list(
                     indexer=show_obj.indexer, indexer_id=show_obj.series_id,
                     season=season, episode=episode,
-                    list_type='Collection'
+                    list_type='Episode'
                 ):
                     continue
 
@@ -386,7 +390,7 @@ class TraktChecker(object):
             return
 
         try:
-            sync.remove_from_collection({'shows': media_object_shows})
+            sync.remove_from_watchlist({'shows': media_object_shows})
             self._get_episode_watchlist()
         except (TraktException, RequestException, JSONDecodeError) as error:
             log.info('Unable to remove episodes from Trakt watchlist. Error: {error!r}', {
@@ -432,10 +436,10 @@ class TraktChecker(object):
             if show_obj is None:
                 continue
             for season, episode in shows[show_id]:
-                if not self._check_list(
+                if self._check_list(
                     indexer=show_obj.indexer, indexer_id=show_obj.series_id,
                     season=season, episode=episode,
-                    list_type='Collection'
+                    list_type='Episode'
                 ):
                     continue
 
