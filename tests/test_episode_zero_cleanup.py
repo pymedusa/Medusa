@@ -47,6 +47,12 @@ def library(monkeypatch, tmp_path):
     database = Mock()
     database.select.side_effect = lambda sql, args=None: connection.execute(sql, args or []).fetchall()
     database.action.side_effect = lambda sql, args=None: connection.execute(sql, args or [])
+
+    def write_batch(queries):
+        with connection:
+            return [connection.execute(*query) for query in queries if query]
+
+    database.mass_action.side_effect = write_batch
     monkeypatch.setattr(db, 'DBConnection', Mock(return_value=database))
 
     show = Mock()
@@ -150,6 +156,7 @@ def test_delete_episode_is_scoped_to_indexer(library):
     with pytest.raises(EpisodeDeletedException):
         episode.delete_episode()
 
+    library.show.invalidate_prev_airdate.assert_called_once_with()
     assert (1, 12, 5, 0) not in saved_rows(library)
     assert (3, 12, 5, 0) in saved_rows(library)
     assert library.media.read_bytes() == b'original media'

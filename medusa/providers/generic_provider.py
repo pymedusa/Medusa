@@ -502,9 +502,10 @@ class GenericProvider(object):
 
         return re.sub(r'[^\w\d_]', '_', str(name).strip().lower())
 
+    @property
     def seed_ratio(self):
-        """Return ratio."""
-        return ''
+        """Return the provider's seed ratio override, or None to use client defaults."""
+        return None
 
     def _check_auth(self):
         """Check if we are autenticated."""
