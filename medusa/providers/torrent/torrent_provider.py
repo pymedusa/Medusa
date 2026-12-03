@@ -183,10 +183,10 @@ class TorrentProvider(GenericProvider):
 
         return info_hash.upper()
 
+    @property
     def seed_ratio(self):
-        """Return the client ratio, leaving client defaults intact when disabled."""
-        # Provider settings use -1 for disabled, but Deluge uses it to seed forever.
-        return '' if self.ratio == -1 else self.ratio
+        """Treat a legacy blank or disabled ratio as an unset override."""
+        return None if self.ratio in ('', -1) else self.ratio
 
     def _get_pubdate(self, item):
         """Return publish date of the item.

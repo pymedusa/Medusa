@@ -124,4 +124,5 @@ def test_utorrent_ratio_submission(ratio, monkeypatch, requests_mock):
         assert requests[1].qs['s'] == ['seed_ratio']
         assert float(requests[1].qs['v'][0]) == ratio * 10
     else:
+        assert result.ratio is None
         assert requests == []
