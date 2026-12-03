@@ -95,6 +95,15 @@ class ClientStatus(ConstsBitwize):
         if status_string:
             self.set_status_string(status_string)
 
+    @property
+    def download_finished(self):
+        """Return whether the client currently reports a finished download."""
+        if self.status & (ClientStatusEnum.DOWNLOADING.value | ClientStatusEnum.EXTRACTING.value |
+                          ClientStatusEnum.FAILED.value):
+            return False
+        # Deluge can report Seeded as soon as the ratio is met, even during a download.
+        return ClientStatusEnum.COMPLETED in self or (ClientStatusEnum.SEEDED in self and self.progress == 100)
+
 
 class DownloadHandler(object):
     """Download handler checker class."""
@@ -118,10 +127,17 @@ class DownloadHandler(object):
             'force': self.forced
         }
 
-    def _get_history_results_from_db(self, provider_type, exclude_status=None, include_status=None):
-        params = [provider_type]
-
+    def _get_history_results_from_db(self, client, exclude_status=None, include_status=None):
+        is_torrent = isinstance(client, GenericClient)
+        params = ['torrent' if is_torrent else 'nzb']
         query = 'SELECT * FROM history WHERE info_hash is not null AND provider_type = ?'
+        if is_torrent:
+            task_id_prefix = getattr(client, 'task_id_prefix', None)
+            if task_id_prefix:
+                query += ' AND info_hash GLOB ?'
+                params.append(task_id_prefix + '*')
+            else:
+                query += " AND info_hash NOT GLOB '*:*'"
 
         format_param = {}
         if exclude_status:
@@ -171,7 +187,7 @@ class DownloadHandler(object):
         ]
 
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
-        for history_result in self._get_history_results_from_db(client_type, exclude_status=excluded):
+        for history_result in self._get_history_results_from_db(client, exclude_status=excluded):
             try:
                 status = client.get_status(history_result['info_hash'])
             except DownloadClientConnectionException as error:
@@ -198,7 +214,7 @@ class DownloadHandler(object):
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
 
         for history_result in self._get_history_results_from_db(
-            client_type,
+            client,
             include_status=[
                 ClientStatusEnum.COMPLETED.value,
                 ClientStatusEnum.FAILED.value,
@@ -216,6 +232,12 @@ class DownloadHandler(object):
                 continue
 
             if not status:
+                continue
+
+            # A task can resume checking/downloading after its history was marked
+            # complete. Use the current state before touching its files.
+            failed = ClientStatusEnum.FAILED in status
+            if not failed and not status.download_finished:
                 continue
 
             log.debug(
@@ -245,7 +267,7 @@ class DownloadHandler(object):
 
             self._postprocess(
                 status.destination, history_result['info_hash'], status.resource,
-                failed=str(status) == 'Failed', client_type=client_type
+                failed=failed, client_type=client_type
             )
 
     def _check_torrent_ratio(self, client):
@@ -266,7 +288,7 @@ class DownloadHandler(object):
         from medusa.providers.generic_provider import GenericProvider
 
         for history_result in self._get_history_results_from_db(
-            'torrent', include_status=include,
+            client, include_status=include,
         ):
             provider_id = GenericProvider.make_id(history_result['provider'])
             provider = get_provider_class(provider_id)
@@ -295,7 +317,7 @@ class DownloadHandler(object):
                             '\nAbandon check torrent ratio. error: {error}', {'error': error})
                 continue
 
-            if not status:
+            if not status or not status.download_finished:
                 continue
 
             action_after_seeding = desired_ratio * 1.0 > 0.0
@@ -370,7 +392,7 @@ class DownloadHandler(object):
         """Update status in the history table for torrents/nzb's that can't be located anymore."""
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
 
-        for history_result in self._get_history_results_from_db(client_type):
+        for history_result in self._get_history_results_from_db(client):
             try:
                 if not client.get_status(history_result['info_hash']):
                     log.debug(

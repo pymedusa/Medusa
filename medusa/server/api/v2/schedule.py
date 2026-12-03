@@ -3,7 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
-from datetime import datetime
+from datetime import date
 
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import parse_date_time
@@ -37,8 +37,8 @@ class ScheduleHandler(BaseRequestHandler):
         for section, coming_episodes in grouped_coming_episodes.items():
             for coming_episode in coming_episodes:
                 airs_time = ' '.join(coming_episode['airs'].split(' ')[-2:])
-                airdate_oridinal = datetime.strptime(coming_episode['airdate'], '%Y-%m-%d').date().toordinal()
-                show_air_time = parse_date_time(airdate_oridinal, airs_time)
+                airdate_ordinal = date.fromisoformat(coming_episode['airdate']).toordinal()
+                show_air_time = parse_date_time(airdate_ordinal, airs_time)
 
                 data[section].append({
                     'airdate': coming_episode['airdate'],
