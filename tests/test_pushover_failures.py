@@ -3,7 +3,7 @@
 
 import socket
 import ssl
-from http.client import HTTPException, RemoteDisconnected
+from http.client import HTTPException, IncompleteRead, RemoteDisconnected
 from urllib.parse import parse_qs
 
 from medusa import app, notifiers
@@ -29,6 +29,7 @@ def connection(monkeypatch):
         monkeypatch.setattr(app, name, value)
     conn = Mock()
     conn.getresponse.return_value.status = 200
+    conn.getresponse.return_value.read.return_value = b'{"status":1}'
     monkeypatch.setattr(pushover, 'HTTPSConnection', Mock(return_value=conn))
     monkeypatch.setattr(pushover, 'log', Mock())
     return conn
@@ -48,6 +49,47 @@ def test_transport_errors_return_failure_and_close(connection, stage, error):
     assert pushover.Notifier().test_notify() is False
     connection.close.assert_called_once()
     connection.request.assert_called_once()
+
+
+def test_connection_setup_error_returns_failure(connection):
+    """TLS setup can fail before the connection is available."""
+    pushover.HTTPSConnection.side_effect = ssl.SSLError('TLS setup failed')
+
+    assert pushover.Notifier().test_notify() is False
+    connection.request.assert_not_called()
+    pushover.log.warning.assert_called_once()
+
+
+def test_connection_close_error_returns_failure(connection):
+    """A socket error during cleanup must also stay inside the notifier."""
+    connection.close.side_effect = OSError('socket close failed')
+
+    assert pushover.Notifier().test_notify() is False
+    connection.getresponse.return_value.close.assert_called_once()
+    connection.close.assert_called_once()
+    pushover.log.warning.assert_called_once()
+
+
+def test_truncated_acknowledgement_closes_response_and_connection(connection):
+    """A disconnect can also occur after the server sends HTTP 200."""
+    response = connection.getresponse.return_value
+    response.read.side_effect = IncompleteRead(b'{"status":')
+
+    assert pushover.Notifier().test_notify() is False
+    response.close.assert_called_once()
+    connection.close.assert_called_once()
+    connection.request.assert_called_once()
+
+
+@pytest.mark.parametrize('body', [b'{"status":0}', b'{}', b'[]', b'not JSON'])
+def test_unacknowledged_message_returns_failure(connection, body):
+    """HTTP 200 requires a positive Pushover acknowledgement."""
+    connection.getresponse.return_value.read.return_value = body
+
+    assert pushover.Notifier().test_notify() is False
+    connection.request.assert_called_once()
+    connection.getresponse.return_value.close.assert_called_once()
+    connection.close.assert_called_once()
 
 
 @pytest.mark.parametrize('error', [RemoteDisconnected('disconnected'), ssl.SSLEOFError('unexpected EOF')])
