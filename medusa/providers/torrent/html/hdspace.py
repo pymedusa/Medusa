@@ -183,9 +183,6 @@ class HDSpaceProvider(TorrentProvider):
         if any(dict_from_cookiejar(self.session.cookies).values()):
             return True
 
-        if 'pass' in dict_from_cookiejar(self.session.cookies):
-            return True
-
         login_params = {
             'uid': self.username,
             'pwd': self.password,

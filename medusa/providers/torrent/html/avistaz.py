@@ -147,9 +147,6 @@ class AvistaZProvider(TorrentProvider):
         if any(dict_from_cookiejar(self.session.cookies).values()):
             return True
 
-        if 'pass' in dict_from_cookiejar(self.session.cookies):
-            return True
-
         login_html = self.session.get(self.urls['login'])
         if not login_html or not login_html.text:
             log.warning('Unable to connect to provider')
