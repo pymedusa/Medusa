@@ -160,11 +160,14 @@ def test_similar(p):
         'expected': True
     }
 ])
-def test_create_gist(p, logger, read_loglines, github):
+def test_create_gist(p, logger, logfile, read_loglines, github):
+    """Include only dated context when creating a gist from a log with startup output."""
     # Given
     lines = p['lines']
     expected = p['expected']
 
+    with open(logfile, 'a', encoding='utf-8') as stream:
+        stream.write('Unformatted startup output\n')
     for line in lines:
         logger.error(line)
     logline = list(read_loglines)[0]
@@ -178,6 +181,7 @@ def test_create_gist(p, logger, read_loglines, github):
         assert actual
         assert not actual.public
         assert filename in actual.files
+        assert 'Unformatted startup output' not in actual.files[filename]
         for line in lines:
             assert line in actual.files[filename]
     else:

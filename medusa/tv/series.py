@@ -131,6 +131,15 @@ log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
+def commit_episode_changes(connection, queries, shows, **kwargs):
+    """Commit episode changes and refresh the affected shows' previous airdates."""
+    results = connection.mass_action(queries, **kwargs)
+    if results and any(row is not None for row in results):
+        for show in shows:
+            show.invalidate_prev_airdate()
+    return results
+
+
 class SaveSeriesException(Exception):
     """Generic exception used for adding a new series."""
 
@@ -261,7 +270,7 @@ class Series(TV):
         self.default_ep_status = SKIPPED
         self._location = ''
         self.episodes = {}
-        self._prev_aired = 0
+        self._prev_airdate_revision = None
         self._next_aired = 0
         self._release_groups = None
         self._aliases = set()
@@ -615,8 +624,7 @@ class Series(TV):
     @property
     def prev_aired(self):
         """Return last aired episode ordinal."""
-        self._prev_aired = self.prev_episode()
-        return self._prev_aired
+        return self.prev_episode()
 
     @property
     def next_aired(self):
@@ -627,22 +635,31 @@ class Series(TV):
         return self._next_aired
 
     @property
-    @ttl_cache(21600.0)
     def prev_airdate(self):
         """Return last aired episode airdate."""
+        previous = self._cached_prev_episode(self._previous_airdate_cutoff(), self._prev_airdate_revision)
+        return self._airdate_from_ordinal(previous)
+
+    @ttl_cache(6 * 60 * 60)
+    def _cached_prev_episode(self, cutoff, revision):
+        """Key the cached query by airtime cutoff and the last committed status update."""
+        return self.prev_episode(cutoff)
+
+    def _airdate_from_ordinal(self, ordinal):
         return (
-            sbdatetime.convert_to_setting(network_timezones.parse_date_time(self.prev_aired, self.airs, self.network))
-            if self.prev_aired > MILLIS_YEAR_1900 else None
+            sbdatetime.convert_to_setting(network_timezones.parse_date_time(ordinal, self.airs, self.network))
+            if ordinal > MILLIS_YEAR_1900 else None
         )
+
+    def invalidate_prev_airdate(self):
+        """A new key keeps in-flight reads from overwriting the result of a later edit."""
+        self._prev_airdate_revision = object()
 
     @property
     @ttl_cache(21600.0)
     def next_airdate(self):
         """Return next aired episode airdate."""
-        return (
-            sbdatetime.convert_to_setting(network_timezones.parse_date_time(self.next_aired, self.airs, self.network))
-            if self.next_aired > MILLIS_YEAR_1900 else None
-        )
+        return self._airdate_from_ordinal(self.next_aired)
 
     @property
     def countries(self):
@@ -1173,7 +1190,7 @@ class Series(TV):
 
         if sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+            commit_episode_changes(main_db_con, sql_l, [self])
 
     def load_episodes_from_db(self, seasons=None):
         """Load episodes from database.
@@ -1361,7 +1378,7 @@ class Series(TV):
 
         if sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+            commit_episode_changes(main_db_con, sql_l, [self])
 
         # Done updating save last update date
         self.last_update_indexer = datetime.date.today().toordinal()
@@ -1493,7 +1510,7 @@ class Series(TV):
 
         if sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+            commit_episode_changes(main_db_con, sql_l, [self])
 
         # creating metafiles on the root should be good enough
         if root_ep:
@@ -1843,46 +1860,36 @@ class Series(TV):
             if options.get('whitelist'):
                 self.whitelist = options['whitelist']
 
-    def prev_episode(self):
-        """Return the last aired episode air date.
+    def _previous_airdate_cutoff(self):
+        """Return the latest network calendar date whose airtime has passed."""
+        now = datetime.datetime.now(network_timezones.app_timezone)
+        if not self.airs or not self.network:
+            return now.date().toordinal()
+        airtime = network_timezones.parse_airtime(self.airs, self.network)
+        cutoff = now.astimezone(airtime.tzinfo).date().toordinal()
+        now_timestamp = now.timestamp()
+        # A forward clock change can push even yesterday's scheduled airtime past midnight.
+        while network_timezones.airtime_on_date(cutoff, airtime).timestamp() > now_timestamp:
+            cutoff -= 1
+        return cutoff
 
-        :return:
-        :rtype: datetime.date
-        """
-        log.debug('{id}: Finding the episode which aired last', {'id': self.series_id})
-
-        today = datetime.date.today().toordinal()
-        main_db_con = db.DBConnection()
-        sql_results = main_db_con.select(
-            'SELECT '
-            '  airdate,'
-            '  season,'
-            '  episode '
-            'FROM '
-            '  tv_episodes '
-            'WHERE '
-            '  indexer = ?'
-            '  AND showid = ? '
-            '  AND airdate < ? '
-            '  AND status <> ? '
-            '  AND season > 0 '
-            'ORDER BY'
-            '  airdate '
-            'DESC LIMIT 1',
-            [self.indexer, self.series_id, today, UNAIRED])
-
-        if sql_results is None or len(sql_results) == 0:
+    def prev_episode(self, cutoff=None):
+        """Return the last aired episode's date ordinal, or zero if none exists."""
+        if cutoff is None:
+            cutoff = self._previous_airdate_cutoff()
+        rows = db.DBConnection().select("""
+            SELECT airdate, season, episode FROM tv_episodes
+            WHERE indexer = ? AND showid = ? AND airdate > 1 AND airdate <= ?
+              AND season > 0 AND status <> ?
+            ORDER BY airdate DESC LIMIT 1
+        """, [self.indexer, self.series_id, cutoff, UNAIRED])
+        if not rows:
             log.debug('{id}: Could not find a previous aired episode', {'id': self.series_id})
-        else:
-            log.debug(
-                u'{id}: Found previous aired episode number {ep}', {
-                    'id': self.series_id,
-                    'ep': episode_num(sql_results[0]['season'], sql_results[0]['episode'])
-                }
-            )
-            self._prev_aired = sql_results[0]['airdate']
-
-        return self._prev_aired
+            return 0
+        previous = rows[0]
+        log.debug('{id}: Found previous aired episode number {ep}',
+                  {'id': self.series_id, 'ep': episode_num(previous['season'], previous['episode'])})
+        return previous['airdate']
 
     def next_episode(self):
         """Return the next episode air date.
@@ -1947,7 +1954,7 @@ class Series(TV):
                  ['DELETE FROM scene_numbering WHERE indexer = ? AND indexer_id = ?', [self.indexer, self.series_id]]]
 
         main_db_con = db.DBConnection()
-        main_db_con.mass_action(sql_l)
+        commit_episode_changes(main_db_con, sql_l, [self])
 
         action = ('delete', 'trash')[app.TRASH_REMOVE_SHOW]
 
@@ -2254,7 +2261,7 @@ class Series(TV):
 
         if sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+            commit_episode_changes(main_db_con, sql_l, [self])
 
         invalidate_local_file_inventory(self)
 
@@ -2397,11 +2404,7 @@ class Series(TV):
         return to_return
 
     def to_json(self, detailed=False, episodes=False):
-        """
-        Return JSON representation.
-
-        :param detailed: Append seasons & episodes data as well
-        """
+        """Return the JSON representation of this show."""
         data = {}
         data['id'] = {}
         data['id'][self.indexer_name] = self.series_id
@@ -2422,7 +2425,8 @@ class Series(TV):
         data['imdbInfo'] = {to_camel_case(k): v for k, v in viewitems(self.imdb_info)}
         data['year'] = {}
         data['year']['start'] = self.imdb_year or self.start_year
-        data['prevAirDate'] = self.prev_airdate.isoformat() if self.prev_airdate else None
+        previous_airdate = self.prev_airdate
+        data['prevAirDate'] = previous_airdate.isoformat() if previous_airdate else None
         data['nextAirDate'] = self.next_airdate.isoformat() if self.next_airdate else None
         data['lastUpdate'] = datetime.date.fromordinal(self._last_update_indexer).isoformat()
         data['runtime'] = self.imdb_runtime or self.runtime
@@ -2855,7 +2859,7 @@ class Series(TV):
 
         if sql_list:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_list)
+            commit_episode_changes(main_db_con, sql_list, [self])
             log.debug('Change all DOWNLOADED episodes to ARCHIVED for show ID: {show}',
                       {'show': self.name})
             return True
