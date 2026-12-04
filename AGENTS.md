@@ -48,11 +48,21 @@ need tests for every category.
   temporary files, and isolated databases; mock external services and failure
   boundaries. For a cross-device move, fail `os.rename` and exercise the real
   `shutil.move` fallback instead of replacing the entire move implementation.
+- For API integrations, feed representative responses through the real client
+  parser while mocking transport. Verify fixture shapes and identifiers against
+  the dependency's response handling, not just the calling code's assumptions.
 - Assert observable results: file contents and preservation, database state,
   returned values, and absence of unintended queue or client actions. Mock call
   assertions alone are insufficient when the defect concerns those results.
+  Assert complete payload structure when grouping, identifiers, or duplicates
+  matter; flattening nested results can hide malformed payloads.
 - Cover the affected successful path as well as failure and no-op paths. Restore
   changed global settings and make platform-specific tests explicit.
+- For stateful behavior, test relevant sequences: failure followed by retry,
+  settings or permission changes, and repeated execution. Check intermediate
+  state as well as the final result, including files left by partial failures.
+- Treat coverage percentages as supporting evidence, not proof of correctness.
+  High coverage does not validate fixture assumptions or untested interactions.
 
 ## Before handing off a PR
 
