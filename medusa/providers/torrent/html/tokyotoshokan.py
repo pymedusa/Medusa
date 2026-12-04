@@ -130,6 +130,13 @@ class TokyoToshokanProvider(TorrentProvider):
 
                     desc_bottom = bot.find('td', class_='desc-bot').get_text(strip=True)
                     size = convert_size(desc_bottom.split('|')[1].strip('Size: '), sep='') or -1
+                    # Require the complete UTC Date field; partial dates must not
+                    # acquire missing components from the current date or comments.
+                    date_field = re.search(
+                        r'(?:^|\|)\s*Date:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+UTC)\s*(?:\||$)',
+                        desc_bottom,
+                    )
+                    pubdate = self.parse_pubdate(date_field.group(1)) if date_field else None
 
                     item = {
                         'title': title,
@@ -137,7 +144,7 @@ class TokyoToshokanProvider(TorrentProvider):
                         'size': size,
                         'seeders': seeders,
                         'leechers': leechers,
-                        'pubdate': None,
+                        'pubdate': pubdate,
                     }
                     if mode != 'RSS':
                         log.debug('Found result: {0} with {1} seeders and {2} leechers',

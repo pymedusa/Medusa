@@ -1,4 +1,5 @@
-# Request query updated to the current adapter; recorded response is unchanged.
+# Request adapted to the manual-search fix in bd176a3e0 (#7303).
+# This reuses the original response; it is not a recording of the new request.
 interactions:
 - request:
     body: null

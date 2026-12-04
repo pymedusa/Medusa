@@ -1,3 +1,5 @@
+# Sizes are taken from the recorded feed (33/13 GB daily, 30/13 GB backlog)
+# and use Medusa's existing 1024-based conversion to bytes.
 daily:
   search_strings:
     RSS: ['']

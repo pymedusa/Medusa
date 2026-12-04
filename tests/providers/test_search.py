@@ -51,9 +51,10 @@ def search(search_type, provider):
         # Only compare up to the info hash if we have magnets
         if expected[i]['link'].startswith('magnet:'):
             result['link'] = result['link'][:60]
-        # Only verify that we got a datetime object for now
+        # Legacy fixtures use placeholder dates for relative timestamps.
+        # Exact recorded timestamps must be compared without normalization.
         pubdate = expected[i]['pubdate']
-        if pubdate and isinstance(pubdate, datetime.datetime):
+        if pubdate and isinstance(pubdate, datetime.datetime) and not provider.data.get('_meta', {}).get('exact_pubdates'):
             assert isinstance(result['pubdate'], datetime.datetime)
             result['pubdate'] = pubdate
 
