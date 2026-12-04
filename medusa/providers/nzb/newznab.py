@@ -225,14 +225,11 @@ class NewznabProvider(NZBProvider):
                             download_url = url
 
                     if not download_url and item.link:
-                        url = item.link.get_text(strip=True)
+                        # html5lib treats <link> as a void element: its URL
+                        # is a following text node, never a child of the tag.
+                        url = item.link.next.strip()
                         if url:
                             download_url = url
-
-                        if not download_url:
-                            url = item.link.next.strip()
-                            if url:
-                                download_url = url
 
                     if not (title and download_url):
                         continue
@@ -359,9 +356,6 @@ class NewznabProvider(NZBProvider):
         providers_dict = dict(list(zip([provider.name for provider in providers_list], providers_list)))
 
         for default in default_list:
-            if not default:
-                continue
-
             if default.name not in providers_dict:
                 default.default = True
                 providers_list.append(default)
