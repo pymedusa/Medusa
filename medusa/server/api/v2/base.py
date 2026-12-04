@@ -70,7 +70,7 @@ class APIController:
         status = status or 200
         response_headers = dict(self.headers)
         response_headers.update({key: str(value) for key, value in (headers or {}).items()})
-        content_type = content_type or 'application/json'
+        content_type = content_type or 'application/json; charset=UTF-8'
         if error is not None:
             data = {'error': error}
         if data is not None and status not in (204, 304):
@@ -477,6 +477,8 @@ def url_concat(url, args):
 
 class APIJSONResponse(JSONResponse):
     """Serialize Medusa's language, date and set values in native JSON responses."""
+
+    media_type = 'application/json; charset=UTF-8'
 
     def render(self, content):
         """Preserve the existing domain encodings without double serialization."""

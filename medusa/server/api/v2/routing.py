@@ -12,6 +12,7 @@ from fastapi.security.http import HTTPBase
 import jwt
 
 from medusa import app
+from medusa.server.api.v2.base import APIJSONResponse
 
 api_key_header = APIKeyHeader(name='X-Api-Key', auto_error=False)
 api_key_query = APIKeyQuery(name='api_key', auto_error=False)
@@ -122,17 +123,17 @@ def create_api_router(controllers, prefix=''):
             for method in methods:
                 endpoint = endpoint_for(controller_class, method, parameters, present)
                 router.add_api_route(path, endpoint, methods=[method], dependencies=dependencies,
-                                     tags=[controller_class.name], response_class=JSONResponse,
+                                     tags=[controller_class.name], response_class=APIJSONResponse,
                                      response_model=getattr(controller_class, 'response_model', None))
                 if method == 'GET':
                     router.add_api_route(path, endpoint, methods=['HEAD'], dependencies=dependencies,
-                                         include_in_schema=False, response_class=JSONResponse,
+                                         include_in_schema=False, response_class=APIJSONResponse,
                                          response_model=getattr(controller_class, 'response_model', None))
                     router.add_api_route(path + '/', endpoint, methods=['HEAD'], dependencies=dependencies,
-                                         include_in_schema=False, response_class=JSONResponse,
+                                         include_in_schema=False, response_class=APIJSONResponse,
                                          response_model=getattr(controller_class, 'response_model', None))
                 router.add_api_route(path + '/', endpoint, methods=[method], dependencies=dependencies,
-                                     include_in_schema=False, response_class=JSONResponse,
+                                     include_in_schema=False, response_class=APIJSONResponse,
                                      response_model=getattr(controller_class, 'response_model', None))
 
     @router.options(prefix + '/{path:path}', include_in_schema=False)
@@ -159,7 +160,8 @@ def create_api_router(controllers, prefix=''):
 
 async def api_http_error(request: Request, exc: HTTPException):
     """Keep the API's public error envelope for native HTTP exceptions."""
-    return JSONResponse({'error': exc.detail}, status_code=exc.status_code, headers=exc.headers)
+    return JSONResponse({'error': exc.detail}, status_code=exc.status_code, headers=exc.headers,
+                        media_type='application/json; charset=UTF-8')
 
 
 async def api_unexpected_error(request: Request, exc: Exception):
@@ -167,4 +169,5 @@ async def api_unexpected_error(request: Request, exc: Exception):
     logging.getLogger(__name__).error(
         'Unhandled API error: %s %s', request.method, request.url.path,
         exc_info=(type(exc), exc, exc.__traceback__))
-    return JSONResponse({'error': 'Internal Server Error'}, status_code=500)
+    return JSONResponse({'error': 'Internal Server Error'}, status_code=500,
+                        media_type='application/json; charset=UTF-8')

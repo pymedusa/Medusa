@@ -31,7 +31,7 @@ def create_auth_router(prefix=''):
     def login(request: Request, username: Annotated[str, Form()], password: Annotated[str, Form()],
               remember_me: Annotated[int, Form()] = 0, next: Annotated[str | None, Form()] = None):
         valid = (username == app.WEB_USERNAME or not app.WEB_USERNAME) and (password == app.WEB_PASSWORD or not app.WEB_PASSWORD)
-        destination = next or '/{page}/'.format(page=app.DEFAULT_PAGE)
+        destination = next or request.query_params.get('next') or '/{page}/'.format(page=app.DEFAULT_PAGE)
         # Keep redirects local to this instance.
         if not destination.startswith('/') or destination.startswith('//'):
             destination = '/{page}/'.format(page=app.DEFAULT_PAGE)

@@ -93,3 +93,18 @@ def test_browser_and_v1_schema(native_web):
     assert paths['/medusa/calendar']['get']['parameters'][0]['schema']['type'] == 'integer'
     assert not hasattr(native_web, 'handler_routes')
     assert not hasattr(native_web, 'add_handlers')
+
+
+
+@pytest.mark.parametrize('destination,expected', [
+    ('/medusa/config/general/', '/medusa/config/general/'),
+    ('//elsewhere', '/medusa/home/'),
+    ('https://elsewhere/', '/medusa/home/'),
+])
+def test_login_preserves_query_destination(native_web, destination, expected):
+    """The browser posts to the current URL with next in its query string."""
+    with TestClient(native_web, follow_redirects=False) as client:
+        response = client.post('/medusa/login', params={'next': destination},
+                               data={'username': 'alice', 'password': 'secret'})
+        assert response.status_code == 302
+        assert response.headers['location'] == expected
