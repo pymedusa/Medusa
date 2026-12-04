@@ -5,6 +5,7 @@ import sqlite3
 
 from medusa import __main__ as main, app
 from medusa.helper.exceptions import MultipleShowObjectsException
+from medusa.init.logconfig import StyleAdapter, standard_logger
 from medusa.tv import series
 
 from mock.mock import Mock
@@ -38,8 +39,10 @@ def startup_database(monkeypatch, caplog):
     monkeypatch.setattr(app, 'SEASON_FOLDERS_DEFAULT', 1)
     monkeypatch.setattr(app, 'SUBTITLES_DEFAULT', False)
     monkeypatch.setattr(app, 'showList', [])
-    monkeypatch.setattr(main.exception_handler, 'logger', logging.getLogger('test.duplicate_show_startup'))
-    caplog.set_level(logging.ERROR, logger='test.duplicate_show_startup')
+    test_logger = standard_logger('test.duplicate_show_startup')
+    monkeypatch.setattr(main, 'logger', StyleAdapter(test_logger))
+    monkeypatch.setattr(main.exception_handler, 'logger', test_logger)
+    caplog.set_level(logging.ERROR, logger=test_logger.name)
     yield connection
     connection.close()
 
@@ -63,7 +66,6 @@ def test_duplicate_startup_reports_all_conflicting_rows(startup_database, caplog
     rows.extend([(21, 1, 66191, 'Other provider', '/tv/other-provider'),
                  (22, 3, 99999, 'Other series', '/tv/other-series')])
     insert_shows(startup_database, rows)
-    before = [tuple(row) for row in startup_database.execute('SELECT * FROM tv_shows ORDER BY show_id')]
     changes = startup_database.total_changes
 
     main.Application.load_shows_from_db()
@@ -71,21 +73,15 @@ def test_duplicate_startup_reports_all_conflicting_rows(startup_database, caplog
     assert [(show.indexer, show.series_id, show.show_id) for show in app.showList] == [
         (3, 66191, 11), (1, 66191, 21), (3, 99999, 22),
     ]
-    errors = [record for record in caplog.records if record.name == 'test.duplicate_show_startup']
-    assert len(errors) == count - 1
-    for record in errors:
-        message = record.getMessage()
-        assert 'indexer 3, series 66191' in message
-        assert 'Conflicting database rows (show_id, name, directory)' in message
-        for row_id, _, _, name, location in rows[:count]:
-            assert repr((row_id, name, location)) in message
-        assert 'Other provider' not in message
-        assert 'Other series' not in message
-        assert 'No records were removed' in message
-        assert 'back up the database' in message
-        assert record.levelno == logging.ERROR
-        assert record.exc_info[0] is MultipleShowObjectsException
-    assert [tuple(row) for row in startup_database.execute('SELECT * FROM tv_shows ORDER BY show_id')] == before
+    [record] = [record for record in caplog.records if record.levelno >= logging.ERROR]
+    message = record.getMessage()
+    assert 'indexer 3, series 66191. Loaded show_id 11' in message
+    for row_id, _, _, name, location in rows[:count]:
+        assert repr((row_id, name, location)) in message
+    assert 'Other provider' not in message
+    assert 'Other series' not in message
+    assert 'All records were retained' in message
+    assert 'Back up the database' in message
     assert startup_database.total_changes == changes
 
 
@@ -126,5 +122,56 @@ def test_unrelated_load_failure_keeps_existing_error_handling(startup_database, 
     assert [(show.indexer, show.series_id) for show in app.showList] == [(3, 99999)]
     assert 'There was an error creating the show in /tv/broken' in caplog.text
     assert str(error) in caplog.text
-    assert 'Conflicting database rows' not in caplog.text
+    assert 'Duplicate tv_shows' not in caplog.text
     assert startup_database.execute('SELECT COUNT(*) FROM tv_shows').fetchone()[0] == 2
+
+
+def test_diagnostic_identifies_the_row_series_actually_loaded(startup_database, caplog):
+    """The startup scan and the Series lookup can visit the same rows in different orders."""
+    insert_shows(startup_database, [
+        (11, 3, 66191, 'First', '/tv/first'), (12, 3, 66191, 'Second', '/tv/second'),
+    ])
+    startup_database.execute('CREATE INDEX by_series ON tv_shows(indexer, indexer_id, show_id DESC)')
+
+    main.Application.load_shows_from_db()
+
+    assert [show.show_id for show in app.showList] == [12]
+    assert 'Loaded show_id 12' in caplog.text
+    assert "(11, 'First', '/tv/first')" in caplog.text
+
+
+def test_failed_load_is_retried_in_startup_order(startup_database, monkeypatch, caplog):
+    """A later duplicate can still load after an unrelated failure on the first attempt."""
+    insert_shows(startup_database, [
+        (11, 3, 66191, 'First', '/tv/first'), (12, 3, 99999, 'Other', '/tv/other'),
+        (13, 3, 66191, 'Duplicate', '/tv/duplicate'),
+    ])
+    original = series.Series._load_from_db
+    calls = []
+
+    def load(show):
+        calls.append(show.series_id)
+        if len(calls) == 1:
+            raise MultipleShowObjectsException('Other ambiguity')
+        return original(show)
+
+    monkeypatch.setattr(series.Series, '_load_from_db', load)
+    main.Application.load_shows_from_db()
+
+    assert calls == [66191, 99999, 66191]
+    assert [show.show_id for show in app.showList] == [12, 11]
+    assert 'There was an error creating the show in /tv/first' in caplog.text
+    assert caplog.text.count('Duplicate tv_shows') == 1
+
+
+def test_unloadable_duplicates_report_the_load_error_and_the_conflict(startup_database, caplog):
+    """Keep the original data error visible when neither duplicate can load."""
+    insert_shows(startup_database, [(11, 3, 66191, 'One', '/tv/one'), (12, 3, 66191, 'Two', '/tv/two')])
+    startup_database.execute("UPDATE tv_shows SET quality = 'invalid'")
+
+    main.Application.load_shows_from_db()
+
+    assert not app.showList
+    assert 'invalid literal for int()' in caplog.text
+    assert 'No row was loaded' in caplog.text
+    assert caplog.text.count('Duplicate tv_shows') == 1

@@ -64,6 +64,7 @@ import threading
 import time
 from builtins import object
 from builtins import str
+from collections import defaultdict
 
 from configobj import ConfigObj
 
@@ -83,7 +84,6 @@ from medusa.config import (
 from medusa.databases import cache_db, failed_db, main_db, recommended_db
 from medusa.failed_history import trim_history
 from medusa.generic_update_queue import GenericQueueScheduler, RecommendedShowUpdateScheduler
-from medusa.helper.exceptions import MultipleShowObjectsException
 from medusa.indexers.config import INDEXER_TVDBV2, INDEXER_TVMAZE
 from medusa.init.filesystem import is_valid_encoding
 from medusa.providers.generic_provider import GenericProvider
@@ -2359,36 +2359,41 @@ class Application(object):
 
         main_db_con = db.DBConnection()
         sql_results = main_db_con.select('SELECT show_id, indexer, indexer_id, show_name, location FROM tv_shows;')
-
         app.showList = []
+        rows_by_series = defaultdict(list)
+        loaded_ids = {}
         for sql_show in sql_results:
+            key = sql_show['indexer'], sql_show['indexer_id']
+            rows_by_series[key].append(sql_show)
+            if key in loaded_ids:
+                continue
             try:
-                cur_show = Series(sql_show['indexer'], sql_show['indexer_id'])
+                cur_show = Series(*key)
                 # update previous and next episode cache
                 cur_show.prev_airdate
                 cur_show.next_airdate
 
                 app.showList.append(cur_show)
-            except MultipleShowObjectsException as error:
-                conflicting_rows = sorted(
-                    (row['show_id'], row['show_name'], row['location']) for row in sql_results
-                    if row['indexer'] == sql_show['indexer'] and row['indexer_id'] == sql_show['indexer_id']
-                )
-                if len(conflicting_rows) > 1:
-                    exception_handler.handle(
-                        error,
-                        'Cannot load duplicate show record {show_id} for indexer {indexer}, series {series_id}. '
-                        'Conflicting database rows (show_id, name, directory): {rows!r}. '
-                        'No records were removed; back up the database before repairing duplicates',
-                        show_id=sql_show['show_id'], indexer=sql_show['indexer'],
-                        series_id=sql_show['indexer_id'], rows=conflicting_rows,
-                    )
-                else:
-                    exception_handler.handle(error, 'There was an error creating the show in {location}',
-                                             location=sql_show['location'])
             except Exception as error:
                 exception_handler.handle(error, 'There was an error creating the show in {location}',
                                          location=sql_show['location'])
+                continue
+
+            # Series only checks for an existing show when both identifiers are set.
+            if cur_show.indexer and cur_show.series_id and cur_show.show_id is not None:
+                loaded_ids[key] = cur_show.show_id
+
+        for key, records in rows_by_series.items():
+            if len(records) == 1 or not all(key):
+                continue
+            outcome = 'Loaded show_id {}'.format(loaded_ids[key]) if key in loaded_ids else 'No row was loaded'
+            logger.error(
+                'Duplicate tv_shows records for indexer %s, series %s. %s. '
+                'Database rows (show_id, name, directory): %r. All records were retained. '
+                'Back up the database before repairing duplicates.',
+                key[0], key[1], outcome,
+                sorted((row['show_id'], row['show_name'], row['location']) for row in records),
+            )
 
     @staticmethod
     def restore_db(src_dir, dst_dir):
