@@ -72,8 +72,8 @@ jobs:
       run: |
         uv add --refresh -r requirements.txt
         uv add --refresh -r test_requirements.txt
-    - name: Test with tox
-      run: uv run python setup.py test -a 'tests -vv -n auto --cov=medusa --cov-report=xml'
+    - name: Test with pytest
+      run: uv run pytest tests -vv -n auto --cov=medusa --cov-report=xml
       env:
         # sys.monitoring needs Python 3.12+; older versions warn and use the default core.
         COVERAGE_CORE: ${{ !contains(fromJSON('["3.10", "3.11"]'), matrix.python-version) && 'sysmon' || '' }}
