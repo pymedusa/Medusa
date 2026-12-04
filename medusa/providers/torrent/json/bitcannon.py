@@ -151,9 +151,7 @@ class BitCannonProvider(TorrentProvider):
 
     @staticmethod
     def _check_auth_from_data(data):
-        if not all([isinstance(data, dict),
-                    data.pop('status', 200) != 401,
-                    data.pop('message', '') != 'Invalid API key']):
+        if not isinstance(data, dict) or data.get('status', 200) == 401 or data.get('message') == 'Invalid API key':
 
             log.warning('Invalid api key. Check your settings')
             return False

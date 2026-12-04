@@ -73,14 +73,15 @@ class MoreThanTVProvider(TorrentProvider):
 
         for mode in search_strings:
             log.debug('Search mode: {0}', mode)
+            mode_search_strings = list(search_strings[mode])
 
             if mode == 'Season':
                 additional_strings = []
-                for search_string in search_strings[mode]:
+                for search_string in mode_search_strings:
                     additional_strings.append(re.sub(r'(.*)S0?', r'\1Season ', search_string))
-                search_strings[mode].extend(additional_strings)
+                mode_search_strings.extend(additional_strings)
 
-            for search_string in search_strings[mode]:
+            for search_string in mode_search_strings:
 
                 if mode != 'RSS':
                     log.debug('Search string: {search}',
@@ -194,7 +195,9 @@ class MoreThanTVProvider(TorrentProvider):
             log.warning('Unable to get login page')
             return False
 
-        token = re.search(r'token".value="([^"]+)"', response.text)
+        with BS4Parser(response.text, 'html5lib') as html:
+            token_input = html.find('input', attrs={'name': 'token'})
+            token = token_input.get('value') if token_input else None
         if not token:
             log.warning('Unable to get login token')
             return False
@@ -204,7 +207,7 @@ class MoreThanTVProvider(TorrentProvider):
             'password': self.password,
             # screen_resolution (x) | screen_resolution (y) | color depth | timezone offset.
             'cinfo': f'1536|864|24|{int(time.timezone / 60)}',
-            'token': token.groups()[0],
+            'token': token,
             'keeploggedin': '1',
             'submit': 'login',
         }

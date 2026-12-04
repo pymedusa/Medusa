@@ -71,6 +71,8 @@ class NyaaProvider(TorrentProvider):
                     log.debug('Search string: {search}',
                               {'search': search_string})
                     search_params['q'] = search_string
+                else:
+                    search_params['q'] = ''
 
                 data = self.cache.get_rss_feed(self.url, params=search_params)
                 if not data:

@@ -77,8 +77,6 @@ class BJShareProvider(TorrentProvider):
             return results
 
         manual_search = kwargs.get('manual_search')
-        if manual_search:
-            self.max_back_pages = 20
 
         anime = False
         if ep_obj and ep_obj.series:
@@ -105,10 +103,12 @@ class BJShareProvider(TorrentProvider):
             log.debug('Search mode: {0}'.format(mode))
 
             # if looking for season, look for more pages
+            max_back_pages = 20 if manual_search else self.max_back_pages
             if mode == 'Season' and not manual_search:
-                self.max_back_pages = 10
+                max_back_pages = 10
 
             for search_string in search_strings[mode]:
+                items = []
                 if mode != 'RSS':
                     log.debug('Search string: {search}',
                               {'search': search_string})
@@ -119,7 +119,7 @@ class BJShareProvider(TorrentProvider):
                 next_page = 1
                 has_next_page = True
 
-                while has_next_page and next_page <= self.max_back_pages:
+                while has_next_page and next_page <= max_back_pages:
                     search_params['page'] = next_page
                     log.debug('Searching page: {0}'.format(next_page))
                     next_page += 1

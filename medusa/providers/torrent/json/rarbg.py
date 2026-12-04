@@ -79,6 +79,8 @@ class RarbgProvider(TorrentProvider):
             log.debug('Search mode: {0}', mode)
 
             if mode == 'RSS':
+                search_params['mode'] = 'list'
+                search_params['sort'] = 'last'
                 search_params['search_string'] = None
                 search_params['search_tvdb'] = None
             else:
@@ -98,6 +100,7 @@ class RarbgProvider(TorrentProvider):
                 # Check if token is still valid before search
                 if not self.login():
                     continue
+                search_params['token'] = self.token
 
                 # Maximum requests allowed are 1req/2sec
                 # Changing to 5 because of server clock desync
@@ -113,6 +116,10 @@ class RarbgProvider(TorrentProvider):
                     jdata = response.json()
                 except ValueError:
                     log.debug('No data returned from provider')
+                    continue
+
+                if not isinstance(jdata, dict):
+                    log.debug('Invalid response returned from provider')
                     continue
 
                 error = jdata.get('error')
@@ -212,11 +219,12 @@ class RarbgProvider(TorrentProvider):
             return False
 
         try:
-            self.token = response.json().get('token')
+            data = response.json()
+            self.token = data.get('token') if isinstance(data, dict) else None
         except ValueError:
             self.token = None
         self.token_expires = datetime.datetime.now() + datetime.timedelta(minutes=14) if self.token else None
-        return self.token is not None
+        return bool(self.token)
 
 
 provider = RarbgProvider()

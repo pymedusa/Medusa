@@ -76,8 +76,7 @@ class BithdtvProvider(TorrentProvider):
                               {'search': search_string})
                 search_params['search'] = search_string
 
-                if mode == 'Season':
-                    search_params['cat'] = 12
+                search_params['cat'] = 12 if mode == 'Season' else 10
                 response = self.session.get(self.urls['search'], params=search_params)
                 if not response or not response.text:
                     log.debug('No data returned from provider')

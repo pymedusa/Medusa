@@ -8,7 +8,7 @@ import logging
 
 from medusa import tv
 from medusa.bs4_parser import BS4Parser
-from medusa.helper.common import convert_size
+from medusa.helper.common import convert_size, try_int
 from medusa.helper.exceptions import AuthException
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.providers.torrent.torrent_provider import TorrentProvider
@@ -109,16 +109,21 @@ class AvistaZProvider(TorrentProvider):
             # Skip column headers
             for row in torrents[1:]:
                 # Skip extraneous rows at the end
-                if len(row.contents) < 10:
+                cells = row.find_all('td', recursive=False)
+                if len(cells) < 8:
                     continue
 
                 try:
                     title = row.find(class_='torrent-filename').get_text(strip=True)
                     download_url = row.find(class_='torrent-download-icon').get('href')
-                    seeders = row.contents[13].get_text()
-                    leechers = row.contents[15].get_text()
-                    size = convert_size(row.contents[11].get_text(strip=True), default=-1)
-                    pubdate = self.parse_pubdate(row.contents[7].contents[1].get('title'))
+                    if not title or not download_url:
+                        continue
+                    seeders = try_int(cells[6].get_text(strip=True))
+                    leechers = try_int(cells[7].get_text(strip=True))
+                    if seeders < self.minseed:
+                        continue
+                    size = convert_size(cells[5].get_text(strip=True), default=-1)
+                    pubdate = self.parse_pubdate(cells[3].find(attrs={'title': True}).get('title'))
 
                     item = {
                         'title': title,
@@ -146,8 +151,15 @@ class AvistaZProvider(TorrentProvider):
             return True
 
         login_html = self.session.get(self.urls['login'])
+        if not login_html or not login_html.text:
+            log.warning('Unable to connect to provider')
+            return False
         with BS4Parser(login_html.text, 'html5lib') as html:
-            token = html.find('input', attrs={'name': '_token'}).get('value')
+            token_input = html.find('input', attrs={'name': '_token'})
+            token = token_input.get('value') if token_input else None
+            if not token:
+                log.warning('Login form does not contain a CSRF token')
+                return False
 
         login_params = {
             '_token': token,

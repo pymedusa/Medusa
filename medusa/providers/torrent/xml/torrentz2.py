@@ -69,6 +69,8 @@ class Torrentz2Provider(TorrentProvider):
                     log.debug('Search string: {search}',
                               {'search': search_string})
                     search_params['f'] = search_string
+                else:
+                    search_params['f'] = 'tv added:2d'
 
                 # search_url = self.urls['verified'] if self.confirmed else self.urls['feed']
                 search_url = self.urls['feed']

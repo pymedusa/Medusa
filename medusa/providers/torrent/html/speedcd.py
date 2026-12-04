@@ -92,7 +92,10 @@ class SpeedCDProvider(TorrentProvider):
 
                 try:
                     response_json = response.json()
-                except ValueError as e:
+                    html = response_json['Fs'][0][1][1][1]
+                    if not isinstance(html, str):
+                        raise ValueError('Missing result HTML')
+                except (ValueError, TypeError, KeyError, IndexError) as e:
                     log.warning(
                         'Could not decode the response as json for the result,'
                         ' searching {provider} with error {err_msg}',
@@ -101,7 +104,6 @@ class SpeedCDProvider(TorrentProvider):
                     )
                     continue
 
-                html = response_json['Fs'][0][1][1][1]
                 results += self.parse(html, mode)
 
         return results
@@ -193,7 +195,7 @@ class SpeedCDProvider(TorrentProvider):
 
         response = self.session.post(self.urls['checkpoint2'], data=login_params_step_2)
 
-        if not re.search(self.username, response.text):
+        if not response or not response.text or not re.search(re.escape(self.username), response.text):
             log.warning('Invalid username or password. Check your settings')
             return False
 

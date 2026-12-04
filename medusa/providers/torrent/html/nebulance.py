@@ -27,7 +27,7 @@ log.logger.addHandler(logging.NullHandler())
 class NebulanceProvider(TorrentProvider):
     """Nebulance Torrent provider."""
 
-    IDENTIFIER_REGEX = re.compile(r'.+id=([0-9]+)&')
+    IDENTIFIER_REGEX = re.compile(r'(?:[?&])id=([0-9]+)(?:&|$)')
 
     def __init__(self):
         """Initialize the class."""
@@ -218,7 +218,7 @@ class NebulanceProvider(TorrentProvider):
         Cut the apikey from it, as this might change over time.
             So we'd like to prevent adding duplicates to cache.
         """
-        url = NebulanceProvider.IDENTIFIER_REGEX.match(item.url)
+        url = NebulanceProvider.IDENTIFIER_REGEX.search(item.url)
         if url:
             return url.group(1)
         return item.url

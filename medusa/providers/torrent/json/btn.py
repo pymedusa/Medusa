@@ -89,7 +89,7 @@ class BTNProvider(TorrentProvider):
             return results
 
         # Search Params
-        search_params = {
+        rss_search_params = {
             'age': '<=10800',  # Results from the past 3 hours
         }
 
@@ -99,7 +99,7 @@ class BTNProvider(TorrentProvider):
             if mode != 'RSS':
                 searches = self._search_params(ep_obj, mode)
             else:
-                searches = [search_params]
+                searches = [rss_search_params]
 
             for search_params in searches:
                 if mode != 'RSS':
@@ -129,12 +129,16 @@ class BTNProvider(TorrentProvider):
         torrent_rows = itervalues(data)
 
         for row in torrent_rows:
-            title, download_url = self._process_title_and_url(row)
-            if not all([title, download_url]):
+            try:
+                title, download_url = self._process_title_and_url(row)
+                seeders = int(row.get('Seeders', 1))
+                leechers = int(row.get('Leechers', 0))
+            except (AttributeError, TypeError, ValueError):
+                log.exception('Failed parsing provider row.')
                 continue
 
-            seeders = int(row.get('Seeders', 1))
-            leechers = int(row.get('Leechers', 0))
+            if not all([title, download_url]):
+                continue
 
             # Filter unseeded torrent
             if seeders < self.minseed:

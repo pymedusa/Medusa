@@ -87,14 +87,14 @@ class HDBitsProvider(TorrentProvider):
                     log.debug('No data returned from provider')
                     continue
 
-                if not self._check_auth_from_data(response):
-                    return results
-
                 try:
                     jdata = response.json()
                 except ValueError:  # also catches JSONDecodeError if simplejson is installed
                     log.debug('No data returned from provider')
                     continue
+
+                if not self._check_auth_from_data(jdata):
+                    return results
 
                 results += self.parse(jdata, mode)
 
@@ -117,16 +117,20 @@ class HDBitsProvider(TorrentProvider):
             return items
 
         for row in torrent_rows:
-            title = row.get('name', '')
-            torrent_id = row.get('id', '')
-            download_url = self.urls['download'].format(
-                urlencode({'id': torrent_id, 'passkey': self.passkey}))
-
-            if not all([title, download_url]):
+            try:
+                title = row.get('name', '')
+                torrent_id = row.get('id', '')
+                seeders = int(row.get('seeders', 1))
+                leechers = int(row.get('leechers', 0))
+            except (AttributeError, TypeError, ValueError):
+                log.exception('Failed parsing provider row.')
                 continue
 
-            seeders = row.get('seeders', 1)
-            leechers = row.get('leechers', 0)
+            if not title or not torrent_id:
+                continue
+
+            download_url = self.urls['download'].format(
+                urlencode({'id': torrent_id, 'passkey': self.passkey}))
 
             # Filter unseeded torrent
             if seeders < self.minseed:

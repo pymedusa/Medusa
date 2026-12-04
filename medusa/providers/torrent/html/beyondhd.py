@@ -72,7 +72,7 @@ class BeyondHDProvider(TorrentProvider):
                               {'search': search_string})
                     search_params['search'] = search_string
 
-                if mode == 'season':
+                if mode == 'Season':
                     search_params['pack'] = 1
 
                 response = self.session.get(self.urls['search'], params=search_params)
@@ -104,19 +104,19 @@ class BeyondHDProvider(TorrentProvider):
                 torrent_table = html.find('div', class_='table-torrents').find('table')
             else:
                 theme = 'classic'
-                torrent_table = html.find('div', class_='table-responsive').find('table')
+                container = html.find('div', class_='table-responsive')
+                torrent_table = container.find('table') if container else None
 
             torrent_rows = torrent_table('tr') if torrent_table else []
+            if len(torrent_rows) < 2:
+                return items
+
             labels = [label.get_text(strip=True) for label in torrent_rows[0]('th')]
             # For the classic theme, the tr don't match the td.
             if theme == 'classic':
                 del labels[3]
 
             # Continue only if one release is found
-            if len(torrent_rows) < 2:
-                log.debug('Data returned from provider does not contain any torrents')
-                return items
-
             for result in torrent_rows[1:]:
                 cells = result('td')
 

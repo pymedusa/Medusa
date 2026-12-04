@@ -113,7 +113,7 @@ class TheOldSchoolProvider(TorrentProvider):
         torrent_rows = data.pop('data')
 
         for row in torrent_rows:
-            if row['type'] == 'torrent':
+            if isinstance(row, dict) and row.get('type') == 'torrent':
                 try:
                     title = row.get('attributes').get('name')
                     download_url = row.get('attributes').get('download_link')

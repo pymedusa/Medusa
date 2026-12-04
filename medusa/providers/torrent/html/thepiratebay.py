@@ -149,7 +149,7 @@ class ThePirateBayProvider(TorrentProvider):
                     if not all([title, download_url]):
                         continue
 
-                    seeders = try_int(cells[labels.index('SE')].get_text(strip=True), 1)
+                    seeders = try_int(cells[labels.index('SE')].get_text(strip=True))
                     leechers = try_int(cells[labels.index('LE')].get_text(strip=True))
 
                     # Filter unseeded torrent

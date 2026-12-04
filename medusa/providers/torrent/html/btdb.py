@@ -117,6 +117,8 @@ class BTDBProvider(TorrentProvider):
 
                     seeders = int(spans[3].get_text().replace(',', ''))
                     leechers = int(spans[4].get_text().replace(',', ''))
+                    if seeders < self.minseed:
+                        continue
 
                     torrent_size = spans[0].get_text()
                     size = convert_size(torrent_size, default=-1)

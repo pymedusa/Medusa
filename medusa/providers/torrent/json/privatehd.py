@@ -160,14 +160,18 @@ class PrivateHDProvider(TorrentProvider):
 
         response = self.session.post(self.urls['login'], data=login_params)
         try:
+            if not response:
+                raise ValueError('Unsuccessful authentication response')
             jdata = response.json()
+            if not isinstance(jdata, dict):
+                raise ValueError('Invalid authentication response')
             if 'message' in jdata:
                 raise AuthException(f"Error trying to auth, {jdata['message']}")
         except (AttributeError, ValueError):
             log.debug('No data returned from provider')
             raise AuthException('Could not get auth token')
 
-        if 'token' in jdata:
+        if isinstance(jdata.get('token'), str) and jdata['token']:
             self._token = jdata['token']
             return True
 

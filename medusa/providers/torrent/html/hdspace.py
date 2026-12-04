@@ -137,7 +137,7 @@ class HDSpaceProvider(TorrentProvider):
                     if not all([title, dl_href]):
                         continue
 
-                    seeders = try_int(row.find('span', class_='seedy').find('a').get_text(), 1)
+                    seeders = try_int(row.find('span', class_='seedy').find('a').get_text())
                     leechers = try_int(row.find('span', class_='leechy').find('a').get_text())
 
                     # Filter unseeded torrent

@@ -89,6 +89,10 @@ class XthorProvider(TorrentProvider):
                     )
                     continue
 
+                if not isinstance(jdata, dict):
+                    log.warning('Invalid response returned from provider')
+                    continue
+
                 error_code = jdata.pop('error', {})
                 if error_code.get('code'):
                     if error_code.get('code') != 2:

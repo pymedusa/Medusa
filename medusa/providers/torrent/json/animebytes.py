@@ -96,6 +96,8 @@ class AnimeBytes(TorrentProvider):
                     log.debug('Search string: {search}',
                               {'search': search_string})
                     search_params['searchstr'] = search_string
+                else:
+                    search_params.pop('searchstr', None)
 
                 response = self.session.get(self.urls['search'], params=search_params)
                 if not response or not response.content:
@@ -108,11 +110,15 @@ class AnimeBytes(TorrentProvider):
                     log.debug('No data returned from provider')
                     continue
 
+                if not isinstance(jdata, dict):
+                    log.debug('Invalid response returned from provider')
+                    continue
+
                 if not jdata.get('Matches') and 'error' in jdata:
                     log.warning('No results returned. Error: {error}', {'error': jdata['error']})
                     break
 
-                if jdata['Matches'] == 0:
+                if not jdata.get('Matches'):
                     log.debug('0 results returned from provider for this search')
                     continue
 
@@ -155,7 +161,7 @@ class AnimeBytes(TorrentProvider):
                     properties_string = properties_string.replace('h26410-bit', 'h264|hi10p')
                     properties = properties_string.split('|')
                     download_url = row.get('Link')
-                    if not (download_url or all(properties)):
+                    if not (download_url and all(properties)):
                         continue
 
                     # Get rid of freeleech from properties
@@ -203,7 +209,6 @@ class AnimeBytes(TorrentProvider):
                                 multi_ep_start = multi_ep_match.group(1)
                                 multi_ep_end = multi_ep_match.group(2)
                                 release_type = MULTI_EP
-                            release_type = OTHER
                         elif title_info.startswith('Episode'):
                             episode_match = re.match('^Episode.([0-9]+)', title_info)
                             if episode_match:
