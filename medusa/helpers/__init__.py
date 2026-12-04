@@ -26,6 +26,7 @@ import zipfile
 from builtins import chr
 from builtins import str
 from itertools import cycle
+from pathlib import Path
 from xml.etree import ElementTree
 
 from cachecontrol import CacheControlAdapter
@@ -291,10 +292,14 @@ def copy_file(src_file, dest_file):
     try:
         shutil.copyfile(src_file, dest_file)
     except (SpecialFileError, Error) as error:
-        log.warning('Error copying file: {error}', {'error': error})
+        log.warning('Unable to copy "{source}" to "{destination}": {error}',
+                    {'source': src_file, 'destination': dest_file, 'error': error})
         raise
     except OSError as error:
-        msg = BraceMessage('OSError: {0!r}', error)
+        msg = BraceMessage('Unable to copy "{0}" to "{1}": {2!r}', src_file, dest_file, error)
+        if error.errno == errno.EIO:
+            msg = BraceMessage('{0}. The operating system reported an input/output error. '
+                               'Check the underlying storage or mount and system logs.', msg)
         if error.errno == errno.ENOSPC:
             # Only warn if device is out of space
             log.warning(msg)
@@ -317,12 +322,10 @@ def move_file(src_file, dest_file):
     :param dest_file: Path of destination file
     :type dest_file: str
     """
-    try:
-        shutil.move(src_file, dest_file)
-        fix_set_group_id(dest_file)
-    except OSError:
-        copy_file(src_file, dest_file)
-        os.unlink(src_file)
+    # shutil.move already copies across filesystems and only removes the source
+    # after that copy succeeds. Propagate failures without retrying or unlinking.
+    shutil.move(src_file, dest_file)
+    fix_set_group_id(dest_file)
 
 
 def link(src, dst):
@@ -470,54 +473,43 @@ def reflink_file(src_file, dest_file):
 
 
 def make_dirs(path):
-    """Create any folders that are missing and assigns them the permissions of their parents.
+    """Ensure the directory exists. Return False if creation or setup fails.
 
-    :param path:
-    :rtype path: str
+    On POSIX, inherit permissions and notify Synology for each directory we create.
     """
-    log.debug(u'Checking if the path {path} already exists', {'path': path})
+    if os.path.isdir(path):
+        return True
 
-    if not os.path.isdir(path):
-        # Windows, create all missing folders
-        if os.name == 'nt' or os.name == 'ce':
+    directory = path
+    try:
+        if os.name in ('nt', 'ce'):
+            log.debug('Creating directory {path}', {'path': path})
+            os.makedirs(path, exist_ok=True)
+            return True
+
+        from medusa import notifiers
+
+        destination = Path(path).absolute()
+        missing = [str(destination)]
+        for parent in destination.parents:
+            if os.path.isdir(parent):
+                break
+            missing.append(str(parent))
+
+        for directory in reversed(missing):
+            log.debug('Creating directory {path}', {'path': directory})
             try:
-                log.debug(u"Folder {path} didn't exist, creating it",
-                          {'path': path})
-                os.makedirs(path)
-            except (OSError, IOError) as msg:
-                log.error(u'Failed creating {path} : {error!r}',
-                          {'path': path, 'error': msg})
-                return False
-
-        # not Windows, create all missing folders and set permissions
-        else:
-            sofar = ''
-            folder_list = path.split(os.path.sep)
-
-            # look through each subfolder and make sure they all exist
-            for cur_folder in folder_list:
-                sofar += cur_folder + os.path.sep
-
-                # if it exists then just keep walking down the line
-                if os.path.isdir(sofar):
+                os.mkdir(directory)
+            except FileExistsError:
+                if os.path.isdir(directory):
                     continue
+                raise
 
-                try:
-                    log.debug(u"Folder {path} didn't exist, creating it",
-                              {'path': sofar})
-                    os.mkdir(sofar)
-                    # use normpath to remove end separator,
-                    # otherwise checks permissions against itself
-                    chmod_as_parent(os.path.normpath(sofar))
-
-                    # do the library update for synoindex
-                    from medusa import notifiers
-                    notifiers.synoindex_notifier.addFolder(sofar)
-                except (OSError, IOError) as msg:
-                    log.error(u'Failed creating {path} : {error!r}',
-                              {'path': sofar, 'error': msg})
-                    return False
-
+            chmod_as_parent(directory)
+            notifiers.synoindex_notifier.addFolder(directory)
+    except OSError as error:
+        log.error('Failed creating {path} : {error!r}', {'path': directory, 'error': error})
+        return False
     return True
 
 
@@ -1514,10 +1506,10 @@ def get_image_size(image_path):
             while True:
                 f.seek(size, 1)
                 byte = f.read(1)
-                if not byte:
-                    return None  # EOF reached unexpectedly
-                while ord(byte) == 0xff:
+                while byte == b'\xff':
                     byte = f.read(1)
+                if not byte:
+                    return None
                 ftype = ord(byte)
                 if 0xc0 <= ftype <= 0xcf and ftype != 0xc4 and ftype != 0xc8 and ftype != 0xcc:
                     break  # Found SOF marker
@@ -1529,7 +1521,10 @@ def get_image_size(image_path):
             # Need to skip 3 bytes: segment length (2 bytes) + sample precision (1 byte)
             f.seek(3, 1)
             # Read Image Height (2 bytes) and Image Width (2 bytes)
-            height, width = struct.unpack('>HH', f.read(4))
+            dimensions = f.read(4)
+            if len(dimensions) != 4:
+                return None
+            height, width = struct.unpack('>HH', dimensions)
             return width, height
         else:
             # Unknown or unsupported format

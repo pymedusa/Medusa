@@ -158,17 +158,21 @@ def get_season_from_name(series_obj, exception_name):
 
     Use this method if you expect to get back a season number from a scene exception.
     :param series_obj: A Series object.
-    :param series_name: The scene exception name.
+    :param exception_name: The scene exception name.
 
     :return: The season number or None.
     """
+    if not exception_name:
+        return None
+
+    exception_name = exception_name.lower()
     exceptions_list = exceptions_cache[(series_obj.indexer, series_obj.series_id)]
     for season, exceptions in exceptions_list.items():
         # Skip whole series exceptions
         if season == -1:
             continue
         for exception in exceptions:
-            if exception.title.lower() == exception_name.lower():
+            if exception.title and exception.title.lower() == exception_name:
                 return exception.season
 
 
