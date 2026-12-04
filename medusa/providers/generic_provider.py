@@ -263,7 +263,8 @@ class GenericProvider(object):
 
         :return: A dict of search results, ordered by episode number.
         """
-        self._check_auth()
+        if not self._check_auth():
+            return {}
         self.series = series
 
         season_search = (len(episodes) > 1 or manual_search_type == 'season') and search_mode == 'sponly'

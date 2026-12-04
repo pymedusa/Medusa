@@ -54,7 +54,7 @@ class XthorProvider(TorrentProvider):
         :returns: A list of search results (structure)
         """
         results = []
-        if not self._check_auth:
+        if not self._check_auth():
             return results
 
         # Search Params

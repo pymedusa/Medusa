@@ -178,6 +178,7 @@ class PretomeProvider(TorrentProvider):
     def _check_auth(self):
         if not all([self.username, self.password, self.pin]):
             log.warning('Invalid username, password or pin. Check your settings')
+            return False
 
         return True
 
