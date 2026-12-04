@@ -8,6 +8,7 @@ import threading
 
 from medusa import app, common
 from medusa.clients.nzb import sab
+from medusa.logger import ContextFilter
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.search import queue
 
@@ -15,7 +16,7 @@ from mock.mock import Mock
 
 import pytest
 
-from requests.exceptions import ConnectTimeout, ReadTimeout
+from requests.exceptions import ConnectTimeout, ConnectionError, ReadTimeout, SSLError
 
 
 @pytest.fixture(params=['nzb', 'nzbdata'])
@@ -47,19 +48,27 @@ def submission(request, monkeypatch):
     sab.session.close()
 
 
-@pytest.mark.parametrize('timeout', [ReadTimeout, ConnectTimeout])
-def test_submission_timeout_finishes_unsuccessfully_without_retry(
-        submission, timeout, requests_mock, monkeypatch, caplog):
+@pytest.mark.parametrize('error, expected_title', [
+    (ReadTimeout('test-secret'), 'Download submission timed out'),
+    (ConnectTimeout('test-secret'), 'Download submission timed out'),
+    (ConnectionError('Connection refused: test-secret'), 'Download client connection failed'),
+    (ConnectionError('Connection reset: test-secret'), 'Download client connection failed'),
+    (SSLError('TLS connection failed: test-secret'), 'Download client connection failed'),
+])
+def test_submission_failure_finishes_unsuccessfully_without_retry(
+        submission, error, expected_title, requests_mock, monkeypatch, caplog):
     """An uncertain submission must not mark episodes snatched or submit again."""
     result, method = submission
-    endpoint = requests_mock.register_uri(method, 'https://sab.example/api', exc=timeout('test-secret'))
+    endpoint = requests_mock.register_uri(method, 'https://sab.example/api', exc=error)
     notification = Mock()
     history = Mock()
     monkeypatch.setattr(queue.ui.notifications, 'message', notification)
     monkeypatch.setattr(queue.history, 'log_snatch', history)
     monkeypatch.setattr(queue.ws, 'Message', Mock())
     # Other tests configure Medusa's logging tree without root propagation.
-    monkeypatch.setattr(queue, 'log', BraceAdapter(logging.getLogger('test.sab_submission')))
+    test_logger = logging.getLogger('test.sab_submission')
+    monkeypatch.setattr(test_logger, 'filters', [ContextFilter()])
+    monkeypatch.setattr(queue, 'log', BraceAdapter(test_logger))
     # QueueItem.finish renames the current thread when called outside its own thread.
     monkeypatch.setattr(threading.current_thread(), 'name', threading.current_thread().name)
     item = queue.SnatchQueueItem(result.series, result.episodes, result)
@@ -76,12 +85,19 @@ def test_submission_timeout_finishes_unsuccessfully_without_retry(
     assert endpoint.call_count == 1
     notification.assert_called_once()
     title, message = notification.call_args[0]
-    assert title == 'Download submission timed out'
-    assert 'could not confirm whether the download was accepted' in message
+    assert title == expected_title
+    if isinstance(error, (ReadTimeout, ConnectTimeout)):
+        assert 'could not confirm whether the download was accepted' in message
+    else:
+        assert 'SABnzbd' in message
+        assert 'host, port' in message
+        assert 'running' in message
+        assert 'may have been accepted' in message
     assert "Check SABnzbd's queue/history before retrying" in message
     assert message in caplog.text
     assert 'test-secret' not in message + caplog.text
-    assert all(record.exc_info is None for record in caplog.records)
+    assert all(not record.exc_info for record in caplog.records)
+    assert all(record.levelno == logging.WARNING for record in caplog.records)
 
 
 @pytest.mark.parametrize('accepted', [True, False])
