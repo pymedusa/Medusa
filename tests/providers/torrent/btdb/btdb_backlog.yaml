@@ -1,3 +1,4 @@
+# Request query updated to the current adapter; recorded response is unchanged.
 interactions:
 - request:
     body: null
@@ -13,7 +14,7 @@ interactions:
       User-Agent:
       - !!python/unicode Medusa/0.3.1 (Windows; 10; 268a250f-73c5-11e9-81a7-1c1b0d9d2a41)
     method: GET
-    uri: https://btdb.eu/?sort=popular&category=show&search=The+Rookie+S01E16
+    uri: https://btdb.eu/?s=The+Rookie+S01E16&sort=popular
   response:
     body:
       string: !!binary |
