@@ -237,6 +237,8 @@ def test_expired_browser_session_is_rejected(monkeypatch):
 
 @pytest.mark.parametrize('path', ['/history', '/history/tvdb123', '/history/tvdb123/episode/s01e01'])
 def test_history_routes_serialize_real_database_rows(monkeypatch, tmp_path, create_tvshow, create_tvepisode, path):
+    import sqlite3
+
     from medusa import db
     from medusa.common import DOWNLOADED
     from medusa.tv.episode import Episode
@@ -246,22 +248,23 @@ def test_history_routes_serialize_real_database_rows(monkeypatch, tmp_path, crea
     episode = create_tvepisode(show, 1, 1)
     monkeypatch.setattr(app, 'showList', [show])
     monkeypatch.setattr(Episode, 'find_by_series_and_episode', lambda *args: episode)
-    filename = str(tmp_path / 'http-history.db')
-    original_init = db.DBConnection.__init__
+    # Legacy test collection replaces DBConnection globally. Keep this real
+    # database independent of that fixture and of the application's DB cache.
+    connection = sqlite3.connect(str(tmp_path / 'http-history.db'), check_same_thread=False)
+    connection.row_factory = sqlite3.Row
 
-    def isolated_init(self, *args, **kwargs):
-        original_init(self, filename=filename)
+    def select(sql, parameters=None):
+        return [dict(row) for row in connection.execute(sql, parameters or [])]
 
-    monkeypatch.setattr(db.DBConnection, '__init__', isolated_init)
-    connection = db.DBConnection()
-    connection.action('CREATE TABLE history (date INTEGER, action INTEGER, quality INTEGER, '
-                      'provider TEXT, version INTEGER, resource TEXT, size INTEGER, proper_tags TEXT, '
-                      'indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER, '
-                      'manually_searched INTEGER, info_hash TEXT, provider_type TEXT, '
-                      'client_status INTEGER, part_of_batch INTEGER)')
-    connection.action('INSERT INTO history VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                      [20261204000000, DOWNLOADED, 0, 'ExampleGroup', 1, 'Show.S01E01.mkv', 1024, '',
-                       1, 123, 1, 1, 0, '', 'nzb', None, 0])
+    monkeypatch.setattr(db, 'DBConnection', lambda: SimpleNamespace(select=select))
+    connection.execute('CREATE TABLE history (date INTEGER, action INTEGER, quality INTEGER, '
+                       'provider TEXT, version INTEGER, resource TEXT, size INTEGER, proper_tags TEXT, '
+                       'indexer_id INTEGER, showid INTEGER, season INTEGER, episode INTEGER, '
+                       'manually_searched INTEGER, info_hash TEXT, provider_type TEXT, '
+                       'client_status INTEGER, part_of_batch INTEGER)')
+    connection.execute('INSERT INTO history VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                       [20261204000000, DOWNLOADED, 0, 'ExampleGroup', 1, 'Show.S01E01.mkv', 1024, '',
+                        1, 123, 1, 1, 0, '', 'nzb', None, 0])
     application = create_application()
     application.include_router(create_api_router(get_apiv2_controllers(), '/medusa/api/v2'))
     try:
@@ -276,4 +279,4 @@ def test_history_routes_serialize_real_database_rows(monkeypatch, tmp_path, crea
             if '/episode/' not in path:
                 assert response.headers['x-pagination-page'] == '1'
     finally:
-        db.db_cons.pop(filename).close()
+        connection.close()
