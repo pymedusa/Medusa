@@ -120,21 +120,20 @@ class AliasHandler(BaseRequestHandler):
             return self._bad_request('Invalid series')
 
         main_db_con = db.DBConnection()
-        last_changes = main_db_con.connection.total_changes
-        main_db_con.action('UPDATE scene_exceptions'
-                           ' set indexer = ?'
-                           ', series_id = ?'
-                           ', title = ?'
-                           ', season = ?'
-                           ', custom = 1'
-                           ' WHERE exception_id = ?',
-                           [series_identifier.indexer.id,
-                            series_identifier.id,
-                            data['name'],
-                            data.get('season'),
-                            identifier])
+        cursor = main_db_con.action('UPDATE scene_exceptions'
+                                    ' set indexer = ?'
+                                    ', series_id = ?'
+                                    ', title = ?'
+                                    ', season = ?'
+                                    ', custom = 1'
+                                    ' WHERE exception_id = ?',
+                                    [series_identifier.indexer.id,
+                                     series_identifier.id,
+                                     data['name'],
+                                     data.get('season'),
+                                     identifier])
 
-        if main_db_con.connection.total_changes - last_changes != 1:
+        if cursor.rowcount != 1:
             return self._not_found('Alias not found')
 
         return self._no_content()
