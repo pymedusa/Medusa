@@ -593,7 +593,11 @@ class Home(WebRoot):
         :return: A json with the scene exceptions per season.
         """
         identifier = SeriesIdentifier.from_slug(showslug)
+        if identifier is None:
+            return json.dumps({'status': 'error', 'message': 'Invalid show ID'})
         series_obj = Series.find_by_identifier(identifier)
+        if series_obj is None:
+            return json.dumps({'status': 'error', 'message': 'Unable to find the specified show'})
 
         return json.dumps({
             'seasonExceptions': {season: list(exception_name) for season, exception_name
