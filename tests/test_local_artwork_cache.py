@@ -12,7 +12,7 @@ from medusa.media.poster import ShowPoster
 from medusa.metadata.generic import GenericMetadata
 from medusa.metadata.kodi import KODIMetadata
 
-from mock import Mock
+from mock import Mock, call
 
 import pytest
 
@@ -67,7 +67,8 @@ def test_local_artwork_is_used_for_both_display_sizes(artwork, refresh):
 
     assert artwork.normal.media == artwork.local
     assert artwork.thumb.media == artwork.local
-    assert not any(call.args[0] in artwork.kinds for call in artwork.retrieve.call_args_list)
+    for kind in artwork.kinds:
+        assert call(kind, artwork.series) not in artwork.retrieve.call_args_list
 
 
 @pytest.mark.parametrize('missing', ['normal', 'thumb'])
@@ -82,20 +83,24 @@ def test_partial_cache_keeps_artwork_variants_consistent(artwork, missing):
 
     assert artwork.normal.media == artwork.local
     assert artwork.thumb.media == artwork.local
-    assert not any(call.args[0] in artwork.kinds for call in artwork.retrieve.call_args_list)
+    for kind in artwork.kinds:
+        assert call(kind, artwork.series) not in artwork.retrieve.call_args_list
 
 
-@pytest.mark.parametrize('local_file', ['missing', 'invalid'])
+@pytest.mark.parametrize('local_file', [
+    None, b'not an image', b'', b'\xff\xd8' + b'\xff' * 22,
+    b'\xff\xd8\xff\xe0\x00\x10' + bytes(14) + b'\xff\xc0\x00\x11',
+], ids=['missing', 'invalid', 'empty', 'truncated-marker', 'truncated-dimensions'])
 def test_indexer_fallback_without_valid_local_artwork(artwork, local_file):
     """Missing or unreadable image metadata must still allow indexer artwork."""
-    if local_file == 'invalid':
-        artwork.path.write_bytes(b'not an image')
+    if local_file is not None:
+        artwork.path.write_bytes(local_file)
 
     image_cache.fill_cache(artwork.series)
 
     assert artwork.normal.media == artwork.remote
     assert artwork.thumb.media == artwork.remote
-    assert all(any(call.args[0] == kind for call in artwork.retrieve.call_args_list) for kind in artwork.kinds)
+    artwork.retrieve.assert_has_calls([call(kind, artwork.series) for kind in artwork.kinds], any_order=True)
 
 
 def test_refresh_after_local_artwork_is_removed(artwork):
@@ -108,3 +113,33 @@ def test_refresh_after_local_artwork_is_removed(artwork):
 
     assert artwork.normal.media == artwork.remote
     assert artwork.thumb.media == artwork.remote
+
+
+@pytest.mark.parametrize('missing', ['normal', 'thumb'])
+@pytest.mark.parametrize('failed_copy', [1, 2])
+def test_interrupted_local_copy_is_retryable(artwork, missing, failed_copy, monkeypatch):
+    """A failed repair must leave the missing variant eligible for the next cache fill."""
+    image_cache.fill_cache(artwork.series)
+    missing_path = Path(getattr(artwork, missing).media_path)
+    missing_path.unlink()
+    artwork.path.write_bytes(artwork.local)
+
+    copy_file = image_cache.copy_file
+
+    def interrupt(source, destination):
+        if copy.call_count != failed_copy:
+            return copy_file(source, destination)
+        Path(destination).write_bytes(b'incomplete')
+        raise OSError('copy interrupted')
+
+    with monkeypatch.context() as patch:
+        copy = Mock(side_effect=interrupt)
+        patch.setattr(image_cache, 'copy_file', copy)
+        with pytest.raises(OSError, match='copy interrupted'):
+            image_cache.fill_cache(artwork.series)
+
+    assert not missing_path.exists()
+    existing = artwork.thumb if missing == 'normal' else artwork.normal
+    assert existing.media == (artwork.remote if failed_copy == 1 else artwork.local)
+    image_cache.fill_cache(artwork.series)
+    assert artwork.normal.media == artwork.thumb.media == artwork.local
