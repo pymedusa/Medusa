@@ -1929,17 +1929,12 @@ class Episode(TV):
                         {'id': self.indexerid, 'location': self.location})
             return
 
-        proper_path = self.proper_path()
-        absolute_proper_path = os.path.join(self.series.location, proper_path)
+        absolute_proper_path = os.path.normpath(os.path.join(self.series.location, self.proper_path()))
         absolute_current_path_no_ext, file_ext = os.path.splitext(self.location)
+        new_location = absolute_proper_path + file_ext
         absolute_current_path_no_ext_length = len(absolute_current_path_no_ext)
 
         related_subs = []
-
-        current_path = absolute_current_path_no_ext
-
-        if absolute_current_path_no_ext.startswith(self.series.location):
-            current_path = absolute_current_path_no_ext[len(self.series.location):]
 
         log.debug(
             '{id}: Renaming/moving episode from the base path {location} to {new_location}', {
@@ -1950,7 +1945,7 @@ class Episode(TV):
         )
 
         # if it's already named correctly then don't do anything
-        if proper_path == current_path:
+        if os.path.normpath(self.location) == new_location:
             log.debug(
                 '{id}: File {location} is already named correctly, skipping', {
                     'id': self.indexerid,
@@ -1979,6 +1974,8 @@ class Episode(TV):
 
         # move the ep file
         result = helpers.rename_ep_file(self.location, absolute_proper_path, absolute_current_path_no_ext_length)
+        if result:
+            notifiers.synoindex_notifier.move_file(self.location, new_location)
 
         # move related files
         for cur_related_file in related_files:
@@ -1988,7 +1985,7 @@ class Episode(TV):
             subfolder = cur_related_dir.replace(os.path.dirname(os.path.abspath(self.location)), '')
             # We now have a subfolder. We need to add that to the absolute_proper_path.
             # First get the absolute proper-path dir
-            proper_related_dir = os.path.dirname(os.path.abspath(absolute_proper_path + file_ext))
+            proper_related_dir = os.path.dirname(os.path.abspath(new_location))
             proper_related_path = absolute_proper_path.replace(proper_related_dir, proper_related_dir + subfolder)
 
             cur_result = helpers.rename_ep_file(cur_related_file, proper_related_path,
@@ -2008,9 +2005,9 @@ class Episode(TV):
         # save the ep
         with self.lock:
             if result:
-                self.location = absolute_proper_path + file_ext
+                self.location = new_location
                 for rel_ep in self.related_episodes:
-                    rel_ep.location = absolute_proper_path + file_ext
+                    rel_ep.location = new_location
 
         # in case something changed with the metadata just do a quick check
         for cur_ep in [self] + self.related_episodes:
@@ -2027,68 +2024,36 @@ class Episode(TV):
             tv_series.commit_episode_changes(main_db_con, sql_l, [self.series])
 
     def airdate_modify_stamp(self):
-        """Make the modify date and time of a file reflect the series air date and time.
-
-        Note: Also called from post_processor
-        """
-        if not all([app.AIRDATE_EPISODES, self.airdate, self.location,
-                    self.series, self.series.airs, self.series.network]):
+        """Set file timestamps from a known air date and the configured timezone."""
+        if not app.AIRDATE_EPISODES or not self.airdate or not self.location:
+            return
+        if not self.series or not self.series.airs or not self.series.network:
             return
 
         try:
-            airdate_ordinal = self.airdate.toordinal()
-            if airdate_ordinal < 1:
+            ordinal = self.airdate.toordinal()
+            if ordinal == date.min.toordinal():
                 return
 
-            airdatetime = network_timezones.parse_date_time(airdate_ordinal, self.series.airs, self.series.network)
-
+            airtime = network_timezones.parse_date_time(ordinal, self.series.airs, self.series.network)
             if app.FILE_TIMESTAMP_TIMEZONE == 'local':
-                airdatetime = airdatetime.astimezone(network_timezones.app_timezone)
+                airtime = airtime.astimezone(network_timezones.app_timezone)
 
-            filemtime = datetime.fromtimestamp(
-                os.path.getmtime(self.location)).replace(tzinfo=network_timezones.app_timezone)
+            # The selected zone's wall-clock time is what the file should display.
+            timestamp = time.mktime(airtime.timetuple())
+            if os.path.getmtime(self.location) == timestamp:
+                return
 
-            if filemtime != airdatetime:
-                airdatetime = airdatetime.timetuple()
-                log.debug(
-                    '{id}: About to modify date of {location} to series air date {air_date}', {
-                        'id': self.series.series_id,
-                        'location': self.location,
-                        'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                    }
-                )
-                try:
-                    if helpers.touch_file(self.location, time.mktime(airdatetime)):
-                        log.info(
-                            '{id}: Changed modify date of {location} to series air date {air_date}', {
-                                'id': self.series.series_id,
-                                'location': os.path.basename(self.location),
-                                'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                            }
-                        )
-                    else:
-                        log.warning(
-                            '{id}: Unable to modify date of {location} to series air date {air_date}', {
-                                'id': self.series.series_id,
-                                'location': os.path.basename(self.location),
-                                'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                            }
-                        )
-                except Exception:
-                    log.warning(
-                        '{id}: Failed to modify date of {location} to series air date {air_date}', {
-                            'id': self.series.series_id,
-                            'location': os.path.basename(self.location),
-                            'air_date': time.strftime('%b %d,%Y (%H:%M)', airdatetime),
-                        }
-                    )
+            details = {'id': self.series.series_id, 'location': self.location,
+                       'air_date': airtime.strftime('%b %d,%Y (%H:%M)')}
+            log.debug('{id}: About to modify date of {location} to series air date {air_date}', details)
+            if helpers.touch_file(self.location, timestamp):
+                log.info('{id}: Changed modify date of {location} to series air date {air_date}', details)
+            else:
+                log.warning('{id}: Unable to modify date of {location} to series air date {air_date}', details)
         except Exception:
-            log.warning(
-                '{id}: Failed to modify date of {location}', {
-                    'id': self.series.series_id,
-                    'location': os.path.basename(self.location),
-                }
-            )
+            log.warning('{id}: Failed to modify date of {location}',
+                        {'id': self.series.series_id, 'location': self.location})
 
     def update_status_quality(self, filepath):
         """Update the episode status and quality according to the file information.

@@ -16,7 +16,11 @@ from os.path import basename, dirname
 
 from medusa import app
 from medusa.helper.common import sanitize_filename
-from medusa.helper.exceptions import DownloadClientConnectionException, DownloadClientSubmissionTimeout
+from medusa.helper.exceptions import (
+    DownloadClientConnectionException,
+    DownloadClientSubmissionConnectionError,
+    DownloadClientSubmissionTimeout,
+)
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
 
@@ -71,6 +75,13 @@ def send_nzb(nzb):
         raise DownloadClientSubmissionTimeout(
             'SABnzbd submission timed out. Medusa could not confirm whether the download was accepted. '
             "Check SABnzbd's queue/history before retrying, as it may already have been accepted."
+        )
+    except ConnectionError:
+        raise DownloadClientSubmissionConnectionError(
+            'Could not communicate with SABnzbd. Check that it is running and that the configured host, port '
+            'and connection settings are correct. '
+            "Check SABnzbd's queue/history before retrying, since the download may have been accepted "
+            'before the connection failed.'
         )
 
 
