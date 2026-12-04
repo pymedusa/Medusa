@@ -58,4 +58,7 @@ jobs:
     - name: Install Node.js dependencies
       run: yarn install --ignore-scripts
     - name: Test with Dredd
-      run: yarn test-api
+      run: |
+        # Medusa logs handled exceptions; Dredd's exit status determines test success.
+        echo "::remove-matcher owner=python::"
+        yarn test-api
