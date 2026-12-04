@@ -37,9 +37,12 @@ requests-toolbelt==1.0.0
 six==1.17.0
 subliminal==2.2.1
 tmdbsimple==2.9.1
-tornado==6.5.8
-tornroutes==0.5.1
+fastapi>=0.115,<0.166
+uvicorn>=0.34,<0.56
 ttl-cache==1.6
 tvdbapiv2 @ https://github.com/pymedusa/tvdbv2/archive/d6d0e9d98071c2d646beb997b336edbb0e98dfb7.zip
 urllib3==2.7.0
 validators==0.35.0
+itsdangerous==2.2.0
+websockets>=15,<18
+python-multipart>=0.0.20,<1

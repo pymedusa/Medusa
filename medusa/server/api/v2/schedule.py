@@ -7,23 +7,20 @@ from datetime import date
 
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import parse_date_time
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.show.coming_episodes import ComingEpisodes
-
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class ScheduleHandler(BaseRequestHandler):
+class ScheduleHandler(APIController):
     """Coming episodes request handler."""
 
     #: resource name
     name = 'schedule'
     #: identifier
     identifier = None
-    #: allowed HTTP methods
-    allowed_methods = ('GET',)
 
     def get(self):
         """Query episode's history information."""

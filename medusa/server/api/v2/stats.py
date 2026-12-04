@@ -18,14 +18,14 @@ from medusa.common import (
     WANTED
 )
 from medusa.network_timezones import parse_date_time
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.show.show import Show
 from medusa.tv.series import SeriesIdentifier
 
 from six.moves import map
 
 
-class StatsHandler(BaseRequestHandler):
+class StatsHandler(APIController):
     """Statistics request handler."""
 
     #: resource name
@@ -34,8 +34,6 @@ class StatsHandler(BaseRequestHandler):
     identifier = ('identifier', r'\w+')
     #: path param
     path_param = None
-    #: allowed HTTP methods
-    allowed_methods = ('GET', )
 
     def get(self, identifier):
         """Query statistics.

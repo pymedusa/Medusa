@@ -16,13 +16,12 @@ from medusa import (
 from medusa.helper.exceptions import ex
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
+from medusa.server.web.routing import page_path
 
 import rarfile
 
-from tornroutes import route
 
-
-@route('/config/postProcessing(/?.*)')
+@page_path('/config/postProcessing')
 class ConfigPostProcessing(Config):
     """Handler for Post Processing configuration."""
 

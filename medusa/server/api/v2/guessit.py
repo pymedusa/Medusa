@@ -8,22 +8,19 @@ from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.name_parser.guessit_parser import guessit
 from medusa.name_parser.parser import InvalidNameException, InvalidShowException, NameParser
 from medusa.name_parser.rules import default_api
-from medusa.server.api.v2.base import BaseRequestHandler
-
+from medusa.server.api.v2.base import APIController
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class GuessitHandler(BaseRequestHandler):
+class GuessitHandler(APIController):
     """Guessit parser request handler."""
 
     #: resource name
     name = 'guessit'
     #: identifier
     identifier = None
-    #: allowed HTTP methods
-    allowed_methods = ('GET',)
 
     def get(self):
         """Use guessit to `guess` a release name.

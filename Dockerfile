@@ -46,6 +46,9 @@ COPY --link --from=builder /unrar/unrar /usr/local/bin/
 WORKDIR /app/medusa
 # Vendored dependencies and built themes change less often than application
 # code. Linked copies let each group reuse its layer independently.
+COPY --link requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
 COPY --link ext/ ./ext/
 COPY --link lib/ ./lib/
 COPY --link themes/ ./themes/

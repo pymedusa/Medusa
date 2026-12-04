@@ -5,11 +5,10 @@
 from __future__ import unicode_literals
 
 from medusa.server.web.core import PageTemplate, WebRoot
+from medusa.server.web.routing import page_path
 
-from tornroutes import route
 
-
-@route('/config(/?.*)')
+@page_path('/config')
 class Config(WebRoot):
     """
     Base handler for Config pages

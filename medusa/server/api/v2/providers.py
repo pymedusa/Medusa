@@ -6,6 +6,7 @@ import logging
 import re
 from collections import OrderedDict
 from datetime import datetime
+from json import loads as json_decode
 
 from dateutil import parser
 
@@ -20,18 +21,16 @@ from medusa.providers.torrent.rss.rsstorrent import TorrentRssProvider
 from medusa.providers.torrent.torrent_provider import TorrentProvider
 from medusa.providers.torrent.torznab.torznab import TorznabProvider
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    APIController,
 )
 
 from requests.compat import urljoin
-
-from tornado.escape import json_decode
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class ProvidersHandler(BaseRequestHandler):
+class ProvidersHandler(APIController):
     """Providers request handler."""
 
     #: resource name
@@ -40,8 +39,6 @@ class ProvidersHandler(BaseRequestHandler):
     identifier = ('identifier', r'\w+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET',)
 
     def get(self, identifier, path_param=None):
         """
@@ -114,7 +111,7 @@ class ProvidersHandler(BaseRequestHandler):
 
     def patch(self, identifier, **kwargs):
         """Patch provider config."""
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         if not identifier:
             return self._bad_request('You should provide the provider you want to patch')
 
@@ -139,7 +136,7 @@ class ProvidersHandler(BaseRequestHandler):
         :param identifier: Provider subType. For example: torznab, newznab, torrentrss.
         """
         if not identifier:
-            data = json_decode(self.request.body)
+            data = json_decode(self.body)
             sorted_providers = data.get('providers')
             if sorted_providers is None:
                 return self._bad_request('You should provide an array of providers')
@@ -148,7 +145,7 @@ class ProvidersHandler(BaseRequestHandler):
             return self._created(data={'providers': providers})
 
         if identifier:
-            data = json_decode(self.request.body)
+            data = json_decode(self.body)
             if identifier in ('newznab', 'torznab', 'torrentrss', 'prowlarr'):
                 if not path_param:
                     # No path_param passed. Asume we're trying to add a provider.

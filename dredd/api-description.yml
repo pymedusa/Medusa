@@ -889,9 +889,11 @@ paths:
               password: "${stash['web-password']}"
         401:
           $ref: '#/responses/error'
-          description: No credentials provided or invalid credentials
+          description: Invalid credentials (malformed credential objects return 422)
           x-request:
-            body: {}
+            body:
+              username: "${stash['web-username']}"
+              password: incorrect-password
   /search/backlog:
     put:
       summary: Search providers for results

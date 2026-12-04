@@ -10,11 +10,10 @@ from medusa import (
 )
 from medusa.server.web.core import PageTemplate, WebRoot
 from medusa.server.web.home import Home
+from medusa.server.web.routing import page_path
 
-from tornroutes import route
 
-
-@route('/manage(/?.*)')
+@page_path('/manage')
 class Manage(Home, WebRoot):
     def __init__(self, *args, **kwargs):
         super(Manage, self).__init__(*args, **kwargs)

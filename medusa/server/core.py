@@ -2,6 +2,7 @@
 
 from __future__ import unicode_literals
 
+import asyncio
 import errno
 import logging
 import os
@@ -10,20 +11,21 @@ import stat
 import threading
 from posixpath import join
 
+from fastapi.responses import RedirectResponse
+
 from medusa import app
 from medusa.helpers import (
     create_https_certificates,
     generate_api_key,
 )
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.server.api.v1.core import ApiHandler
+from medusa.server.api.v1.routing import create_v1_router
 from medusa.server.api.v2.alias import AliasHandler
 from medusa.server.api.v2.alias_source import (
     AliasSourceHandler,
     AliasSourceOperationHandler,
 )
 from medusa.server.api.v2.auth import AuthHandler
-from medusa.server.api.v2.base import BaseRequestHandler, NotFoundHandler
 from medusa.server.api.v2.config import ConfigHandler
 from medusa.server.api.v2.episode_history import EpisodeHistoryHandler
 from medusa.server.api.v2.episodes import EpisodeHandler
@@ -35,6 +37,7 @@ from medusa.server.api.v2.notifications import NotificationsHandler
 from medusa.server.api.v2.postprocess import PostProcessHandler
 from medusa.server.api.v2.providers import ProvidersHandler
 from medusa.server.api.v2.recommended import RecommendedHandler
+from medusa.server.api.v2.routing import create_api_router
 from medusa.server.api.v2.schedule import ScheduleHandler
 from medusa.server.api.v2.search import SearchHandler
 from medusa.server.api.v2.series import SeriesHandler
@@ -46,30 +49,16 @@ from medusa.server.api.v2.series_mass_operation import SeriesMassOperation
 from medusa.server.api.v2.series_operation import SeriesOperationHandler
 from medusa.server.api.v2.stats import StatsHandler
 from medusa.server.api.v2.system import SystemHandler
-from medusa.server.web import (
-    CalendarHandler,
-    KeyHandler,
-    LoginHandler,
-    LogoutHandler,
-    TokenHandler,
-)
-from medusa.server.web.core.base import AuthenticatedStaticFileHandler
+from medusa.server.http import create_application
+from medusa.server.static import mount_static
+from medusa.server.web import WebRoot  # noqa: F401; import the page services before registration
+from medusa.server.web.core.authentication import create_auth_router
+from medusa.server.web.core.calendar import create_calendar_router
+from medusa.server.web.core.token import create_token_router
+from medusa.server.web.routing import create_page_router
 from medusa.ws.handler import WebSocketUIHandler
 
-import six
-
-from tornado import netutil
-from tornado.httpserver import HTTPServer
-from tornado.ioloop import IOLoop
-from tornado.web import (
-    Application,
-    RedirectHandler,
-    StaticFileHandler,
-    url,
-)
-
-from tornroutes import route
-
+import uvicorn
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -109,11 +98,20 @@ def _remove_stale_unix_socket(path):
 
 def _bind_unix_socket(path):
     """Bind a Unix socket when supported by the current platform."""
-    if not hasattr(socket, 'AF_UNIX') or not hasattr(netutil, 'bind_unix_socket'):
+    if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('Unix sockets are not supported on this platform')
 
     _remove_stale_unix_socket(path)
-    return netutil.bind_unix_socket(path, mode=0o660)
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.bind(path)
+        os.chmod(path, 0o660)
+        sock.listen(128)
+        sock.setblocking(False)
+        return sock
+    except BaseException:
+        sock.close()
+        raise
 
 
 def _remove_owned_unix_socket(path, expected_stat):
@@ -147,85 +145,84 @@ def clean_url_path(*args, **kwargs):
     return build_path
 
 
-def get_apiv2_handlers(base):
+def get_apiv2_controllers():
     """Return api v2 handlers."""
     return [
 
         # Order: Most specific to most generic
         # /api/v2/postprocess
-        PostProcessHandler.create_app_handler(base),
+        PostProcessHandler,
 
         # /api/v2/providers
-        ProvidersHandler.create_app_handler(base),
+        ProvidersHandler,
 
         # /api/v2/history/tvdb1234/episode
-        EpisodeHistoryHandler.create_app_handler(base),
+        EpisodeHistoryHandler,
 
         # /api/v2/notifications
-        NotificationsHandler.create_app_handler(base),
+        NotificationsHandler,
 
         # /api/v2/schedule
-        ScheduleHandler.create_app_handler(base),
+        ScheduleHandler,
 
         # /api/v2/history
-        HistoryHandler.create_app_handler(base),
+        HistoryHandler,
 
         # /api/v2/search
-        SearchHandler.create_app_handler(base),
+        SearchHandler,
 
         # /api/v2/guessit
-        GuessitHandler.create_app_handler(base),
+        GuessitHandler,
 
         # /api/v2/series/tvdb1234/episode
-        EpisodeHandler.create_app_handler(base),
+        EpisodeHandler,
 
         # /api/v2/massedit
-        SeriesMassEdit.create_app_handler(base),
+        SeriesMassEdit,
         # /api/v2/massupdate
-        SeriesMassOperation.create_app_handler(base),
+        SeriesMassOperation,
 
         # /api/v2/series/changeindexer
-        SeriesChangeIndexer.create_app_handler(base),
+        SeriesChangeIndexer,
         # /api/v2/series/tvdb1234/operation
-        SeriesOperationHandler.create_app_handler(base),
+        SeriesOperationHandler,
         # /api/v2/series/tvdb1234/asset
-        SeriesAssetHandler.create_app_handler(base),
+        SeriesAssetHandler,
         # /api/v2/series/tvdb1234/legacy
-        SeriesLegacyHandler.create_app_handler(base),  # To be removed
+        SeriesLegacyHandler,  # To be removed
         # /api/v2/series/tvdb1234
-        SeriesHandler.create_app_handler(base),
+        SeriesHandler,
 
         # /api/v2/config
-        ConfigHandler.create_app_handler(base),
+        ConfigHandler,
 
         # /api/v2/stats
-        StatsHandler.create_app_handler(base),
+        StatsHandler,
 
         # /api/v2/internal
-        InternalHandler.create_app_handler(base),
+        InternalHandler,
 
         # /api/v2/log
-        LogHandler.create_app_handler(base),
+        LogHandler,
 
         # /api/v2/alias-source/xem/operation
-        AliasSourceOperationHandler.create_app_handler(base),
+        AliasSourceOperationHandler,
         # /api/v2/alias-source
-        AliasSourceHandler.create_app_handler(base),
+        AliasSourceHandler,
 
         # /api/v2/alias
-        AliasHandler.create_app_handler(base),
+        AliasHandler,
 
         # /api/v2/system
-        SystemHandler.create_app_handler(base),
+        SystemHandler,
 
         # /api/v2/authenticate
-        AuthHandler.create_app_handler(base),
+        AuthHandler,
 
         # /api/v2/recommeded
-        RecommendedHandler.create_app_handler(base),
+        RecommendedHandler,
 
-        # Always keep this last!
-        NotFoundHandler.create_app_handler(base)
+
     ]
 
 
@@ -234,7 +231,7 @@ class AppWebServer(threading.Thread):
         threading.Thread.__init__(self)
         self.daemon = True
         self.alive = True
-        self.name = 'TORNADO'
+        self.name = 'UVICORN'
 
         self.options = options or {}
         self.options.setdefault('port', 8081)
@@ -271,13 +268,12 @@ class AppWebServer(threading.Thread):
         # api root
         if not app.API_KEY:
             app.API_KEY = generate_api_key()
-        self.options['api_root'] = r'{root}/api/(?:v1/)?{key}'.format(root=app.WEB_ROOT, key=app.API_KEY)
         self.options['api_v2_root'] = r'{root}/api/v2'.format(root=app.WEB_ROOT)
 
         # websocket root
         self.options['web_socket'] = r'{root}/ws'.format(root=app.WEB_ROOT)
 
-        # tornado setup
+        # ASGI server setup
         self.enable_https = self.options['enable_https']
         self.https_cert = self.options['https_cert']
         self.https_key = self.options['https_key']
@@ -297,205 +293,70 @@ class AppWebServer(threading.Thread):
                 self.enable_https = False
 
         # Load the app
-        self.app = Application(
-            [],
-            debug=True,
-            autoreload=False,
+        self.app = create_application(
             gzip=app.WEB_USE_GZIP,
             cookie_secret=app.WEB_COOKIE_SECRET,
             login_url=r'{root}/login/'.format(root=self.options['theme_path']),
-            log_function=self.log_request,
         )
 
-        self.app.add_handlers('.*$', get_apiv2_handlers(self.options['api_v2_root']))
+        self.app.include_router(create_api_router(get_apiv2_controllers(), self.options['api_v2_root']))
 
-        # Websocket handler
-        self.app.add_handlers('.*$', [
-            (r'{base}/ui(/?.*)'.format(base=self.options['web_socket']), WebSocketUIHandler)
-        ])
+        self.app.add_api_websocket_route(
+            self.options['web_socket'] + '/ui', WebSocketUIHandler.serve)
+        self.app.add_api_websocket_route(
+            self.options['web_socket'] + '/ui/{path:path}', WebSocketUIHandler.serve)
 
-        # Static File Handlers
-        self.app.add_handlers('.*$', [
-            # favicon
-            (r'{base}/favicon\.ico()'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'img', 'ico', 'favicon.ico')}),
+        mount_static(self.app, self.options['theme_path'], self.video_root)
 
-            # images
-            (r'{base}/images/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'img')}),
+        self.app.include_router(create_auth_router(app.WEB_ROOT))
+        self.app.include_router(create_token_router(app.WEB_ROOT))
+        self.app.include_router(create_calendar_router(app.WEB_ROOT))
 
-            # cached images
-            (r'{base}/cache/images/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(app.CACHE_DIR, 'images')}),
+        @self.app.get(app.WEB_ROOT + '/api/builder', include_in_schema=False)
+        def api_builder():
+            return RedirectResponse(app.WEB_ROOT + '/apibuilder/', status_code=301)
 
-            # css
-            (r'{base}/css/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'css')}),
-
-            # javascript
-            (r'{base}/js/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'js')}),
-
-            # fonts
-            (r'{base}/fonts/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'assets', 'fonts')}),
-
-            # videos
-            (r'{base}/videos/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': self.video_root}),
-
-            # vue dist
-            (r'{base}/vue/dist/(.*)'.format(base=self.options['theme_path']), StaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'vue')}),
-
-            # vue index.html
-            (r'{base}/vue/?.*()'.format(base=self.options['theme_path']), AuthenticatedStaticFileHandler,
-             {'path': os.path.join(self.options['theme_data_root'], 'index.html'), 'default_filename': 'index.html'}),
-        ])
-
-        # Used for hot-swapping themes
-        # This is the 2nd rule from the end, because the last one is always `self.app.wildcard_router`
-        self.app.static_file_handlers = self.app.default_router.rules[-2]
-
-        # API v1 handlers
-        self.app.add_handlers('.*$', [
-            # Main handler
-            (r'{base}(/?.*)'.format(base=self.options['api_root']), ApiHandler),
-
-            # Key retrieval
-            (r'{base}/getkey(/?.*)'.format(base=self.options['web_root']), KeyHandler),
-
-            # Builder redirect
-            (r'{base}/api/builder'.format(base=self.options['web_root']),
-             RedirectHandler, {'url': '{base}/apibuilder/'.format(base=self.options['web_root'])}),
-
-            # Webui login/logout handlers
-            (r'{base}/login(/?)'.format(base=self.options['theme_path']), LoginHandler),
-            (r'{base}/logout(/?)'.format(base=self.options['theme_path']), LogoutHandler),
-
-            (r'{base}/token(/?)'.format(base=self.options['web_root']), TokenHandler),
-
-            # Web calendar handler (Needed because option Unprotected calendar)
-            (r'{base}/calendar'.format(base=self.options['web_root']), CalendarHandler),
-
-            # webui handlers
-        ] + self._get_webui_routes())
-
-    def _get_webui_routes(self):
-        webroot = self.options['theme_path']
-        route._routes = list(reversed([url(webroot + u.regex.pattern, u.handler_class, u.kwargs, u.name) for u in route.get_routes()]))
-        return route.get_routes()
+        self.app.include_router(create_v1_router(app.WEB_ROOT))
+        self.app.include_router(create_page_router(app.WEB_ROOT))
 
     def run(self):
-        # Start event loop in python3
-        if six.PY3:
-            import asyncio
-            import sys
-
-            # We need to set the WindowsSelectorEventLoop event loop on python 3 (3.8 and higher) running on windows
-            if sys.platform == 'win32':
-                try:
-                    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-                except AttributeError:  # Only available since Python 3.7.0
-                    pass
-            asyncio.set_event_loop(asyncio.new_event_loop())
-
-        if self.enable_https:
-            protocol = 'https'
-            self.server = HTTPServer(self.app, xheaders=app.HANDLE_REVERSE_PROXY,
-                                     ssl_options={'certfile': self.https_cert, 'keyfile': self.https_key})
-        else:
-            protocol = 'http'
-            self.server = HTTPServer(self.app, xheaders=app.HANDLE_REVERSE_PROXY)
-
         unix_socket = self.options.get('unix_socket')
-        tcp_enabled = self.options['port'] != 0
-
-        # At least one of the TCP listener or the unix socket must be active
-        if not tcp_enabled and not unix_socket:
-            log.error('Cannot start the web server: the TCP listener is disabled '
-                      '(port 0) and no unix socket is configured.')
-            os._exit(1)  # pylint: disable=protected-access
-
-        if tcp_enabled:
-            log.info('Starting Medusa on {scheme}://{host}:{port}{web_root}/', {
-                'scheme': protocol, 'host': self.options['host'],
-                'port': self.options['port'], 'web_root': self.options['theme_path']
-            })
-        if unix_socket:
-            log.info('Starting Medusa on unix://{path}{web_root}/', {
-                'path': unix_socket, 'web_root': self.options['theme_path']
-            })
-
+        if self.options['port'] == 0 and not unix_socket:
+            log.error('Cannot start the web server without a TCP or Unix listener')
+            self.alive = False
+            return
+        sockets = []
         try:
             if unix_socket:
-                sock = _bind_unix_socket(unix_socket)
+                sockets.append(_bind_unix_socket(unix_socket))
                 self._unix_socket_stat = os.stat(unix_socket)
-                self.server.add_sockets([sock])
-            if tcp_enabled:
-                self.server.listen(self.options['port'], self.options['host'])
-        except Exception as ex:
-            if tcp_enabled and app.LAUNCH_BROWSER and not self.daemon:
-                app.instance.launch_browser('https' if app.ENABLE_HTTPS else 'http', self.options['port'], app.WEB_ROOT)
-                log.info('Launching browser and exiting')
-            log.info('Could not start the web server (port: {port}, unix socket: {path}). Exception: {ex}', {
-                'port': self.options['port'] if tcp_enabled else None,
-                'path': unix_socket or None,
-                'ex': ex
-            })
-            os._exit(1)  # pylint: disable=protected-access
+            if self.options['port']:
+                sock = socket.create_server((self.options['host'], self.options['port']),
+                                            family=socket.AF_INET6 if ':' in self.options['host'] else socket.AF_INET)
+                sockets.append(sock)
+            config = uvicorn.Config(
+                self.app, log_config=None, access_log=app.WEB_LOG, timeout_graceful_shutdown=4,
+                proxy_headers=False,
+                ssl_certfile=self.https_cert if self.enable_https else None,
+                ssl_keyfile=self.https_key if self.enable_https else None)
+            self.server = uvicorn.Server(config)
 
-        try:
-            self.io_loop = IOLoop.current()
-            self.io_loop.start()
-        except (IOError, ValueError):
-            # Ignore errors like 'ValueError: I/O operation on closed kqueue fd'. These might be thrown during a reload.
-            pass
+            async def serve():
+                self.io_loop = asyncio.get_running_loop()
+                await self.server.serve(sockets=sockets)
+
+            asyncio.run(serve())
+        except Exception:
+            log.exception('Could not run the web server')
+            raise
+        finally:
+            self.alive = False
+            for sock in sockets:
+                sock.close()
+            if unix_socket:
+                _remove_owned_unix_socket(unix_socket, self._unix_socket_stat)
 
     def shutDown(self):
         self.alive = False
-        self.io_loop.stop()
-        unix_socket = self.options.get('unix_socket')
-        if unix_socket:
-            try:
-                _remove_owned_unix_socket(unix_socket, self._unix_socket_stat)
-            except OSError as ex:
-                log.warning('Failed to remove unix socket {path}: {ex}',
-                            {'path': unix_socket, 'ex': ex})
-
-    def log_request(self, handler):
-        """
-        Write a completed HTTP request to the logs.
-
-        This method handles logging Tornado requests.
-        """
-        if not app.WEB_LOG:
-            return
-
-        level = None
-        if handler.get_status() < 400:
-            level = logging.INFO
-        elif handler.get_status() < 500:
-            # Don't log normal APIv2 RESTful responses as warnings
-            if isinstance(handler, BaseRequestHandler):
-                level = logging.INFO
-            else:
-                level = logging.WARNING
-        else:
-            # If a real exception was raised in APIv2,
-            # let `BaseRequestHandler.log_exception` handle the logging
-            if not isinstance(handler, BaseRequestHandler):
-                level = logging.ERROR
-
-        if level is None:
-            return
-
-        log.log(
-            level,
-            '{status} {summary} {time:.2f}ms',
-            {
-                'status': handler.get_status(),
-                'summary': handler._request_summary(),
-                'time': 1000.0 * handler.request.request_time()
-            }
-        )
+        if self.server is not None:
+            self.server.should_exit = True

@@ -52,6 +52,7 @@ jobs:
         cache-dependency-path: .github/workflows/api-tests.yml
     - name: Install Python dependencies
       run: |
+        pip install -r requirements.txt
         pip install dredd_hooks
         pip install 'PyYAML>=5.1'
         pip install 'six>=1.13.0'

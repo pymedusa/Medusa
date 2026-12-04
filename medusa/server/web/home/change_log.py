@@ -4,11 +4,10 @@ from __future__ import unicode_literals
 
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.home.handler import Home
+from medusa.server.web.routing import page_path
 
-from tornroutes import route
 
-
-@route('/changes(/?.*)')
+@page_path('/changes')
 class HomeChangeLog(Home):
 
     def __init__(self, *args, **kwargs):

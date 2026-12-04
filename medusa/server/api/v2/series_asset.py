@@ -2,12 +2,12 @@
 """Request handler for series assets."""
 from __future__ import unicode_literals
 
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.server.api.v2.series import SeriesHandler
 from medusa.tv.series import Series, SeriesIdentifier
 
 
-class SeriesAssetHandler(BaseRequestHandler):
+class SeriesAssetHandler(APIController):
     """Series Asset request handler."""
 
     #: parent resource handler
@@ -16,8 +16,6 @@ class SeriesAssetHandler(BaseRequestHandler):
     name = 'asset'
     #: identifier
     identifier = ('identifier', r'[a-zA-Z]+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', )
 
     def get(self, series_slug, identifier, *args, **kwargs):
         """Get an asset."""

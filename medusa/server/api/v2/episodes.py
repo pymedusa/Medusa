@@ -3,11 +3,12 @@
 from __future__ import unicode_literals
 
 import logging
+from json import loads as json_decode
 
 from medusa.helper.exceptions import EpisodeDeletedException
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import (
-    BaseRequestHandler,
+    APIController,
     BooleanField,
     IntegerField,
     iter_nested_items,
@@ -19,13 +20,11 @@ from medusa.tv.series import Series, SeriesIdentifier
 
 from six import iteritems
 
-from tornado.escape import json_decode
-
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class EpisodeHandler(BaseRequestHandler):
+class EpisodeHandler(APIController):
     """Episodes request handler."""
 
     #: parent resource handler
@@ -36,8 +35,6 @@ class EpisodeHandler(BaseRequestHandler):
     identifier = ('episode_slug', r'[\w-]+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'PATCH', 'DELETE',)
 
     def get(self, series_slug, episode_slug, path_param):
         """Query episode information.
@@ -90,7 +87,7 @@ class EpisodeHandler(BaseRequestHandler):
         if not series:
             return self._not_found('Series not found')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
 
         # Multi-patch request
         if not episode_slug:

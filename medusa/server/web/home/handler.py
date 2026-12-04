@@ -47,6 +47,7 @@ from medusa.server.web.core import (
     PageTemplate,
     WebRoot,
 )
+from medusa.server.web.routing import page_path
 from medusa.show.show import Show
 from medusa.tv.cache import Cache
 from medusa.tv.series import Series, SeriesIdentifier
@@ -57,13 +58,11 @@ from requests.exceptions import RequestException
 
 from six import iteritems, text_type
 
-from tornroutes import route
-
 import trakt
 from trakt.errors import TraktException
 
 
-@route('/home(/?.*)')
+@page_path('/home')
 class Home(WebRoot):
     def __init__(self, *args, **kwargs):
         super(Home, self).__init__(*args, **kwargs)
@@ -82,9 +81,9 @@ class Home(WebRoot):
         return t.render()
 
     def is_alive(self, *args, **kwargs):
-        self.set_header('Content-Type', 'application/json; charset=UTF-8')
-        self.set_header('Access-Control-Allow-Origin', '*')
-        self.set_header('Access-Control-Allow-Headers', 'x-requested-with')
+        self.response.headers['Content-Type'] = 'application/json; charset=UTF-8'
+        self.response.headers['Access-Control-Allow-Origin'] = '*'
+        self.response.headers['Access-Control-Allow-Headers'] = 'x-requested-with'
 
         return json.dumps({
             'pid': app.PID if app.started else ''
@@ -242,7 +241,7 @@ class Home(WebRoot):
         return final_result
 
     def testPHT(self, host=None, username=None, password=None):
-        self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
+        self.response.headers['Cache-Control'] = 'max-age=0,no-cache,no-store'
 
         if None is not password and set('*') == set(password):
             password = app.PLEX_CLIENT_PASSWORD
@@ -261,7 +260,7 @@ class Home(WebRoot):
         return final_result
 
     def testPMS(self, host=None, username=None, password=None, plex_server_token=None):
-        self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
+        self.response.headers['Cache-Control'] = 'max-age=0,no-cache,no-store'
 
         if password is not None and set('*') == set(password):
             password = app.PLEX_SERVER_PASSWORD

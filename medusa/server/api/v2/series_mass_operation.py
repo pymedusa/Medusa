@@ -4,31 +4,28 @@ from __future__ import unicode_literals
 
 from collections import defaultdict
 from itertools import chain
+from json import loads as json_decode
 
 from medusa import app, image_cache, ui
 from medusa.helper.exceptions import (
     CantRefreshShowException,
     CantUpdateShowException,
 )
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import Series, SeriesIdentifier
 
-from tornado.escape import json_decode
 
-
-class SeriesMassOperation(BaseRequestHandler):
+class SeriesMassOperation(APIController):
     """Series mass update operation request handler."""
 
     #: resource name
     name = 'massupdate'
     #: identifier
     identifier = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self):
         """Perform a mass update action."""
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         update = data.get('update', [])
         rescan = data.get('rescan', [])
         rename = data.get('rename', [])

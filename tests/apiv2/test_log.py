@@ -40,7 +40,7 @@ def test_rename_thread_preserves_exceptions(monkeypatch, new_name, error_type):
     assert thread.name == 'API log test'
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_log_get(http_client, create_url, auth_headers, logger, commit_hash):
     # given
     logger.info('Some {what} message', what='nice')
@@ -62,7 +62,7 @@ async def test_log_get(http_client, create_url, auth_headers, logger, commit_has
     assert '20' == response.headers['X-Pagination-Limit']
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_log_get_pagination(http_client, create_url, auth_headers, logger, commit_hash):
     # given
     logger.info('Some {what} message 1', what='nice')
@@ -86,7 +86,7 @@ async def test_log_get_pagination(http_client, create_url, auth_headers, logger,
     assert '2' == response.headers['X-Pagination-Limit']
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_log_post(monkeypatch, http_client, create_url, auth_headers, logger, read_loglines):
     # given
     monkeypatch.setattr(log, 'log', logger)

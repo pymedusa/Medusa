@@ -1,74 +1,54 @@
-# coding=utf-8
-
-"""WebSocket handler."""
-
-from __future__ import unicode_literals
-
+"""ASGI WebSocket transport for UI events."""
+import asyncio
 import logging
 
-from medusa import app
-from medusa.logger.adapters.style import BraceAdapter
+from fastapi import Depends, WebSocket
 
-from tornado.web import authenticated
-from tornado.websocket import WebSocketClosedError, WebSocketHandler
+from medusa.server.security import require_browser_session
 
-
-log = BraceAdapter(logging.getLogger(__name__))
-log.logger.addHandler(logging.NullHandler())
+from starlette.websockets import WebSocketDisconnect
 
 clients = []
 backlogged_msgs = []
 
 
-class WebSocketUIHandler(WebSocketHandler):
-    """WebSocket handler to send and receive data to and from a web client."""
+class WebSocketUIHandler:
+    """Deliver queued UI events through an authenticated ASGI WebSocket."""
 
-    def check_origin(self, origin):
-        """Allow alternate origins."""
-        return True
-
-    def get_current_user(self):
-        """Overwrite the RequestHandlers method."""
-        if app.WEB_USERNAME and app.WEB_PASSWORD:
-            return self.get_secure_cookie(app.SECURE_TOKEN)
-        return True
-
-    @authenticated
-    def get(self, *args, **kwargs):
-        """Get function, to add the authenticated decorator to it."""
-        return super(WebSocketUIHandler, self).get(*args, **kwargs)
-
-    def open(self, *args, **kwargs):
-        """Client connected to the WebSocket."""
-        clients.append(self)
-        super(WebSocketUIHandler, self).open(*args, **kwargs)
-        # If we have pending messages send them to the new client
-        for msg in backlogged_msgs:
-            try:
-                self.write_message(msg)
-            except WebSocketClosedError:
-                pass
-            else:
-                backlogged_msgs.remove(msg)
+    def __init__(self, websocket):
+        self.websocket = websocket
+        self.queue = asyncio.Queue()
 
     def write_message(self, message, binary=False):
-        """Send a message to the client."""
-        super(WebSocketUIHandler, self).write_message(message, binary)
+        """Enqueue a UI event on the server event loop."""
+        self.queue.put_nowait((message, binary))
 
-    def on_message(self, message):
-        """Received a message from the client."""
-        log.debug('WebSocket received message from {client}: {message}',
-                  {'client': self.request.remote_ip, 'message': message})
+    async def send_messages(self):
+        """Send queued events in order until disconnected."""
+        while True:
+            message, binary = await self.queue.get()
+            if binary:
+                await self.websocket.send_bytes(message)
+            else:
+                await self.websocket.send_text(message)
 
-    def data_received(self, chunk):
-        """Received a streamed data chunk from the client."""
-        super(WebSocketUIHandler, self).data_received(chunk)
-
-    def on_close(self):
-        """Client disconnected from the WebSocket."""
-        clients.remove(self)
-
-    def __repr__(self):
-        """Client representation."""
-        return '<{name} Client: {ip}>'.format(
-            name=type(self).__name__, ip=self.request.remote_ip)
+    @staticmethod
+    async def serve(websocket: WebSocket, session=Depends(require_browser_session)):
+        """Authenticate a connection and clean up its sender when it closes."""
+        await websocket.accept()
+        client = WebSocketUIHandler(websocket)
+        clients.append(client)
+        for message in backlogged_msgs[:]:
+            client.write_message(message)
+            backlogged_msgs.remove(message)
+        sender = asyncio.create_task(client.send_messages())
+        try:
+            while True:
+                message = await websocket.receive_text()
+                logging.getLogger(__name__).debug('WebSocket received message: %s', message)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            clients.remove(client)
+            sender.cancel()
+            await asyncio.gather(sender, return_exceptions=True)

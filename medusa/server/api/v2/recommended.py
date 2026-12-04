@@ -10,7 +10,7 @@ from medusa.helper.exceptions import CantUpdateRecommendedShowsException
 from medusa.indexers.config import EXTERNAL_ANIDB, EXTERNAL_ANILIST, EXTERNAL_IMDB, EXTERNAL_TRAKT
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import (
-    BaseRequestHandler
+    APIController
 )
 from medusa.show.recommendations.recommended import get_categories, get_recommended_shows
 from medusa.show.recommendations.trakt import TraktPopular
@@ -19,7 +19,7 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class RecommendedHandler(BaseRequestHandler):
+class RecommendedHandler(APIController):
     """Request handler for recommended shows."""
 
     #: resource name

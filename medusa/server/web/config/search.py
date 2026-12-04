@@ -15,11 +15,10 @@ from medusa import (
 from medusa.helper.common import try_int
 from medusa.server.web.config.handler import Config
 from medusa.server.web.core import PageTemplate
+from medusa.server.web.routing import page_path
 
-from tornroutes import route
 
-
-@route('/config/search(/?.*)')
+@page_path('/config/search')
 class ConfigSearch(Config):
     """
     Handler for Search configuration

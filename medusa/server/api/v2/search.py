@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 from collections import defaultdict
+from json import loads as json_decode
 
 from medusa import app, db, ws
 from medusa.common import WANTED
@@ -12,24 +13,20 @@ from medusa.search.queue import (
     FailedQueueItem,
     ManualSearchQueueItem
 )
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.episode import Episode, EpisodeNumber
 from medusa.tv.series import Series, SeriesIdentifier, commit_episode_changes
 
 from six import itervalues
 
-from tornado.escape import json_decode
 
-
-class SearchHandler(BaseRequestHandler):
+class SearchHandler(APIController):
     """Search queue request handler."""
 
     #: resource name
     name = 'search'
     #: identifier
     identifier = ('identifier', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'PUT',)
 
     def get(self, identifier):
         """Collect ran, running and queued searches for a specific show.
@@ -64,7 +61,7 @@ class SearchHandler(BaseRequestHandler):
                 "episodes": ["s01e01", "s01e02", "s03e03"]
             }
         """
-        if not self.request.body:
+        if not self.body:
             if identifier == 'daily':
                 return self._search_daily()
             if identifier == 'backlog':
@@ -77,7 +74,7 @@ class SearchHandler(BaseRequestHandler):
             return self._bad_request("Body required for search type '{0}'".format(identifier))
 
         try:
-            data = json_decode(self.request.body)
+            data = json_decode(self.body)
         except ValueError:
             return self._bad_request('Search body must be a valid JSON object')
         if not isinstance(data, dict):

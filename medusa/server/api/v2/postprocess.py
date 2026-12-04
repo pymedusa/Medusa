@@ -3,28 +3,24 @@
 from __future__ import unicode_literals
 
 import logging
+from json import loads as json_decode
 
 from medusa import app
 from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.process_tv import PostProcessQueueItem
-from medusa.server.api.v2.base import BaseRequestHandler
-
-from tornado.escape import json_decode
-
+from medusa.server.api.v2.base import APIController
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class PostProcessHandler(BaseRequestHandler):
+class PostProcessHandler(APIController):
     """Postprocess request handler."""
 
     #: resource name
     name = 'postprocess'
     #: identifier
     identifier = ('identifier', r'[0-9a-f-]+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST',)
 
     def get(self, identifier):
         """Collect postprocess queue items.
@@ -42,7 +38,7 @@ class PostProcessHandler(BaseRequestHandler):
 
     def post(self, identifier=None):
         """Queue a postprocess job."""
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
 
         proc_dir = data.get('proc_dir', '')
         resource = data.get('resource', '')

@@ -56,7 +56,7 @@ def assert_no_search_work(dependencies):
         assert scheduler.mock_calls == []
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('kind', ['backlog', 'manual', 'failed'])
 @pytest.mark.parametrize('episodes', [[None], ['s01e01', None]])
 async def test_null_episode_rejects_whole_request(
@@ -73,7 +73,7 @@ async def test_null_episode_rejects_whole_request(
     assert_no_search_work(search_dependencies)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('episodes', [
     None, 's01e01', {'s01e01': True}, 12, [12], [False], [{}], [[]], [''],
     ['not-an-episode'], ['s01e01-extra'], ['2023-02-29'],
@@ -92,7 +92,7 @@ async def test_invalid_episode_selections(
     assert_no_search_work(search_dependencies)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('body', ['null', '[]', '42', '"text"', '{'])
 async def test_invalid_json_body(search_dependencies, http_client, create_url, auth_headers, body):
     """A malformed body must not crash or accidentally request a full backlog search."""
@@ -104,7 +104,7 @@ async def test_invalid_json_body(search_dependencies, http_client, create_url, a
     assert_no_search_work(search_dependencies)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('kind', ['backlog', 'manual', 'failed'])
 @pytest.mark.parametrize('slug', ['s01e02', 'S00E00', 'e123', '2024-02-29'])
 async def test_valid_episode_selection(
@@ -130,7 +130,7 @@ async def test_valid_episode_selection(
         dependencies.database.assert_not_called()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('kind', ['backlog', 'manual', 'failed'])
 async def test_valid_but_missing_episode(search_dependencies, http_client, create_url, auth_headers, kind):
     """A valid identifier that is not in the library retains the 404 response."""
@@ -145,7 +145,7 @@ async def test_valid_but_missing_episode(search_dependencies, http_client, creat
     search_dependencies.schedulers['forced_search_queue_scheduler'].action.add_item.assert_not_called()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('selection', [
     {'episodes': ['s01e02']},
     {'season': ['s01']},
@@ -161,7 +161,7 @@ async def test_backlog_selection_requires_show(search_dependencies, http_client,
     assert_no_search_work(search_dependencies)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('selection', [{}, {'episodes': []}])
 async def test_show_backlog_without_episode_selection(
         search_dependencies, http_client, create_url, auth_headers, selection):
@@ -176,7 +176,7 @@ async def test_show_backlog_without_episode_selection(
     )
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('body', ['', '{}', '{"options":{"paused":true}}'])
 async def test_full_backlog_controls(search_dependencies, http_client, create_url, auth_headers, body):
     """Keep bodyless, full backlog and pause requests working."""
@@ -190,7 +190,7 @@ async def test_full_backlog_controls(search_dependencies, http_client, create_ur
         search_dependencies.schedulers['backlog_search_scheduler'].forceRun.assert_called_once_with()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('kind', ['backlog', 'manual'])
 async def test_season_search_without_episodes(search_dependencies, http_client, create_url, auth_headers, kind):
     """Episode validation must leave season-only searches working."""

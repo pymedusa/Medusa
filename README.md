@@ -302,3 +302,27 @@ Medusa is licensed under the GNU General Public License v3.0. See [COPYING.txt](
 Service icons are sourced from [Simple Icons](https://simpleicons.org/) and are used only to identify their respective services.
 
 Medusa can use [MediaInfo](https://mediaarea.net/en/MediaInfo) to improve video metadata extraction. MediaInfo is optional for source installations and is included in the official Docker image.
+
+### FastAPI server upgrade
+
+Medusa serves HTTP and WebSockets through FastAPI and Uvicorn. Install the updated
+`requirements.txt` (or run `uv sync`) before starting an upgraded checkout; the
+ASGI dependencies are no longer vendored. Docker installs these dependencies at
+build time. Existing URLs, API keys, JWT authentication, web-root prefixes and
+TCP/Unix socket settings remain supported.
+
+Browser sessions use signed HTTP-only cookies. Existing Tornado login cookies
+are invalidated by this upgrade, so sign in again after restarting Medusa.
+
+All HTTP endpoints use native FastAPI path operations: API v1 and v2, browser
+login/logout, token and calendar endpoints, and server-rendered page actions.
+Authentication uses dependencies, forms use native parsing and validation, and
+synchronous domain services run in FastAPI's managed worker pool. Static files
+use Starlette mounts; pages and WebSockets share a signed-session dependency.
+There is no request-handler emulation or regex HTTP dispatcher.
+
+The authenticated schema is available at `<web-root>/api/v2/openapi.json`.
+API v1 retains its command/query protocol, while page actions are bound to
+individual routes at startup. The SPA history fallback only renders the page
+shell. Invalid typed path, login, form and calendar parameters return HTTP 422;
+existing dynamic resource payloads retain their domain validation.

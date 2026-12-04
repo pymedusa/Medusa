@@ -44,7 +44,7 @@ def stats_database(monkeypatch):
     connection.close()
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('show_slug, expected', [
     ('tvdb123', {(1, 123)}),
     ('tvmaze123', {(3, 123)}),
@@ -68,7 +68,7 @@ async def test_show_stats_filter_exact_show_and_indexer(
         assert payload['stats'][0]['seriesSize'] == 150
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_show_stats_reject_invalid_slug_before_query(stats_database, http_client, create_url, auth_headers):
     """Malformed show filters must not turn into unfiltered library requests."""
     response = await http_client.fetch(create_url('/stats/show', showslug='invalid'), raise_error=False, **auth_headers)

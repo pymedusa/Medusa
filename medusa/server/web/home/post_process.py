@@ -10,17 +10,15 @@ from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.process_tv import PostProcessQueueItem
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.home.handler import Home
+from medusa.server.web.routing import page_path
 
 from six import string_types, text_type
-
-from tornroutes import route
-
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-@route('/home/postprocess(/?.*)')
+@page_path('/home/postprocess')
 class HomePostProcess(Home):
 
     def __init__(self, *args, **kwargs):

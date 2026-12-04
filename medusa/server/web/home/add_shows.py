@@ -12,19 +12,17 @@ from medusa.indexers.config import INDEXER_TVDBV2
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.home.handler import Home
+from medusa.server.web.routing import page_path
 
 from requests.exceptions import RequestException
 
-from tornroutes import route
-
 from trakt.errors import TraktException
-
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-@route('/addShows(/?.*)')
+@page_path('/addShows')
 class HomeAddShows(Home):
     def __init__(self, *args, **kwargs):
         super(HomeAddShows, self).__init__(*args, **kwargs)

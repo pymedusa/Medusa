@@ -2,14 +2,14 @@
 """Request handler for alias (scene exceptions)."""
 from __future__ import unicode_literals
 
+from json import loads as json_decode
+
 from medusa import db
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import SeriesIdentifier
 
-from tornado.escape import json_decode
 
-
-class AliasHandler(BaseRequestHandler):
+class AliasHandler(APIController):
     """Alias request handler."""
 
     #: resource name
@@ -18,8 +18,6 @@ class AliasHandler(BaseRequestHandler):
     identifier = ('identifier', r'\d+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', 'POST', 'PUT', 'DELETE')
 
     def get(self, identifier, path_param):
         """Query scene_exception information."""
@@ -109,7 +107,7 @@ class AliasHandler(BaseRequestHandler):
         if not identifier:
             return self._not_found('Invalid alias id')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
 
         if not data or not all([data.get('id'), data.get('series'), data.get('name'),
                                 data.get('type')]) or data['id'] != identifier:
@@ -144,7 +142,7 @@ class AliasHandler(BaseRequestHandler):
         if identifier is not None:
             return self._bad_request('Alias id should not be specified')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
 
         if not data or not all([data.get('series'), data.get('name'),
                                 data.get('type')]) or 'id' in data or data['type'] != 'local':

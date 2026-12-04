@@ -19,11 +19,10 @@ from __future__ import unicode_literals
 
 from medusa.server.web.core import PageTemplate
 from medusa.server.web.home.handler import Home
+from medusa.server.web.routing import page_path
 
-from tornroutes import route
 
-
-@route('/addRecommended(/?.*)')
+@page_path('/addRecommended')
 class HomeAddRecommended(Home):
     """Landing page for the recommended shows."""
 

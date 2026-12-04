@@ -23,7 +23,7 @@ def schedule_data(monkeypatch):
     return get_episodes
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('changing_locale', [False, True])
 @pytest.mark.parametrize('airdate,airs,expected_time', [
     ('2022-12-11', '9:00 PM', '21:00:00'),
@@ -72,7 +72,7 @@ async def test_schedule_dates(
     schedule_data.assert_called_once_with(['today'], 'desc', True, False)
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_empty_schedule(schedule_data, http_client, create_url, auth_headers):
     """Return empty categories when there are no matching episodes."""
     schedule_data.return_value = {'missed': []}

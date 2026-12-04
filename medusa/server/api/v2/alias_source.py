@@ -3,11 +3,10 @@
 from __future__ import unicode_literals
 
 from datetime import datetime
+from json import loads as json_decode
 
 from medusa.scene_exceptions import get_last_refresh, retrieve_exceptions
-from medusa.server.api.v2.base import BaseRequestHandler
-
-from tornado.escape import json_decode
+from medusa.server.api.v2.base import APIController
 
 
 def find_alias_sources(predicate=None):
@@ -23,7 +22,7 @@ def find_alias_sources(predicate=None):
     return data
 
 
-class AliasSourceHandler(BaseRequestHandler):
+class AliasSourceHandler(APIController):
     """Alias source request handler."""
 
     #: resource name
@@ -32,8 +31,6 @@ class AliasSourceHandler(BaseRequestHandler):
     identifier = ('identifier', r'\w+')
     #: path param
     path_param = ('path_param', r'\w+')
-    #: allowed HTTP methods
-    allowed_methods = ('GET', )
 
     def get(self, identifier, path_param=None):
         """Query alias source information.
@@ -58,7 +55,7 @@ class AliasSourceHandler(BaseRequestHandler):
         return self._ok(data=data)
 
 
-class AliasSourceOperationHandler(BaseRequestHandler):
+class AliasSourceOperationHandler(APIController):
     """Alias source operation request handler."""
 
     #: parent resource handler
@@ -69,8 +66,6 @@ class AliasSourceOperationHandler(BaseRequestHandler):
     identifier = None
     #: path param
     path_param = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self, identifier):
         """Refresh all scene exception types."""
@@ -84,7 +79,7 @@ class AliasSourceOperationHandler(BaseRequestHandler):
         if identifier not in types:
             return self._not_found('Alias source not found')
 
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         if not data or not all([data.get('type')]) and len(data) != 1:
             return self._bad_request('Invalid request body')
 

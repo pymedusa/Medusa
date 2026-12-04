@@ -6,7 +6,7 @@ import json
 import pytest
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_show_get_no_series(http_client, create_url, auth_headers):
     # given
     url = create_url('/series')

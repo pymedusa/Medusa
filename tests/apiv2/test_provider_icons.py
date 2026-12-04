@@ -40,7 +40,7 @@ def history_row(series, action, provider, rowid):
     }
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 async def test_episode_history_resolves_provider_icon_and_preserves_other_statuses(
         monkeypatch, http_client, create_url, auth_headers, create_tvshow, create_tvepisode):
     """Resolve configured provider artwork and use a local fallback for unknown providers."""
@@ -91,7 +91,7 @@ async def test_episode_history_resolves_provider_icon_and_preserves_other_status
     assert actual[4]['releaseGroup'] == 'Release Group'
 
 
-@pytest.mark.gen_test
+@pytest.mark.asyncio
 @pytest.mark.parametrize('compact', [False, True])
 async def test_history_unknown_provider_uses_missing_icon_in_both_layouts(
         compact, monkeypatch, http_client, create_url, auth_headers, create_tvshow):

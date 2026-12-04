@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from json import loads as json_decode
 from os import mkdir, path
 
 from medusa import app, helpers
@@ -13,24 +14,20 @@ from medusa.helper.exceptions import (
 )
 from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.scene_numbering import xem_refresh
-from medusa.server.api.v2.base import BaseRequestHandler
+from medusa.server.api.v2.base import APIController
 from medusa.tv.series import Series, SeriesIdentifier
-
-from tornado.escape import json_decode
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
-class SeriesMassEdit(BaseRequestHandler):
+class SeriesMassEdit(APIController):
     """Series mass edit operation request handler."""
 
     #: resource name
     name = 'massedit'
     #: identifier
     identifier = None
-    #: allowed HTTP methods
-    allowed_methods = ('POST', )
 
     def post(self):
         """Perform a mass update action."""
@@ -38,7 +35,7 @@ class SeriesMassEdit(BaseRequestHandler):
             'paused', 'defaultEpisodeStatus', 'anime', 'sports', 'scene',
             'airByDate', 'seasonFolders', 'subtitles', 'qualities', 'language', 'languageKeep'
         )
-        data = json_decode(self.request.body)
+        data = json_decode(self.body)
         shows = data.get('shows', [])
         options = data.get('options')
         errors = 0
