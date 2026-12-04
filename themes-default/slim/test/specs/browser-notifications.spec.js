@@ -101,11 +101,15 @@ describe('Browser notifications', () => {
         expectInPageNotification();
     });
 
-    it('handles a rejected permission request and keeps in-page notifications', async () => {
+    it('shows in-page notifications after a rejected request until permission is granted', async () => {
         notificationApi.requestPermission.mockRejectedValue(new Error('Permission request blocked'));
         load(true);
         await Promise.resolve();
         expect(notificationApi.requestPermission).toHaveBeenCalledTimes(1);
         expectInPageNotification();
+
+        window.Notification.permission = 'granted';
+        window.displayNotification('success', 'Saved', 'Settings saved', 'settings');
+        expect(notificationApi).toHaveBeenCalledWith('Saved', expect.objectContaining({ tag: 'settings' }));
     });
 });
