@@ -170,9 +170,9 @@ class GenericProvider(object):
                              {'result': result.name, 'location': filename_ext})
                     return True
 
-            if result.url.startswith('magnet:') and app.SAVE_MAGNET_FILE:
-                if self.create_magnet(filename, result):
-                    return True
+        if filename and result.url.startswith('magnet:') and app.SAVE_MAGNET_FILE:
+            if self.create_magnet(filename, result):
+                return True
 
         log.warning('Failed to download any results for {result}',
                     {'result': result.name})
@@ -199,7 +199,7 @@ class GenericProvider(object):
             log.warning('Using Jackett providers as Newznab providers is deprecated!'
                         ' Switch them to Jackett providers as soon as possible.')
         else:
-            filename = join(self._get_storage_dir(), result_name + '.' + self.provider_type)
+            filename = join(self._get_storage_dir(), result_name)
 
         return urls, filename
 
@@ -220,6 +220,8 @@ class GenericProvider(object):
             if series_obj:
                 self.series = series_obj
                 episode_obj = series_obj.get_episode(proper_candidate['season'], proper_candidate['episode'])
+                if episode_obj is None:
+                    continue
 
                 for term in self.proper_strings:
                     search_strings = self._get_episode_search_strings(episode_obj, add_string=term)
@@ -417,6 +419,11 @@ class GenericProvider(object):
                                 search_result.actual_season = int(sql_results[0]['season'])
                                 search_result.actual_episodes = [int(sql_results[0]['episode'])]
                                 search_result.same_day_special = True
+                            if not search_result.same_day_special:
+                                log.warning('Multiple episodes share the air date for {0}, skipping ambiguous result',
+                                            search_result.name)
+                                search_result.result_wanted = False
+                                continue
                         elif len(sql_results) != 1:
                             log.warning(
                                 "Tried to look up the date for the episode {0} but the database didn't return proper "
@@ -574,7 +581,7 @@ class GenericProvider(object):
                     # Extract a time
                     time = re.search(r'(?P<time>[0-9:]+)', pubdate)
                     if time:
-                        if 'yesterday' in pubdate:
+                        if 'yesterday' in pubdate.lower():
                             day_offset = 1
                         date_default = datetime.now(tz=tz.gettz('UTC')).replace(
                             hour=0, minute=0, second=0, microsecond=0
@@ -725,7 +732,7 @@ class GenericProvider(object):
                 if not template.season_search or not template.enabled:
                     continue
 
-                if episode.scene_season and template.season != -1 and episode.scene_season != template.season:
+                if episode.scene_season is not None and template.season != -1 and episode.scene_season != template.season:
                     continue
 
                 search_string['Season'].append(episode.formatted_search_string(template.template, title=template.title))
@@ -806,7 +813,7 @@ class GenericProvider(object):
         if items:
             add_to_list = []
             for item in items:
-                if item not in recent_results[self.get_id()]:
+                if item not in recent_results[self.get_id()] and item not in add_to_list:
                     add_to_list += [item]
             results = add_to_list + recent_results[self.get_id()]
             recent_results[self.get_id()] = results[:self.max_recent_items]
@@ -833,17 +840,16 @@ class GenericProvider(object):
             return {'result': False,
                     'message': 'No Cookies added from ui for provider: {0}'.format(self.name)}
 
-        cookie_validator = re.compile(r'([\w%]+=[\w%]+)')
-        if not cookie_validator.findall(self.cookies):
-            ui.notifications.message(
-                'Failed to validate cookie for provider {provider}'.format(provider=self.name),
-                'Cookie is not correctly formatted: {0}'.format(self.cookies))
-            return {'result': False,
-                    'message': 'Cookie is not correctly formatted: {0}'.format(self.cookies)}
+        cookie_values = {}
+        for part in self.cookies.split(';'):
+            name, separator, value = part.strip().partition('=')
+            if not separator or not name or not value:
+                return {'result': False, 'message': 'Cookie is not correctly formatted for provider: {0}'.format(self.name)}
+            cookie_values[name] = value
 
         if self.required_cookies:
             if self.name == 'Beyond-HD':
-                if not any('remember_web_' in x.rsplit('=', 1)[0] for x in self.cookies.split(';')):
+                if not any(name.startswith('remember_web_') for name in cookie_values):
                     return {
                         'result': False,
                         'message': "You haven't configured the required cookies. Please login at {provider_url}, "
@@ -852,8 +858,7 @@ class GenericProvider(object):
                         )
                     }
             else:
-                if not all(req_cookie in [x.rsplit('=', 1)[0] for x in self.cookies.split(';')]
-                           for req_cookie in self.required_cookies):
+                if not all(req_cookie in cookie_values for req_cookie in self.required_cookies):
                     return {
                         'result': False,
                         'message': "You haven't configured the required cookies. Please login at {provider_url}, "
@@ -862,8 +867,8 @@ class GenericProvider(object):
                         )
                     }
 
-        # cookie_validator got at least one cookie key/value pair, let's return success
-        add_dict_to_cookiejar(self.session.cookies, dict(x.rsplit('=', 1) for x in self.cookies.split(';')))
+        # Apply only after all cookies have been validated.
+        add_dict_to_cookiejar(self.session.cookies, cookie_values)
         return {'result': True,
                 'message': ''}
 

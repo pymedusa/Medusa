@@ -8,7 +8,7 @@ class ProwlarrManager(object):
     """Utility class for prowlarr."""
 
     def __init__(self, url, apikey):
-        self.url = url
+        self.url = url.rstrip('/') + '/'
         self.apikey = apikey
         self.session = ProviderSession()
         self.session.headers.update({'x-api-key': self.apikey})
