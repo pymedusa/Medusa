@@ -33,6 +33,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Set up uv
+      uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      with:
+        python-version: '3.10'
+        enable-cache: true
+        cache-dependency-glob: test_requirements.txt
+    - name: Run Flake8
+      run: uv run --no-project --with-requirements test_requirements.txt flake8 medusa
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -59,9 +72,10 @@ jobs:
       run: |
         uv add --refresh -r requirements.txt
         uv add --refresh -r test_requirements.txt
-    - name: Test with tox
-      run: uv run pytest tests -vv --cov=medusa --cov-report=xml
-    - name: Run Flake8
-      run: uv run pytest medusa --flake8 --cache-clear
+    - name: Test with pytest
+      run: uv run pytest tests -vv -n auto --cov=medusa --cov-report=xml
+      env:
+        # sys.monitoring needs Python 3.12+; older versions warn and use the default core.
+        COVERAGE_CORE: ${{ !contains(fromJSON('["3.10", "3.11"]'), matrix.python-version) && 'sysmon' || '' }}
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

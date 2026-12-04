@@ -441,34 +441,27 @@ class Cache(object):
             size = search_result.size
             pubdate = search_result.pubdate
 
-            if not self.item_in_cache(identifier):
-                log.debug('Added item: {0} to cache: {1} with url: {2}', name, self.provider_id, url)
-                return [
-                    'INSERT INTO [{name}] '
-                    '   (identifier, name, season, episodes, indexerid, url, time, quality, '
-                    '    release_group, version, seeders, leechers, size, pubdate, '
-                    '    proper_tags, date_added, indexer ) '
-                    'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'.format(
-                        name=self.provider_id
-                    ),
-                    [identifier, name, season, episode_text, parsed_result.series.series_id, url,
-                     cur_timestamp, quality, release_group, version,
-                     seeders, leechers, size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
-                ]
-            else:
-                log.debug('Updating item: {0} to cache: {1}', name, self.provider_id)
-                return [
-                    'UPDATE [{name}] '
-                    'SET name=?, url=?, season=?, episodes=?, indexer=?, indexerid=?, '
-                    '    time=?, quality=?, release_group=?, version=?, '
-                    '    seeders=?, leechers=?, size=?, pubdate=?, proper_tags=? '
-                    'WHERE identifier=?'.format(
-                        name=self.provider_id
-                    ),
-                    [name, url, season, episode_text, parsed_result.series.indexer, parsed_result.series.series_id,
-                     cur_timestamp, quality, release_group, version,
-                     seeders, leechers, size, pubdate, proper_tags, identifier]
-                ]
+            # Resolve duplicates when the batch is written, including results queued
+            # before either writer has committed. Preserve the original date_added.
+            log.debug('Caching item: {0} for provider: {1} with url: {2}', name, self.provider_id, url)
+            return [
+                'INSERT INTO [{name}] '
+                '   (identifier, name, season, episodes, indexerid, url, time, quality, '
+                '    release_group, version, seeders, leechers, size, pubdate, '
+                '    proper_tags, date_added, indexer) '
+                'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) '
+                'ON CONFLICT(identifier) DO UPDATE SET '
+                '    name=excluded.name, season=excluded.season, episodes=excluded.episodes, '
+                '    indexerid=excluded.indexerid, indexer=excluded.indexer, url=excluded.url, '
+                '    time=excluded.time, quality=excluded.quality, release_group=excluded.release_group, '
+                '    version=excluded.version, seeders=excluded.seeders, leechers=excluded.leechers, '
+                '    size=excluded.size, pubdate=excluded.pubdate, proper_tags=excluded.proper_tags'.format(
+                    name=self.provider_id
+                ),
+                [identifier, name, season, episode_text, parsed_result.series.series_id, url,
+                 cur_timestamp, quality, release_group, version,
+                 seeders, leechers, size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
+            ]
 
     def item_in_cache(self, identifier):
         """Check if the url is already available for the specific provider."""
