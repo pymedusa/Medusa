@@ -131,7 +131,7 @@ class DBConnection(object):
             else:
                 logger.log(u"Query: '{0}'. Arguments: '{1}'".format(query, args))
                 logger.log(u'DB error: {0!r}'.format(e), logger.ERROR)
-                raise
+            raise
         except Exception as e:
             logger.log(u'DB error: {0!r}'.format(e), logger.ERROR)
             raise
@@ -244,6 +244,8 @@ class DBConnection(object):
                     if 'unable to open database file' in e.args[0] or 'database is locked' in e.args[0]:
                         logger.log(u'DB error: ' + ex(e), logger.WARNING)
                         attempt += 1
+                        if attempt >= 5:
+                            raise
                         time.sleep(1)
                     else:
                         logger.log(u'DB error: ' + ex(e), logger.ERROR)
@@ -301,14 +303,18 @@ class DBConnection(object):
                     # get out of the connection attempt loop since we were successful
                     break
                 except sqlite3.OperationalError as e:
+                    self._try_rollback()
                     if 'unable to open database file' in e.args[0] or 'database is locked' in e.args[0]:
                         logger.log(u'DB error: ' + ex(e), logger.WARNING)
                         attempt += 1
+                        if attempt >= 5:
+                            raise
                         time.sleep(1)
                     else:
                         logger.log(u'DB error: ' + ex(e), logger.ERROR)
                         raise
                 except sqlite3.DatabaseError as e:
+                    self._try_rollback()
                     logger.log(u'Fatal error executing query: ' + ex(e), logger.ERROR)
                     raise
 

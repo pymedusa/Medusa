@@ -38,6 +38,18 @@ def archive_setup(create_dir, monkeypatch):
     return configure
 
 
+@pytest.mark.parametrize('force', [False, True])
+def test_unencodable_archive_member_preserves_download(archive_setup, force):
+    """Keep the archive intact when a member cannot be represented in history."""
+    sut, archive, history_check = archive_setup(['bad\udcff.mkv'])
+
+    assert sut.unrar(sut.input_path, ['release.rar'], force=force) == []
+    history_check.assert_not_called()
+    archive.extractall.assert_not_called()
+    assert sut.postpone_any
+    assert not sut.succeeded
+
+
 @pytest.mark.parametrize('members,expected', [
     (['episode.mkv'], ['episode.mkv']),
     (['nested/', 'nested/episode.mkv'], [os.path.join('nested', 'episode.mkv')]),

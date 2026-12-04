@@ -365,6 +365,8 @@ class TraktChecker(object):
         for show_id in shows:
             episodes = []
             show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
+            if show_obj is None:
+                continue
             for season, episode in shows[show_id]:
                 if not self._check_list(
                     indexer=show_obj.indexer, indexer_id=show_obj.series_id,
@@ -379,6 +381,9 @@ class TraktChecker(object):
                 })
                 episodes.append(show_obj.get_episode(season, episode))
             media_object_shows.append(create_episode_structure(show_obj, episodes))
+
+        if not media_object_shows:
+            return
 
         try:
             sync.remove_from_collection({'shows': media_object_shows})
@@ -424,6 +429,8 @@ class TraktChecker(object):
         for show_id in shows:
             episodes = []
             show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
+            if show_obj is None:
+                continue
             for season, episode in shows[show_id]:
                 if not self._check_list(
                     indexer=show_obj.indexer, indexer_id=show_obj.series_id,
@@ -438,6 +445,9 @@ class TraktChecker(object):
                 })
                 episodes.append(show_obj.get_episode(season, episode))
             media_object_shows.append(create_episode_structure(show_obj, episodes))
+
+        if not media_object_shows:
+            return
 
         try:
             sync.add_to_watchlist({'shows': media_object_shows})
