@@ -135,31 +135,27 @@ def get_network_timezone(network, _network_dict):
     :return:
     """
     # Get the name of the networks timezone from _network_dict
-    network_tz_name = _network_dict[network] if network in _network_dict else None
+    network_tz_name = _network_dict.get(network)
+    network_tz = tz.gettz(network_tz_name) if network_tz_name else None
 
-    if not network_tz_name and network and network not in missing_network_timezones:
+    if network_tz is None and network and network not in missing_network_timezones:
         missing_network_timezones.add(network)
-        if network is not None:
-            logger.log('Missing time zone for network: %s' % network, logger.ERROR)
+        logger.log('Missing time zone for network: %s' % network, logger.ERROR)
 
-    return tz.gettz(network_tz_name) if network_tz_name else app_timezone
+    return network_tz if network_tz is not None else app_timezone
 
 
-# parse date and time string into local time
 def parse_date_time(d, t, network=None):
-    """
-    Parse date and time string into local time.
+    """Return the network airtime for an ordinal date and a time string."""
+    return airtime_on_date(d, parse_airtime(t, network))
 
-    :param d: date string
-    :param t: time string
-    :param network: network to use as base.
-        If no network is provided, asume the local timezone.
-    :return: datetime object containing local time
-    """
+
+def parse_airtime(time_string, network=None):
+    """Return the show's scheduled wall-clock time in its network timezone."""
     if not network_dict:
         load_network_dict()
 
-    parsed_time = time_regex.search(t)
+    parsed_time = time_regex.search(time_string)
     network_tz = get_network_timezone(network, network_dict) if network else app_timezone
 
     hr = 0
@@ -180,9 +176,18 @@ def parse_date_time(d, t, network=None):
         hr = hr if 0 <= hr <= 23 else 0
         m = m if 0 <= m <= 59 else 0
 
-    result = datetime.datetime.fromordinal(max(try_int(d), 1))
+    return datetime.time(hr, m, tzinfo=network_tz)
 
-    return result.replace(hour=hr, minute=m, tzinfo=network_tz)
+
+def airtime_on_date(ordinal, airtime):
+    """Resolve a scheduled wall-clock time on a particular network calendar date."""
+    day = datetime.date.fromordinal(max(try_int(ordinal), 1))
+    result = datetime.datetime.combine(day, airtime)
+    # A UTC round trip at the limits of datetime can overflow (ordinal 1 is an unknown airdate).
+    if day in (datetime.date.min, datetime.date.max):
+        return result
+    # Repeated times use the first occurrence (fold=0). Move skipped times forward by the gap.
+    return tz.resolve_imaginary(result)
 
 
 def test_timeformat(time_string):
