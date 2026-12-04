@@ -5,17 +5,40 @@ import sqlite3
 import threading
 from types import SimpleNamespace
 
+from medusa.indexers.config import INDEXER_TVDBV2
 from medusa.schedulers import trakt_checker as module
 
 from mock.mock import Mock
 
 import pytest
 
+from trakt import core
+
+
+@pytest.mark.parametrize('list_type,refresh,endpoint', [
+    ('Collection', '_get_show_collection', 'sync/collection/shows'),
+    ('Episode', '_get_episode_watchlist', 'sync/watchlist/episodes'),
+])
+def test_episode_membership_from_trakt_response(monkeypatch, list_type, refresh, endpoint):
+    show = {'title': 'Example', 'ids': {'trakt': 99, 'tvdb': 42}}
+    if list_type == 'Collection':
+        entry = {'show': show, 'seasons': [{'number': 1, 'episodes': [{'number': 2}]}]}
+    else:
+        entry = {'show': show, 'episode': {'season': 1, 'number': 2, 'ids': {'tvdb': 1234}}}
+    request = Mock(return_value=[entry])
+    monkeypatch.setattr(core.CORE, '_bootstrap', lambda: None)
+    monkeypatch.setattr(core.CORE, '_handle_request', request)
+    checker = module.TraktChecker()
+    assert getattr(checker, refresh)()
+    assert checker._check_list(indexer=INDEXER_TVDBV2, indexer_id=42, season=1, episode=2, list_type=list_type)
+    assert not checker._check_list(indexer=INDEXER_TVDBV2, indexer_id=42, season=1, episode=3, list_type=list_type)
+    request.assert_called_once_with('get', core.BASE_URL + endpoint)
+
 
 @pytest.fixture
 def env(monkeypatch):
     for key in ('USE_TRAKT', 'TRAKT_SYNC', 'TRAKT_SYNC_REMOVE', 'TRAKT_SYNC_WATCHLIST',
-                'TRAKT_SYNC_TO_WATCHLIST', 'TRAKT_REMOVE_SHOW_FROM_APPLICATION'):
+                'TRAKT_SYNC_TO_WATCHLIST', 'TRAKT_REMOVE_WATCHLIST', 'TRAKT_REMOVE_SHOW_FROM_APPLICATION'):
         monkeypatch.setattr(module.app, key, True)
     monkeypatch.setattr(module.app, 'ROOT_DIRS', ['0', '/shows'])
     monkeypatch.setattr(module.app, 'TRAKT_DEFAULT_INDEXER', 1)
@@ -52,6 +75,14 @@ def env(monkeypatch):
                            queue=queue, find=find)
 
 
+def test_find_show_by_tvdb_from_collection_response(monkeypatch):
+    collection = [{'show': {'title': 'Example', 'ids': {'trakt': 99, 'tvdb': 42}}}]
+    monkeypatch.setattr(core.CORE, '_bootstrap', lambda: None)
+    monkeypatch.setattr(core.CORE, '_handle_request', Mock(return_value=collection))
+    matches = module.TraktChecker().find_show(42, INDEXER_TVDBV2)
+    assert [show.title for show in matches] == ['Example']
+
+
 @pytest.mark.parametrize('status,valid_date,present,wanted', [
     (module.SKIPPED, True, True, True), (module.DOWNLOADED, True, True, False),
     (module.SKIPPED, False, True, False), (module.SKIPPED, True, False, False),
@@ -83,15 +114,18 @@ def test_run_syncs_when_enabled_and_contains_errors(env, monkeypatch, enabled, e
     monkeypatch.setattr(env.checker, 'sync_library', library)
     env.checker.run()
     assert watch.called is enabled
-    assert library.called is (enabled and not error)
+    assert library.called is (not error)
     assert env.checker.amActive is False
 
 
-def test_missing_root_directory_does_not_sync(env, monkeypatch):
+def test_missing_root_directory_only_skips_watchlist(env, monkeypatch):
     monkeypatch.setattr(module.app, 'ROOT_DIRS', [])
     watch = Mock()
     monkeypatch.setattr(env.checker, 'sync_watchlist', watch)
+    library = Mock()
+    monkeypatch.setattr(env.checker, 'sync_library', library)
     env.checker.run()
+    library.assert_called_once_with()
     watch.assert_not_called()
     module.ui.notifications.error.assert_called_once()
     assert env.checker.amActive is False
@@ -159,9 +193,8 @@ def test_episode_sync_batches_supported_shows(env, monkeypatch, method, api, ref
         ]
     # The real membership logic must select only absent episodes for additions,
     # and only present episodes for removals.
-    env.checker.collection_list = [SimpleNamespace(tvdb=42, seasons=[
-        SimpleNamespace(number=1, episodes=[SimpleNamespace(number=2)])])]
-    env.checker.episode_watchlist = [WatchEpisode()]
+    env.checker.collection_list = [collected_show(2)]
+    env.checker.episode_watchlist = [watch_episode()]
     env.show.get_episode.side_effect = lambda season, episode: SimpleNamespace(season=season, episode=episode)
     if mode == 'error':
         getattr(env.sync, api).side_effect = module.RequestException('offline')
@@ -208,7 +241,7 @@ def test_watchlist_sync_orchestration(env, monkeypatch, enabled, available, to_w
     assert methods['sync_trakt_shows'].called is (enabled and available)
     assert methods['sync_trakt_episodes'].called is (enabled and available)
     assert methods['add_show_watchlist'].called is (enabled and to_watchlist)
-    assert methods['add_episode_watchlist'].called is enabled
+    assert methods['add_episode_watchlist'].called is (enabled and available)
 
 
 @pytest.mark.parametrize('mode', ['disabled', 'empty', 'existing', 'add', 'error'])
@@ -265,33 +298,35 @@ def test_remote_list_refresh(env, method, api, attribute, error):
 
 @pytest.mark.parametrize('season,episode,expected', [(1, 2, True), (1, 3, False), (2, 2, False)])
 def test_collection_episode_matching(env, season, episode, expected):
-    env.checker.collection_list = [SimpleNamespace(tvdb=99), SimpleNamespace(tvdb=42, seasons=[
-        SimpleNamespace(number=1, episodes=[SimpleNamespace(number=2)])])]
+    env.checker.collection_list = [SimpleNamespace(tvdb=99), collected_show(2)]
     assert bool(env.checker._check_list(indexer=1, indexer_id=42, season=season, episode=episode, list_type='Collection')) is expected
 
 
 def test_collection_without_seasons(env):
-    env.checker.collection_list = [SimpleNamespace(tvdb=42)]
+    env.checker.collection_list = [collected_show()]
     assert env.checker._check_list(indexer=1, indexer_id=42, list_type='Collection') is False
 
 
-class WatchEpisode(dict):
-    def __init__(self, season=1, episode=2):
-        super(WatchEpisode, self).__init__(ids={'tvdb': 42})
-        self.season, self.episode = season, episode
-        self.show = {'title': 'Example'}
+def watch_episode(season=1, episode=2):
+    return module.tv.TVEpisode('Example', season, episode, show_ids={'tvdb': 42}, ids={'tvdb': 1234})
+
+
+def collected_show(*episodes):
+    return SimpleNamespace(tvdb=42, collected_seasons=[
+        {'number': 1, 'episodes': [{'number': number} for number in episodes]}
+    ])
 
 
 @pytest.mark.parametrize('episode,expected', [(2, True), (3, False)])
 def test_watchlist_episode_matching(env, episode, expected):
-    env.checker.episode_watchlist = [WatchEpisode()]
+    env.checker.episode_watchlist = [watch_episode()]
     assert env.checker._check_list(indexer=1, indexer_id=42, season=1, episode=episode) is expected
 
 
 @pytest.mark.parametrize('present,paused,season', [(True, False, 1), (True, True, 1), (True, False, 0), (False, False, 1)])
 def test_sync_watchlisted_episodes(env, monkeypatch, present, paused, season):
     env.show.paused = paused
-    env.checker.episode_watchlist = [WatchEpisode(season), WatchEpisode(season, 3)]
+    env.checker.episode_watchlist = [watch_episode(season), watch_episode(season, 3)]
     env.find.return_value = env.show if present else None
     wanted, add = Mock(), Mock()
     monkeypatch.setattr(module, 'set_episode_to_wanted', wanted)
@@ -414,7 +449,7 @@ def test_new_show_pilot_is_marked_wanted(env, monkeypatch):
 
 def test_episode_sync_skips_unsupported_indexers(env, monkeypatch):
     monkeypatch.setattr(module, 'indexerConfig', {999: {'id': 999}, 1: {'id': 1}})
-    env.checker.episode_watchlist = [WatchEpisode()]
+    env.checker.episode_watchlist = [watch_episode()]
     wanted = Mock()
     monkeypatch.setattr(module, 'set_episode_to_wanted', wanted)
     env.checker.sync_trakt_episodes()
@@ -442,13 +477,34 @@ def test_unexpected_sync_failure_releases_active_state(env, monkeypatch, method)
 
 def test_watchlist_removal_does_not_depend_on_collection_membership(env):
     env.db.select.return_value = [{'indexer': 1, 'indexer_id': 42, 'season': 1, 'episode': 2}]
-    env.checker.episode_watchlist = [WatchEpisode()]
+    env.checker.episode_watchlist = [watch_episode()]
     env.checker.collection_list = []
     env.checker.remove_episode_watchlist()
     env.sync.remove_from_watchlist.assert_called_once()
     assert env.sync.remove_from_watchlist.call_args.args[0]['shows'][0]['seasons'] == [
         {'number': 1, 'episodes': [{'number': 2}]}]
     env.sync.remove_from_collection.assert_not_called()
+
+
+def test_watchlist_removal_respects_setting(env, monkeypatch):
+    monkeypatch.setattr(module.app, 'TRAKT_REMOVE_WATCHLIST', False)
+    env.checker.remove_episode_watchlist()
+    env.db.select.assert_not_called()
+    env.sync.remove_from_watchlist.assert_not_called()
+
+
+@pytest.mark.parametrize('method,api', [
+    ('add_episode_trakt_collection', 'add_to_collection'), ('remove_episode_trakt_collection', 'remove_from_collection'),
+    ('add_episode_watchlist', 'add_to_watchlist'), ('remove_episode_watchlist', 'remove_from_watchlist'),
+])
+def test_already_in_sync_does_not_write_to_trakt(env, method, api):
+    env.db.select.return_value = [{'indexer': 1, 'indexer_id': 42, 'season': 1, 'episode': 2}]
+    if method.startswith('add_'):
+        env.checker.collection_list = [collected_show(2)]
+        env.checker.episode_watchlist = [watch_episode()]
+    getattr(env.checker, method)()
+    getattr(env.sync, api).assert_not_called()
+    env.show.get_episode.assert_not_called()
 
 
 @pytest.mark.parametrize('method,expected', [
@@ -472,15 +528,13 @@ def test_episode_sync_sql_filters_status_location_and_paused_shows(env, method, 
         env.db.select.side_effect = lambda sql, params: list(connection.execute(sql, params))
         # Keep the real list matching; only the external payload sink is mocked.
         if method.startswith('remove_'):
-            env.checker.collection_list = [SimpleNamespace(tvdb=42, seasons=[SimpleNamespace(
-                number=1, episodes=[SimpleNamespace(number=n) for n in (2, 3, 4)])])]
-            env.checker.episode_watchlist = [WatchEpisode(episode=n) for n in (2, 3, 4)]
+            env.checker.collection_list = [collected_show(2, 3, 4)]
+            env.checker.episode_watchlist = [watch_episode(episode=n) for n in (2, 3, 4)]
         env.show.get_episode.side_effect = lambda season, episode: SimpleNamespace(season=season, episode=episode)
         getattr(env.checker, method)()
         api = {'add_episode_trakt_collection': 'add_to_collection', 'remove_episode_trakt_collection': 'remove_from_collection',
                'add_episode_watchlist': 'add_to_watchlist', 'remove_episode_watchlist': 'remove_from_watchlist'}[method]
         payload = getattr(env.sync, api).call_args.args[0]
-        actual = [episode['number'] for show in payload['shows'] for season in show['seasons'] for episode in season['episodes']]
-        assert actual == expected
+        assert payload['shows'][0]['seasons'] == [{'number': 1, 'episodes': [{'number': n} for n in expected]}]
     finally:
         connection.close()

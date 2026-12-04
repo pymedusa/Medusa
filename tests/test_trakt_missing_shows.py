@@ -16,6 +16,7 @@ def watchlist(request, monkeypatch, app_config):
     """Use real show lookup and payload construction without accessing Trakt or a database."""
     app_config('USE_TRAKT', True)
     app_config('TRAKT_SYNC_WATCHLIST', True)
+    app_config('TRAKT_REMOVE_WATCHLIST', True)
     episode = SimpleNamespace(season=1, episode=2)
     show = SimpleNamespace(
         indexer=INDEXER_TVDBV2, indexerid=123, series_id=123,

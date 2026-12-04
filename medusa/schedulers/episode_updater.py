@@ -42,7 +42,7 @@ class EpisodeUpdater(object):
             self.amActive = False
 
     def _run(self):
-        """Perform the update while run manages the active state."""
+        """Update unaired episodes whose airtime and search offset have passed."""
         if not network_dict:
             update_network_dict()
 
