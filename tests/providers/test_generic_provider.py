@@ -15,10 +15,8 @@ ExceptionTitle = namedtuple('ExceptionTitle', 'title')
 
 sut = GenericProvider('FakeProvider')
 
-# Create a single static "now" reference in UTC.
-# Using UTC avoids local DST offset shifts entirely.
-NOW_UTC = datetime.now(tz=tz.gettz('UTC')).replace(microsecond=0)
-TOLERANCE_SECONDS = 60  # Acceptable difference for human-time tests
+# Freeze the provider clock so collection time and runner speed cannot affect results.
+NOW_UTC = datetime(2026, 11, 2, 12, 0, tzinfo=tz.gettz('UTC'))
 
 
 @pytest.mark.parametrize('p', [
@@ -147,7 +145,8 @@ TOLERANCE_SECONDS = 60  # Acceptable difference for human-time tests
         'fixed_now': datetime(2026, 11, 2, 0, 2, 51, tzinfo=tz.gettz('UTC'))
     },
 ])
-def test_parse_pubdate(p, monkeypatch):
+@pytest.mark.parametrize('local_zone', ['UTC', 'Europe/London', 'America/New_York'])
+def test_parse_pubdate(p, monkeypatch, local_zone):
     # Given
     parsed_date = p['pubdate']
     expected = p['expected']
@@ -157,7 +156,8 @@ def test_parse_pubdate(p, monkeypatch):
     yf = p.get('yearfirst', False)
     ft = p.get('fromtimestamp', False)
 
-    fixed_now = p.get('fixed_now')
+    monkeypatch.setattr(generic_provider.tz, 'tzlocal', lambda: tz.gettz(local_zone))
+    fixed_now = p.get('fixed_now', NOW_UTC)
     if fixed_now:
         class FixedDatetime(datetime):
             @classmethod
@@ -175,15 +175,10 @@ def test_parse_pubdate(p, monkeypatch):
     # Calculate the difference for human date comparison
     if ht and actual:
         # Use the same NOW_UTC reference to avoid DST drift
-        actual = int((NOW_UTC - actual).total_seconds())
+        actual = (fixed_now - actual).total_seconds()
 
     # Then
-    if ht and isinstance(expected, (int, float)):
-        # Allow up to a few seconds difference due to test execution time
-        assert abs(expected - actual) <= TOLERANCE_SECONDS, \
-            f'Expected ~{expected}s, got {actual}s (diff {expected - actual}s)'
-    else:
-        assert expected == actual
+    assert expected == actual
 
 
 @pytest.mark.parametrize(('pubdate', 'expected'), [

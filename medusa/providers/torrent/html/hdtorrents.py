@@ -122,7 +122,7 @@ class HDTorrentsProvider(TorrentProvider):
             torrent_table = html.find('table', class_='mainblockcontenttt')
             torrent_rows = torrent_table('tr') if torrent_table else []
 
-            if not torrent_rows or torrent_rows[2].find('td', class_='lista'):
+            if len(torrent_rows) < 2 or (len(torrent_rows) > 2 and torrent_rows[2].find('td', class_='lista')):
                 log.debug('Data returned from provider does not contain any torrents')
                 return items
 

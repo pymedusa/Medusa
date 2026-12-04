@@ -97,7 +97,7 @@ class ZooqleProvider(TorrentProvider):
         with BS4Parser(data, 'html5lib') as html:
             torrent_table = html('div', class_='panel-body', limit=2)
             if mode != 'RSS':
-                torrent_rows = torrent_table[1]('tr') if torrent_table else []
+                torrent_rows = torrent_table[1]('tr') if len(torrent_table) > 1 else []
             else:
                 torrent_rows = torrent_table[0]('tr') if torrent_table else []
 
@@ -118,7 +118,7 @@ class ZooqleProvider(TorrentProvider):
                     if not all([title, download_url]):
                         continue
 
-                    seeders = 1
+                    seeders = 0
                     leechers = 0
                     if len(cells) > 5:
                         peers = cells[5].find('div')

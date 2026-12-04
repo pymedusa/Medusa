@@ -113,6 +113,8 @@ class LimeTorrentsProvider(TorrentProvider):
                 return items
 
             torrent_rows = torrent_table.find_all('tr')
+            if not torrent_rows:
+                return items
             labels = [process_column_header(label) for label in torrent_rows[0].find_all('th')]
 
             # Skip the first row, since it isn't a valid result

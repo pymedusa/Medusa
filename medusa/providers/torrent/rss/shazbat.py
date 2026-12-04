@@ -55,8 +55,9 @@ class ShazbatProvider(TorrentProvider):
     def _check_auth_from_data(self, data):
         if not self.passkey:
             self._check_auth()
-        elif data.get('bozo') == 1 and not (data['entries'] and data['feed']):
+        elif data.get('bozo') == 1 and not (data.get('entries') and data.get('feed')):
             log.warning('Invalid username or password. Check your settings')
+            return False
 
         return True
 

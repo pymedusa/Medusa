@@ -7,7 +7,6 @@ from __future__ import unicode_literals
 import logging
 import os
 import re
-from builtins import range
 from builtins import zip
 from collections import namedtuple
 
@@ -33,7 +32,7 @@ from medusa.providers.nzb.nzb_provider import NZBProvider
 
 from requests.compat import urljoin
 
-from six import iteritems, itervalues, text_type as str
+from six import iteritems, text_type as str
 
 
 log = BraceAdapter(logging.getLogger(__name__))
@@ -116,7 +115,7 @@ class NewznabProvider(NZBProvider):
             self.get_capabilities(just_params=True)
 
         # Search Params
-        search_params = {
+        base_search_params = {
             't': 'search',
             'limit': 100,
             'offset': 0,
@@ -124,7 +123,9 @@ class NewznabProvider(NZBProvider):
             'maxage': app.USENET_RETENTION
         }
 
+        used_identifier_search = False
         for mode in search_strings:
+            search_params = base_search_params.copy()
             log.debug('Search mode: {0}', mode)
 
             if self.needs_auth and self.api_key:
@@ -151,27 +152,31 @@ class NewznabProvider(NZBProvider):
                 search_params.pop('ep', '')
 
             for search_string in search_strings[mode]:
+                query_params = search_params.copy()
 
                 if mode != 'RSS':
                     # If its a PROPER search, need to change param to 'search'
                     # so it searches using 'q' param
                     if any(proper_string in search_string
                            for proper_string in self.proper_strings):
-                        search_params['t'] = 'search'
+                        query_params['t'] = 'search'
+                        for key in list(INDEXERS_PARAM.values()) + ['season', 'ep']:
+                            query_params.pop(key, None)
 
                     log.debug(
                         'Search show using {search}', {
                             'search': 'search string: {search_string}'.format(
-                                search_string=search_string if search_params['t'] != 'tvsearch' else
+                                search_string=search_string if query_params['t'] != 'tvsearch' else
                                 'indexer_id: {indexer_id}'.format(indexer_id=match_indexer)
                             )
                         }
                     )
 
-                    if search_params['t'] != 'tvsearch':
-                        search_params['q'] = search_string
+                    if query_params['t'] != 'tvsearch':
+                        query_params['q'] = search_string
 
-                response = self.session.get(urljoin(self.url, 'api'), params=search_params)
+                used_identifier_search |= query_params['t'] == 'tvsearch'
+                response = self.session.get(urljoin(self.url, 'api'), params=query_params)
                 if not response or not response.text:
                     log.debug('No data returned from provider')
                     continue
@@ -180,11 +185,11 @@ class NewznabProvider(NZBProvider):
 
                 # Since we aren't using the search string,
                 # break out of the search string loop
-                if any(param in search_params for param in itervalues(INDEXERS_PARAM)):
+                if query_params['t'] == 'tvsearch':
                     break
 
         # Reprocess but now use force_query = True if there are no results
-        if not results and not force_query:
+        if not results and used_identifier_search and not force_query:
             return self.search(search_strings, ep_obj=ep_obj, force_query=True)
 
         return results
@@ -220,14 +225,11 @@ class NewznabProvider(NZBProvider):
                             download_url = url
 
                     if not download_url and item.link:
-                        url = item.link.get_text(strip=True)
+                        # html5lib treats <link> as a void element: its URL
+                        # is a following text node, never a child of the tag.
+                        url = item.link.next.strip()
                         if url:
                             download_url = url
-
-                        if not download_url:
-                            url = item.link.next.strip()
-                            if url:
-                                download_url = url
 
                     if not (title and download_url):
                         continue
@@ -300,7 +302,7 @@ class NewznabProvider(NZBProvider):
     def config_string(self):
         """Generate a '|' delimited string of instance attributes, for saving to config.ini."""
         return '|'.join([
-            self.name, self.url, self.api_key, self.cat_ids, str(int(self.enabled)),
+            self.name, self.url, self.api_key, ','.join(self.cat_ids), str(int(self.enabled)),
             self.search_mode, str(int(self.search_fallback)),
             str(int(self.enable_daily)), str(int(self.enable_backlog)), str(int(self.enable_manualsearch))
         ])
@@ -354,9 +356,6 @@ class NewznabProvider(NZBProvider):
         providers_dict = dict(list(zip([provider.name for provider in providers_list], providers_list)))
 
         for default in default_list:
-            if not default:
-                continue
-
             if default.name not in providers_dict:
                 default.default = True
                 providers_list.append(default)
@@ -426,13 +425,18 @@ class NewznabProvider(NZBProvider):
 
         try:
             values = provider_config.split('|')
-            # Pad values with None for each missing value
-            values.extend([None for _ in range(len(values), 10)])
+            if not 5 <= len(values) <= 10:
+                raise ValueError('Incorrect number of config fields')
+            defaults = ['eponly', '0', '1', '0', '0']
+            values.extend(defaults[len(values) - 5:])
 
             (name, url, api_key, category_ids, enabled,
              search_mode, search_fallback,
              enable_daily, enable_backlog, enable_manualsearch
              ) = values
+            enabled, search_fallback, enable_daily, enable_backlog, enable_manualsearch = [
+                bool(int(flag)) for flag in (enabled, search_fallback, enable_daily, enable_backlog, enable_manualsearch)
+            ]
 
         except ValueError:
             log.error('Skipping Newznab provider string: {config!r}, incorrect format',
@@ -442,16 +446,18 @@ class NewznabProvider(NZBProvider):
         new_provider = NewznabProvider(
             name, url, api_key=api_key, cat_ids=split_and_strip(category_ids),
             search_mode=search_mode or 'eponly',
-            search_fallback=bool(int(search_fallback)),
-            enable_daily=bool(int(enable_daily)),
-            enable_backlog=bool(int(enable_backlog)),
-            enable_manualsearch=bool(int(enable_manualsearch)))
-        new_provider.enabled = bool(int(enabled))
+            search_fallback=search_fallback,
+            enable_daily=enable_daily,
+            enable_backlog=enable_backlog,
+            enable_manualsearch=enable_manualsearch)
+        new_provider.enabled = enabled
 
         return new_provider
 
     def set_caps(self, data):
         """Set caps."""
+        self.cap_tv_search = []
+        self.params = False
         if not data:
             return
 

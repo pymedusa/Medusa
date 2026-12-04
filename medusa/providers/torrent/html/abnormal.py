@@ -165,8 +165,15 @@ class ABNormalProvider(TorrentProvider):
 
         # Retrieve __RequestVerificationToken
         login_html = self.session.get(self.urls['login'])
+        if not login_html or not login_html.text:
+            log.warning('Unable to retrieve login form')
+            return False
         with BS4Parser(login_html.text, 'html5lib') as html:
-            token = html.find('input', attrs={'name': '__RequestVerificationToken'}).get('value')
+            token_input = html.find('input', attrs={'name': '__RequestVerificationToken'})
+            token = token_input.get('value') if token_input else None
+        if not token:
+            log.warning('Unable to retrieve login token')
+            return False
 
         login_params = {
             'Username': self.username,

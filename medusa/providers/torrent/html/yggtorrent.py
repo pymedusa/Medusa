@@ -226,6 +226,9 @@ class YggtorrentProvider(TorrentProvider):
         except Exception:
             log.warning('Cannot parse JSON response')
             return False
+        if not isinstance(j, dict):
+            log.warning('Account response is not a JSON object')
+            return False
         nickname = j.get('nickname')
         if nickname is None or nickname == '':
             log.warning('Nickname information missing')

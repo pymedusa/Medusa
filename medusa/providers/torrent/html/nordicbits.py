@@ -101,8 +101,6 @@ class NordicBitsProvider(TorrentProvider):
             """Get table row header labels."""
             if label.get_text():
                 return label.get_text(strip=True)
-            if label.a and label.a.get_text(strip=True):
-                return label.a.get_text(strip=True)
             if label.img:
                 return label.img.get('title')
 

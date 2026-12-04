@@ -195,7 +195,7 @@ class AnimeTorrentsProvider(TorrentProvider):
         }
 
         request = self.session.get(self.urls['login'])
-        if not hasattr(request, 'cookies'):
+        if not request or not hasattr(request, 'cookies'):
             log.warning('Unable to retrieve the required cookies')
             return False
 
@@ -228,9 +228,9 @@ class AnimeTorrentsProvider(TorrentProvider):
             'Episode': []
         }
 
-        season_scene_names = scene_exceptions.get_scene_exceptions(
+        season_scene_names = {exception.title for exception in scene_exceptions.get_season_scene_exceptions(
             episode.series, episode.scene_season
-        )
+        )}
 
         for show_name in episode.series.get_all_possible_names(season=episode.scene_season):
             if show_name in season_scene_names:

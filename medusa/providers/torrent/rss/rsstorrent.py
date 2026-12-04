@@ -7,7 +7,6 @@ from __future__ import unicode_literals
 import io
 import logging
 import os
-import re
 
 from bencodepy import DEFAULT as BENCODE
 
@@ -17,10 +16,11 @@ from medusa import (
     tv,
 )
 from medusa.helper.exceptions import ex
+from medusa.logger.adapters.style import BraceAdapter
 from medusa.providers.generic_provider import GenericProvider
 from medusa.providers.torrent.torrent_provider import TorrentProvider
 
-log = logging.getLogger(__name__)
+log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 
@@ -127,14 +127,18 @@ class TorrentRssProvider(TorrentProvider):
                 return {'result': False,
                         'message': 'Unable to get torrent url from first item'}
 
-            if url.startswith('magnet:') and re.search(r'urn:btih:([\w]{32,40})', url):
+            if url.startswith('magnet:'):
+                if not self._get_info_from_magnet(url):
+                    return {'result': False, 'message': 'Torrent link has an invalid magnet hash'}
                 return {'result': True,
                         'message': 'RSS feed Parsed correctly'}
             else:
                 torrent_file = self.session.get_content(url)
                 try:
                     # `bencodepy` is monkeypatched in `medusa.init`
-                    BENCODE.decode(torrent_file, allow_extra_data=True)
+                    metadata = BENCODE.decode(torrent_file, allow_extra_data=True)
+                    if not isinstance(metadata, dict) or not isinstance(metadata.get('info'), dict) or not metadata['info']:
+                        raise ValueError('Missing torrent info dictionary')
                 except Exception as error:
                     self.dump_html(torrent_file)
                     return {'result': False,

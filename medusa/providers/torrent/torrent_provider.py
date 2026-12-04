@@ -90,7 +90,7 @@ class TorrentProvider(GenericProvider):
             seeders = item.get('seeders', '-1')
             leechers = item.get('leechers', '-1')
 
-        elif isinstance(item, (list, tuple)) and len(item) > 1:
+        elif isinstance(item, (list, tuple)) and len(item) >= 5:
             seeders = item[3]
             leechers = item[4]
         else:
@@ -131,7 +131,8 @@ class TorrentProvider(GenericProvider):
             with open(file_path, 'rb') as f:
                 # `bencodepy` is monkeypatched in `medusa.init`
                 meta_info = BENCODE.decode(f.read(), allow_extra_data=True)
-            return 'info' in meta_info and meta_info['info']
+            if isinstance(meta_info, dict) and isinstance(meta_info.get('info'), dict) and meta_info['info']:
+                return True
         except BencodeDecodeError as error:
             log.debug('Failed to validate torrent file: {name}. Error: {error}',
                       {'name': file_path, 'error': error})
@@ -173,14 +174,15 @@ class TorrentProvider(GenericProvider):
     @staticmethod
     def _get_info_from_magnet(magnet_uri):
         """Try to extract an info_hash from a Magnet URI."""
-        info_hash = re.findall(r'urn:btih:([\w]{32,40})', magnet_uri)
-        if not info_hash:
+        if not isinstance(magnet_uri, str):
+            return False
+        match = re.search(r'(?:[?&]xt=)urn:btih:([A-Fa-f0-9]{40}|[A-Za-z2-7]{32})(?=&|$)', magnet_uri)
+        if not match:
             return False
 
-        info_hash = info_hash[0]
+        info_hash = match.group(1)
         if len(info_hash) == 32:
-            info_hash = b16encode(b32decode(info_hash))
-
+            info_hash = b16encode(b32decode(info_hash.upper())).decode('ascii')
         return info_hash.upper()
 
     @property
@@ -195,7 +197,7 @@ class TorrentProvider(GenericProvider):
         """
         if isinstance(item, dict):
             pubdate = item.get('pubdate')
-        elif isinstance(item, (list, tuple)) and len(item) > 2:
+        elif isinstance(item, (list, tuple)) and len(item) >= 6:
             pubdate = item[5]
         else:
             pubdate = None
@@ -271,7 +273,7 @@ class TorrentProvider(GenericProvider):
         By default this is the url.
         """
         if item.url.startswith('magnet:'):
-            hash = re.findall(r'urn:btih:([\w]{32,40})', item.url)
-            if hash:
-                return hash[0]
+            info_hash = TorrentProvider._get_info_from_magnet(item.url)
+            if info_hash:
+                return info_hash
         return item.url

@@ -114,8 +114,6 @@ class ThePirateBayProvider(TorrentProvider):
         def process_column_header(th):
             if th.find_all():
                 return th.next.get_text().split(' ')[0]
-            if th.a:
-                return th.a.get_text(strip=True)
             return th.get_text(strip=True)
 
         items = []
@@ -149,7 +147,7 @@ class ThePirateBayProvider(TorrentProvider):
                     if not all([title, download_url]):
                         continue
 
-                    seeders = try_int(cells[labels.index('SE')].get_text(strip=True), 1)
+                    seeders = try_int(cells[labels.index('SE')].get_text(strip=True))
                     leechers = try_int(cells[labels.index('LE')].get_text(strip=True))
 
                     # Filter unseeded torrent

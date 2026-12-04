@@ -54,7 +54,7 @@ class XthorProvider(TorrentProvider):
         :returns: A list of search results (structure)
         """
         results = []
-        if not self._check_auth:
+        if not self._check_auth():
             return results
 
         # Search Params
@@ -87,6 +87,10 @@ class XthorProvider(TorrentProvider):
                         provider=self.name,
                         err_msg=e
                     )
+                    continue
+
+                if not isinstance(jdata, dict):
+                    log.warning('Invalid response returned from provider')
                     continue
 
                 error_code = jdata.pop('error', {})

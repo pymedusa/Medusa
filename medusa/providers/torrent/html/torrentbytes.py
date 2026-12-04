@@ -132,14 +132,14 @@ class TorrentBytesProvider(TorrentProvider):
                     # Free leech torrents are marked with green [F L] in the title
                     # (i.e. <font color=green>[F&nbsp;L]</font>)
                     freeleech = cells[labels.index('Name')].find('font', color='green')
+                    freeleech_tag = '[F\xa0L]'
+                    if self.freeleech and (not freeleech or freeleech.get_text(strip=True) != freeleech_tag):
+                        continue
                     if freeleech:
                         # \xa0 is a non-breaking space in Latin1 (ISO 8859-1)
-                        freeleech_tag = '[F\xa0L]'
                         title = title.replace(freeleech_tag, '')
-                        if self.freeleech and freeleech.get_text(strip=True) != freeleech_tag:
-                            continue
 
-                    seeders = try_int(cells[labels.index('Seeders')].get_text(strip=True), 1)
+                    seeders = try_int(cells[labels.index('Seeders')].get_text(strip=True))
                     leechers = try_int(cells[labels.index('Leechers')].get_text(strip=True))
 
                     # Filter unseeded torrent

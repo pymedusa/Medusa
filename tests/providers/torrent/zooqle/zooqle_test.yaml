@@ -1,3 +1,4 @@
+# Backlog entries say "long ago", which has no concrete publication date.
 daily:
   search_strings:
     RSS: ['']
@@ -26,13 +27,13 @@ backlog:
     Episode: ['Chance S02E03']
   results:
     - seeders: 33
-      pubdate: 2017-10-09 00:00:00
+      pubdate: null
       title: Chance S02E03 WEB h264-TBS [eztv]
       leechers: 46
       link: magnet:?xt=urn:btih:3E0044197C6FFD4B410FD924D7ED8467E01812D9
       size: 255852544
     - seeders: 16
-      pubdate: 2017-10-09 00:00:00
+      pubdate: null
       title: Chance S02E03 720p WEB h264-TBS [eztv]
       leechers: 18
       link: magnet:?xt=urn:btih:5ED81FEECA5BAB5193D260185B4BF863D02B14FD

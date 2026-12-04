@@ -216,7 +216,7 @@ class TorrentLeechProvider(TorrentProvider):
                         ' in your profile options on {name}.', {'name': self.name})
 
         try:
-            pages = int(math.ceil(self.max_torrents / per_page))
+            pages = int(math.ceil(min(self.max_torrents, num_found) / per_page))
         except ZeroDivisionError:
             pages = 1
 
@@ -231,7 +231,7 @@ class TorrentLeechProvider(TorrentProvider):
                 page_url = urljoin(search_url, 'page/{page}/'.format(page=page))
                 data = self.session.get_json(page_url)
 
-                if not data:
+                if not data or not data.get('torrentList'):
                     log.debug('Page {0} returned no data from provider,'
                               ' not getting more pages.', page)
                     break

@@ -119,7 +119,7 @@ class EliteTrackerProvider(TorrentProvider):
             torrent_rows = torrent_table('tr') if torrent_table else []
 
             # Continue only if at least one release is found
-            if torrent_rows[1].get_text(strip=True) == 'Aucun résultat':
+            if len(torrent_rows) < 2 or torrent_rows[1].get_text(strip=True) == 'Aucun résultat':
                 log.debug('Data returned from provider does not contain any torrents')
                 return items
 
@@ -195,7 +195,7 @@ class EliteTrackerProvider(TorrentProvider):
         }
 
         response = self.session.post(self.urls['login'], data=login_params)
-        if not response:
+        if not response or not response.text:
             log.warning('Unable to connect to provider')
             return False
 

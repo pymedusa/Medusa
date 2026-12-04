@@ -3,10 +3,19 @@
 """Provider code for Generic NZB Provider."""
 from __future__ import unicode_literals
 
+import logging
+import os
+from xml.etree import ElementTree
+
 from medusa import app
 from medusa.classes import NZBSearchResult
 from medusa.helper.common import try_int
+from medusa.helpers import remove_file_failed
+from medusa.logger.adapters.style import BraceAdapter
 from medusa.providers.generic_provider import GenericProvider
+
+log = BraceAdapter(logging.getLogger(__name__))
+log.logger.addHandler(logging.NullHandler())
 
 
 class NZBProvider(GenericProvider):
@@ -32,7 +41,10 @@ class NZBProvider(GenericProvider):
     def _get_size(self, item):
         """Get result size."""
         try:
-            size = item.get('links')[1].get('length', -1)
+            links = item.get('links') or []
+            enclosure = next((link for link in links if link.get('rel') == 'enclosure'), None)
+            # Older cached entries did not retain the relation type.
+            size = (enclosure if enclosure is not None else links[1]).get('length', -1)
         except (AttributeError, IndexError, TypeError):
             size = -1
         return try_int(size, -1)
@@ -46,6 +58,23 @@ class NZBProvider(GenericProvider):
     def _get_storage_dir(self):
         """Get nzb storage dir."""
         return app.NZB_DIR
+
+    def _verify_download(self, file_path):
+        """Reject incomplete NZBs and error pages before handing them to a client."""
+        if not file_path or not os.path.isfile(file_path):
+            return False
+
+        try:
+            root = ElementTree.parse(file_path).getroot()
+            segments = root.findall('./{*}file/{*}segments/{*}segment')
+            if root.tag.rsplit('}', 1)[-1] == 'nzb' and any(segment.text and segment.text.strip() for segment in segments):
+                return True
+        except (ElementTree.ParseError, OSError) as error:
+            log.debug('Failed to validate NZB file: {name}. Error: {error}', {'name': file_path, 'error': error})
+
+        remove_file_failed(file_path)
+        log.warning('{name} is not a valid NZB file', {'name': file_path})
+        return False
 
     def _get_pubdate(self, item):
         """Return publish date of the item."""

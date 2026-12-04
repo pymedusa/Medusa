@@ -110,10 +110,6 @@ class HDSpaceProvider(TorrentProvider):
         items = []
 
         with BS4Parser(data, 'html5lib') as html:
-            if not html:
-                log.debug('No html data parsed from provider')
-                return items
-
             torrents = html('tr')
             if not torrents or len(torrents) < 2:
                 log.debug('Data returned from provider does not contain any torrents')
@@ -137,7 +133,7 @@ class HDSpaceProvider(TorrentProvider):
                     if not all([title, dl_href]):
                         continue
 
-                    seeders = try_int(row.find('span', class_='seedy').find('a').get_text(), 1)
+                    seeders = try_int(row.find('span', class_='seedy').find('a').get_text())
                     leechers = try_int(row.find('span', class_='leechy').find('a').get_text())
 
                     # Filter unseeded torrent
@@ -183,9 +179,6 @@ class HDSpaceProvider(TorrentProvider):
         if any(dict_from_cookiejar(self.session.cookies).values()):
             return True
 
-        if 'pass' in dict_from_cookiejar(self.session.cookies):
-            return True
-
         login_params = {
             'uid': self.username,
             'pwd': self.password,
@@ -207,6 +200,7 @@ class HDSpaceProvider(TorrentProvider):
 
         if not self.username or not self.password:
             log.warning('Invalid username or password. Check your settings')
+            return False
 
         return True
 

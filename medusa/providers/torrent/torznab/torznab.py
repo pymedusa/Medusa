@@ -26,7 +26,7 @@ from medusa.providers.torrent.torrent_provider import TorrentProvider
 
 from requests.compat import urljoin
 
-from six import iteritems, itervalues, text_type as str
+from six import iteritems, text_type as str
 
 
 log = BraceAdapter(logging.getLogger(__name__))
@@ -91,7 +91,7 @@ class TorznabProvider(TorrentProvider):
             return results
 
         # Search Params
-        search_params = {
+        base_search_params = {
             'apikey': self.api_key,
             't': 'search',
             'limit': 100,
@@ -99,7 +99,9 @@ class TorznabProvider(TorrentProvider):
             'cat': ','.join(self.cat_ids),
         }
 
+        used_identifier_search = False
         for mode in search_strings:
+            search_params = base_search_params.copy()
             log.debug('Search mode: {0}', mode)
 
             if mode != 'RSS':
@@ -123,27 +125,31 @@ class TorznabProvider(TorrentProvider):
                 search_params.pop('ep', '')
 
             for search_string in search_strings[mode]:
+                query_params = search_params.copy()
 
                 if mode != 'RSS':
                     # If its a PROPER search, need to change param to 'search'
                     # so it searches using 'q' param
                     if any(proper_string in search_string
                            for proper_string in self.proper_strings):
-                        search_params['t'] = 'search'
+                        query_params['t'] = 'search'
+                        for key in list(INDEXERS_PARAM.values()) + ['season', 'ep']:
+                            query_params.pop(key, None)
 
                     log.debug(
                         'Search show using {search}', {
                             'search': 'search string: {search_string}'.format(
-                                search_string=search_string if search_params['t'] != 'tvsearch' else
+                                search_string=search_string if query_params['t'] != 'tvsearch' else
                                 'indexer_id: {indexer_id}'.format(indexer_id=match_indexer)
                             )
                         }
                     )
 
-                    if search_params['t'] != 'tvsearch':
-                        search_params['q'] = search_string
+                    if query_params['t'] != 'tvsearch':
+                        query_params['q'] = search_string
 
-                response = self.session.get(urljoin(self.url, 'api'), params=search_params)
+                used_identifier_search |= query_params['t'] == 'tvsearch'
+                response = self.session.get(urljoin(self.url, 'api'), params=query_params)
                 if not response or not response.text:
                     log.debug('No data returned from provider')
                     continue
@@ -152,11 +158,11 @@ class TorznabProvider(TorrentProvider):
 
                 # Since we aren't using the search string,
                 # break out of the search string loop
-                if any(param in search_params for param in itervalues(INDEXERS_PARAM)):
+                if query_params['t'] == 'tvsearch':
                     break
 
         # Reprocess but now use force_query = True if there are no results and we already tried a `tvsearch`
-        if not results and search_params['t'] == 'tvsearch' and not force_query:
+        if not results and used_identifier_search and not force_query:
             return self.search(search_strings, ep_obj=ep_obj, force_query=True)
 
         return results
@@ -306,6 +312,7 @@ class TorznabProvider(TorrentProvider):
 
     def set_caps(self, data):
         """Set caps."""
+        self.cap_tv_search = []
         if not data:
             return
 

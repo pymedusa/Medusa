@@ -118,7 +118,7 @@ class PretomeProvider(TorrentProvider):
                     if not all([title, torrent_url]):
                         continue
 
-                    seeders = try_int(cells[9].get_text(), 1)
+                    seeders = try_int(cells[9].get_text())
                     leechers = try_int(cells[10].get_text())
 
                     # Filter unseeded torrent
@@ -178,6 +178,7 @@ class PretomeProvider(TorrentProvider):
     def _check_auth(self):
         if not all([self.username, self.password, self.pin]):
             log.warning('Invalid username, password or pin. Check your settings')
+            return False
 
         return True
 

@@ -113,7 +113,10 @@ class BinSearchProvider(NZBProvider):
         with BS4Parser(data, 'html5lib') as html:
 
             # We need to store the post url, to be used with every result later on.
-            post_url = html.find('form', {'method': 'post'})['action']
+            form = html.find('form', {'method': 'post'})
+            if not form or not form.get('action'):
+                return items
+            post_url = form['action']
 
             table = html.find('table', class_='xMenuT')
             rows = table('tr') if table else []
@@ -139,7 +142,7 @@ class BinSearchProvider(NZBProvider):
                     # Try and get the the article subject from the weird binsearch format
                     title = self.clean_title(col['subject'].text, mode)
 
-                except AttributeError:
+                except (AttributeError, KeyError, TypeError):
                     log.debug('Parsing rows, that may not always have useful info. Skipping to next.')
                     continue
                 if not all([title, nzb_id]):

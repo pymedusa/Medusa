@@ -172,7 +172,7 @@ class TvRoadProvider(TorrentProvider):
 
         response = self.session.post(self.urls['login'], data=login_params)
 
-        if not response or response.text:
+        if not response or not response.text:
             log.warning('Unable to connect to provider')
             return False
 
