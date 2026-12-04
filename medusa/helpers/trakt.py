@@ -88,17 +88,9 @@ def create_episode_structure(show_obj, episodes):
 
     show = create_show_structure(show_obj)
 
-    # Add episodes to the media_object.
-    show['seasons'] = []
-
+    seasons = {}
     for ep_obj in episodes:
-        if ep_obj.season not in show['seasons']:
-            show['seasons'].append({
-                'number': ep_obj.season,
-                'episodes': []
-            })
-
-        season = [s for s in show['seasons'] if s['number'] == ep_obj.season][0]
-        season['episodes'].append({'number': ep_obj.episode})
+        seasons.setdefault(ep_obj.season, []).append({'number': ep_obj.episode})
+    show['seasons'] = [{'number': number, 'episodes': items} for number, items in seasons.items()]
 
     return show

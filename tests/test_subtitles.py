@@ -438,6 +438,38 @@ def test_get_subtitles_dir__relative_subtitles_dir(monkeypatch, tmpdir):
     assert os.path.isdir(actual)
 
 
+def test_search_external_subtitles_with_hearing_impaired_markers(tmp_path):
+    video = tmp_path / 'Episode.it.mkv'
+    expected = {
+        'Episode.it.en.HI.srt': Language('eng'),
+        'Episode.it.pt_BR.SDH.srt': Language('por', 'BR'),
+        'Episode.it.hi.srt': Language('hin'),
+        'Episode.it.sdh.srt': Language('sdh'),
+        'Episode.it.English.srt': Language('eng'),
+        'Episode.it-fr.srt': Language('fra'),
+    }
+    for filename in expected:
+        (tmp_path / filename).touch()
+
+    assert sut.search_external_subtitles(str(video)) == expected
+
+
+@pytest.mark.parametrize('suffix, keep', [
+    ('en.hi.srt', True), ('en.sdh.srt', True), ('fr.hi.srt', False), ('hi.srt', False),
+    ('Movie.EN.hi.srt', False), ('Movie.EN.en.hi.srt', True),
+])
+def test_delete_unwanted_subtitles_with_hearing_impaired_markers(tmp_path, monkeypatch, suffix, keep):
+    monkeypatch.setattr(app, 'SUBTITLES_MULTI', True)
+    monkeypatch.setattr(app, 'SUBTITLES_KEEP_ONLY_WANTED', True)
+    monkeypatch.setattr(app, 'SUBTITLES_LANGUAGES', ['eng'])
+    subtitle = tmp_path / ('Episode.' + suffix)
+    subtitle.touch()
+
+    sut.delete_unwanted_subtitles(str(tmp_path), subtitle.name, {'episode', 'episode.movie.en'})
+
+    assert subtitle.exists() == keep
+
+
 def test_delete_unwanted_subtitles__existing_subtitles_in_unwanted_languages(monkeypatch, tmpdir):
     # Given
     monkeypatch.setattr(app, 'SUBTITLES_MULTI', True)
