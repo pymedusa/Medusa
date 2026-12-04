@@ -32,8 +32,8 @@ RUN \
       CXXFLAGS='-march=armv7-a -mfloat-abi=hard -mfpu=neon'; \
     fi; \
   fi && \
-  sed -i "s|CXXFLAGS=-march=native|CXXFLAGS=$CXXFLAGS|" makefile && \
-  make -j ${JOBS}
+  printf '\nCXXFLAGS += $(EXTRA_CXXFLAGS)\n' >> makefile && \
+  make -j ${JOBS} EXTRA_CXXFLAGS="$CXXFLAGS"
 
 # Final image
 FROM python:${PYTHON_VERSION}-alpine${ALPINE_VERSION}
