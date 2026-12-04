@@ -180,5 +180,9 @@ class DownloadClientConnectionException(Exception):
     """Connection exception raised while trying to communicate with the client api."""
 
 
+class DownloadClientSubmissionConnectionError(DownloadClientConnectionException):
+    """A connection failure prevented confirmation of a download submission."""
+
+
 class DownloadClientSubmissionTimeout(Exception):
     """The client did not confirm whether a download submission was accepted."""

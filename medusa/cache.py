@@ -7,12 +7,15 @@ import importlib
 import logging
 import os
 from datetime import timedelta
+from threading import Lock
 
 from diskcache import Cache as DiskCache
 
 from dogpile.cache import register_backend
 from dogpile.cache.api import CacheBackend, NO_VALUE
 from dogpile.cache.backends.file import AbstractFileLock
+from dogpile.cache.backends.memory import MemoryBackend
+from dogpile.cache.proxy import ProxyBackend
 from dogpile.cache.region import make_region
 from dogpile.util.readwrite_lock import ReadWriteMutex
 
@@ -55,6 +58,54 @@ recommended_series_cache = make_region()
 # Some of the show titles that are used as keys, contain unicode encoded characters. We need to encode them to
 # bytestrings to be able to use them as keys in dogpile.
 anidb_cache = make_region()
+
+
+def _warn_anidb_cache_error(filename, error):
+    log.warning('Unable to access AniDB cache %s: %s. Using memory until the cache is reconfigured.',
+                filename, error, exc_info=False)
+
+
+class AnidbCacheFallback(ProxyBackend):
+    """Retry failed DBM operations in memory, keeping the region's serializer and lookup mutex."""
+
+    def __init__(self):
+        self._memory = None
+        self._storage_lock = Lock()
+
+    def _storage_call(self, operation, *args):
+        # Finish each operation on one backend, including batches and concurrent writes.
+        with self._storage_lock:
+            if self._memory is None:
+                try:
+                    return getattr(self.proxied, operation)(*args)
+                except dbm.error as error:
+                    self._memory = MemoryBackend({})
+                    _warn_anidb_cache_error(self.proxied.filename, error)
+            return getattr(self._memory, operation)(*args)
+
+    def get_serialized(self, key):
+        """Read serialized values, treating inaccessible storage as a cache miss."""
+        return self._storage_call('get_serialized', key)
+
+    def set_serialized(self, key, value):
+        """Retain an already fetched value in memory if persistence fails."""
+        self._storage_call('set_serialized', key, value)
+
+    def delete(self, key):
+        """Invalidate a value without returning to failed storage."""
+        self._storage_call('delete', key)
+
+    def get_serialized_multi(self, keys):
+        """Read each requested value using the recoverable storage path."""
+        return self._storage_call('get_serialized_multi', keys)
+
+    def set_serialized_multi(self, mapping):
+        """Write a batch without losing entries if storage fails midway through."""
+        self._storage_call('set_serialized_multi', mapping)
+
+    def delete_multi(self, keys):
+        """Invalidate a batch on the active backend."""
+        self._storage_call('delete_multi', keys)
 
 
 class DiskCacheBackend(CacheBackend):
@@ -100,38 +151,49 @@ class DiskCacheBackend(CacheBackend):
 register_backend('medusa.cache.diskcache', 'medusa.cache', 'DiskCacheBackend')
 
 
+def _unavailable_dbm_module(filename):
+    module = dbm.whichdb(filename)
+    if module:
+        try:
+            importlib.import_module(module)
+        except ImportError:
+            return module
+    return None
+
+
 def _configure_persistent_cache(region, filename, expiration_time, replace=False):
     """Keep readable DBM caches, preserving incompatible files beside a durable fallback.
 
     Once the fallback exists, it remains authoritative across restarts even if
     the original DBM module becomes available again. Switching back could revive
-    entries deleted from the fallback. Other storage errors must remain visible.
+    entries deleted from the fallback. AniDB's optional DBM cache can recover
+    in memory; other persistent caches continue to surface storage errors.
     """
     sqlite_directory = filename + '.sqlite'
-    use_sqlite = os.path.isdir(sqlite_directory)
     unavailable_backend = None
 
-    if not use_sqlite:
-        backend = dbm.whichdb(filename)
-        if backend:
-            try:
-                importlib.import_module(backend)
-            except ImportError:
-                use_sqlite = True
-                unavailable_backend = backend
+    if not os.path.isdir(sqlite_directory):
+        try:
+            unavailable_backend = _unavailable_dbm_module(filename)
+            if unavailable_backend is None:
+                region.configure('dogpile.cache.dbm', expiration_time=expiration_time,
+                                 replace_existing_backend=replace,
+                                 arguments={'filename': filename, 'lock_factory': MutexLock},
+                                 wrap=[AnidbCacheFallback] if region is anidb_cache else [])
+                return
+        except dbm.error as error:
+            if region is not anidb_cache:
+                raise
+            region.configure('dogpile.cache.memory_pickle', expiration_time=expiration_time,
+                             replace_existing_backend=replace)
+            _warn_anidb_cache_error(filename, error)
+            return
 
-    if use_sqlite:
-        region.configure('medusa.cache.diskcache', expiration_time=expiration_time,
-                         replace_existing_backend=replace, arguments={'directory': sqlite_directory})
-
-        if unavailable_backend is not None:
-            log.info('Cache %s uses unavailable backend %s; preserving it and using persistent cache %s.',
-                     filename, unavailable_backend, sqlite_directory)
-        return
-
-    region.configure('dogpile.cache.dbm', expiration_time=expiration_time,
-                     replace_existing_backend=replace,
-                     arguments={'filename': filename, 'lock_factory': MutexLock})
+    region.configure('medusa.cache.diskcache', expiration_time=expiration_time,
+                     replace_existing_backend=replace, arguments={'directory': sqlite_directory})
+    if unavailable_backend:
+        log.info('Cache %s uses unavailable backend %s; preserving it and using persistent cache %s.',
+                 filename, unavailable_backend, sqlite_directory)
 
 
 def clear_fallback_cache(filename):
