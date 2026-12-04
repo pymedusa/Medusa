@@ -203,6 +203,7 @@ class MedusaApp(object):
         self.ANON_REDIRECT = None
 
         self.API_KEY = None
+        self.MCP_ENABLED = False
         self.API_ROOT = None
 
         self.ENABLE_HTTPS = False
