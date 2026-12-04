@@ -74,8 +74,8 @@ from medusa.helper.exceptions import (
 )
 from medusa.helpers.quality import get_quality_string
 from medusa.indexers.api import indexerApi
-from medusa.indexers.config import INDEXER_TMDB, INDEXER_TVDBV2, INDEXER_TVMAZE
-from medusa.indexers.exceptions import IndexerError, IndexerShowNotFound
+from medusa.indexers.config import INDEXER_IMDB, INDEXER_TMDB, INDEXER_TVDBV2, INDEXER_TVMAZE, init_config
+from medusa.indexers.exceptions import IndexerError, IndexerShowNotFound, IndexerShowNotFoundInLanguage
 from medusa.logger import LOGGING_LEVELS, filter_logline, read_loglines
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.media.banner import ShowBanner
@@ -93,7 +93,7 @@ from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
 
-from six import binary_type, iteritems, itervalues, string_types, text_type, viewitems
+from six import ensure_text, iteritems, itervalues, string_types, text_type, viewitems
 
 from tornado.web import RequestHandler
 
@@ -109,7 +109,8 @@ INDEXER_IDS = {
     0: 'indexerid',
     INDEXER_TVDBV2: 'tvdbid',
     INDEXER_TVMAZE: 'tvmazeid',
-    INDEXER_TMDB: 'tmdbid'
+    INDEXER_TMDB: 'tmdbid',
+    INDEXER_IMDB: 'imdbid',
 }
 
 # basically everything except RESULT_SUCCESS / success is bad
@@ -1666,7 +1667,7 @@ class CMD_SearchIndexers(ApiCall):
     }
 
     def __init__(self, args, kwargs):
-        self.valid_languages = indexerApi().config['langabbv_to_id']
+        self.valid_languages = init_config['langabbv_to_id']
         # required
         # optional
         self.name, args = self.check_params(args, kwargs, 'name', None, False, 'string', [])
@@ -1678,73 +1679,44 @@ class CMD_SearchIndexers(ApiCall):
         ApiCall.__init__(self, args, kwargs)
 
     def run(self):
-        """ Search for a show with a given name on all the indexers, in a specific language """
+        """Search enabled indexers by name or look up a single series by ID."""
+        if not self.name and not self.indexerid:
+            return _responds(RESULT_FAILURE, msg='Either a unique id or name is required!')
+
+        query = self.indexerid or ensure_text(self.name)
 
         results = []
-        lang_id = self.valid_languages[self.lang]
+        indexers = [self.indexer] if self.indexer else indexerApi().indexers
+        for indexer_id in indexers:
+            api = indexerApi(indexer_id)
+            params = dict(api.api_params, language=self.lang, actors=False)
+            if not self.indexerid:
+                params['custom_ui'] = classes.AllShowsListUI
+            client = api.indexer(**params)
 
-        if isinstance(self.name, binary_type):
-            self.name = self.name.decode('utf-8')
+            try:
+                matches = client[query]
+            except (IndexerShowNotFound, IndexerShowNotFoundInLanguage, IndexerError):
+                if self.indexerid:
+                    log.warning(u'API :: Unable to find show with id {0}', query)
+                    break
+                log.warning(u'API :: Unable to find show with name {0}', query)
+                continue
 
-        if self.name and not self.indexerid:  # only name was given
-            for _indexer in indexerApi().indexers if self.indexer == 0 else [int(self.indexer)]:
-                indexer_api_params = indexerApi(_indexer).api_params.copy()
-
-                if self.lang and not self.lang == app.INDEXER_DEFAULT_LANGUAGE:
-                    indexer_api_params['language'] = self.lang
-
-                indexer_api_params['actors'] = False
-                indexer_api_params['custom_ui'] = classes.AllShowsListUI
-
-                indexer_api = indexerApi(_indexer).indexer(**indexer_api_params)
-
-                try:
-                    api_data = indexer_api[self.name]
-                except (IndexerShowNotFound, IndexerError):
-                    log.warning(u'API :: Unable to find show with name {0}', self.name)
-                    continue
-
-                for cur_series in api_data:
-                    results.append({INDEXER_IDS[_indexer]: int(cur_series['id']),
-                                    'name': cur_series['seriesname'],
-                                    'first_aired': cur_series['firstaired'],
-                                    'indexer': int(_indexer)})
-
-            return _responds(RESULT_SUCCESS, {'results': results, 'langid': lang_id})
-
-        elif self.indexerid:
-            for _indexer in indexerApi().indexers if self.indexer == 0 else [int(self.indexer)]:
-                indexer_api_params = indexerApi(_indexer).api_params.copy()
-
-                if self.lang and not self.lang == app.INDEXER_DEFAULT_LANGUAGE:
-                    indexer_api_params['language'] = self.lang
-
-                indexer_api_params['actors'] = False
-
-                indexer_api = indexerApi(_indexer).indexer(**indexer_api_params)
-
-                try:
-                    my_show = indexer_api[int(self.indexerid)]
-                except (IndexerShowNotFound, IndexerError):
-                    log.warning(u'API :: Unable to find show with id {0}', self.indexerid)
-                    return _responds(RESULT_SUCCESS, {'results': [], 'langid': lang_id})
-
-                if not my_show.data['seriesname']:
-                    log.debug(
-                        u'API :: Found show with indexerid: {0}, however it contained no show name', self.indexerid
-                    )
+            if self.indexerid:
+                show = matches.data
+                if not show['seriesname']:
+                    log.debug(u'API :: Found show with indexerid: {0}, however it contained no show name', query)
                     return _responds(RESULT_FAILURE, msg='Show contains no name, invalid result')
-
-                # found show
-                results = [{INDEXER_IDS[_indexer]: int(my_show.data['id']),
-                            'name': text_type(my_show.data['seriesname']),
-                            'first_aired': my_show.data['firstaired'],
-                            'indexer': int(_indexer)}]
+                results.append({INDEXER_IDS[indexer_id]: int(show['id']), 'name': text_type(show['seriesname']),
+                                'first_aired': show['firstaired'], 'indexer': indexer_id})
                 break
 
-            return _responds(RESULT_SUCCESS, {'results': results, 'langid': lang_id})
-        else:
-            return _responds(RESULT_FAILURE, msg='Either a unique id or name is required!')
+            for show in matches:
+                results.append({INDEXER_IDS[indexer_id]: int(show['id']), 'name': show['seriesname'],
+                                'first_aired': show['firstaired'], 'indexer': indexer_id})
+
+        return _responds(RESULT_SUCCESS, {'results': results, 'langid': self.valid_languages[self.lang]})
 
 
 class CMD_SearchTVDB(CMD_SearchIndexers):
@@ -2024,7 +1996,8 @@ class CMD_ShowAddExisting(ApiCall):
             return _responds(RESULT_FAILURE, msg='Not a valid location')
 
         indexer_name = None
-        indexer_result = CMD_SearchIndexers([], {INDEXER_IDS[self.indexer]: self.indexerid}).run()
+        language = app.INDEXER_DEFAULT_LANGUAGE
+        indexer_result = CMD_SearchIndexers([], {INDEXER_IDS[self.indexer]: self.indexerid, 'lang': language}).run()
 
         if indexer_result['result'] == result_type_map[RESULT_SUCCESS]:
             if not indexer_result['data']['results']:
@@ -2053,7 +2026,7 @@ class CMD_ShowAddExisting(ApiCall):
 
         app.show_queue_scheduler.action.addShow(
             int(indexer), int(self.indexerid), self.location,
-            default_status=app.STATUS_DEFAULT, quality={'allowed': i_quality_id, 'preferred': a_quality_id},
+            default_status=app.STATUS_DEFAULT, quality={'allowed': i_quality_id, 'preferred': a_quality_id}, lang=language,
             season_folders=int(self.season_folders), subtitles=self.subtitles,
             default_status_after=app.STATUS_DEFAULT_AFTER
         )
@@ -2083,7 +2056,7 @@ class CMD_ShowAddNew(ApiCall):
     }
 
     def __init__(self, args, kwargs):
-        self.valid_languages = indexerApi().config['langabbv_to_id']
+        self.valid_languages = init_config['langabbv_to_id']
         # required
         self.indexerid, args = self.check_params(args, kwargs, 'indexerid', None, True, 'int', [])
         # optional
