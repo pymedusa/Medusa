@@ -16,12 +16,16 @@ from os.path import basename, dirname
 
 from medusa import app
 from medusa.helper.common import sanitize_filename
-from medusa.helper.exceptions import DownloadClientConnectionException
+from medusa.helper.exceptions import (
+    DownloadClientConnectionException,
+    DownloadClientSubmissionConnectionError,
+    DownloadClientSubmissionTimeout,
+)
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
 
 from requests.compat import urljoin
-from requests.exceptions import ConnectionError
+from requests.exceptions import ConnectionError, Timeout
 
 import ttl_cache
 
@@ -62,10 +66,23 @@ def send_nzb(nzb):
     if nzb.priority:
         params['priority'] = 2 if app.SAB_FORCED else 1
 
-    if nzb.result_type == 'nzbdata' and nzb.extra_info:
-        return send_nzb_post(params, nzb)
-    else:
-        return send_nzb_get(params, nzb)
+    try:
+        if nzb.result_type == 'nzbdata' and nzb.extra_info:
+            return send_nzb_post(params, nzb)
+        else:
+            return send_nzb_get(params, nzb)
+    except Timeout:
+        raise DownloadClientSubmissionTimeout(
+            'SABnzbd submission timed out. Medusa could not confirm whether the download was accepted. '
+            "Check SABnzbd's queue/history before retrying, as it may already have been accepted."
+        )
+    except ConnectionError:
+        raise DownloadClientSubmissionConnectionError(
+            'Could not communicate with SABnzbd. Check that it is running and that the configured host, port '
+            'and connection settings are correct. '
+            "Check SABnzbd's queue/history before retrying, since the download may have been accepted "
+            'before the connection failed.'
+        )
 
 
 def send_nzb_get(params, nzb):
