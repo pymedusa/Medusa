@@ -1506,10 +1506,10 @@ def get_image_size(image_path):
             while True:
                 f.seek(size, 1)
                 byte = f.read(1)
-                if not byte:
-                    return None  # EOF reached unexpectedly
-                while ord(byte) == 0xff:
+                while byte == b'\xff':
                     byte = f.read(1)
+                if not byte:
+                    return None
                 ftype = ord(byte)
                 if 0xc0 <= ftype <= 0xcf and ftype != 0xc4 and ftype != 0xc8 and ftype != 0xcc:
                     break  # Found SOF marker
@@ -1521,7 +1521,10 @@ def get_image_size(image_path):
             # Need to skip 3 bytes: segment length (2 bytes) + sample precision (1 byte)
             f.seek(3, 1)
             # Read Image Height (2 bytes) and Image Width (2 bytes)
-            height, width = struct.unpack('>HH', f.read(4))
+            dimensions = f.read(4)
+            if len(dimensions) != 4:
+                return None
+            height, width = struct.unpack('>HH', dimensions)
             return width, height
         else:
             # Unknown or unsupported format

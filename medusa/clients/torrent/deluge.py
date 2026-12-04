@@ -125,6 +125,8 @@ class DelugeAPI(GenericClient):
         self._get_auth()
 
     def _get_auth(self):
+        self.auth = None
+        self.message = None
         post_data = json.dumps({
             'method': 'auth.login',
             'params': [
@@ -139,7 +141,16 @@ class DelugeAPI(GenericClient):
         except RequestException:
             return None
 
-        self.auth = self.response.json()['result']
+        login = self.response.json()
+        self.auth = login['result']
+        if not self.auth or login.get('error'):
+            self.auth = False
+            if login['result'] is False and not login.get('error'):
+                self.message = 'Error: Deluge WebUI rejected the password. Check the WebUI password in Medusa.'
+            else:
+                self.message = 'Error: Deluge WebUI authentication failed. Check the Deluge WebUI logs.'
+            log.warning('{message}', {'message': self.message})
+            return False
 
         post_data = json.dumps({
             'method': 'web.connected',
