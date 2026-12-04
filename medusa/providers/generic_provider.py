@@ -570,7 +570,7 @@ class GenericProvider(object):
                         log.warning('Failed parsing human time: {0} {1}', matched_time, matched_granularity)
                         raise ValueError('Failed parsing human time: {0} {1}'.format(matched_time, matched_granularity))
 
-                return datetime.now(tz.tzlocal()) - timedelta(seconds=seconds)
+                return (datetime.now(tz.tzutc()) - timedelta(seconds=seconds)).astimezone(tz.tzlocal())
 
             if fromtimestamp:
                 dt = datetime.fromtimestamp(int(pubdate), tz=tz.gettz('UTC'))
