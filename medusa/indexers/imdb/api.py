@@ -758,8 +758,8 @@ class Imdb(BaseIndexer):
             except (AttributeError, RequestException) as error:
                 raise IndexerUnavailable('Error connecting to Imdb api. Caused by: {0!r}'.format(error))
 
-            if not results or not results.get('seasons'):
-                continue
+            if not isinstance(results, dict) or not isinstance(results.get('seasons'), list):
+                raise IndexerUnavailable('IMDb returned invalid season data for {0}'.format(ImdbIdentifier(series_id).imdb_id))
 
             # Get all the seasons
 

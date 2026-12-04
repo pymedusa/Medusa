@@ -8,6 +8,21 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+    paths:
+      - '.github/workflows/api-tests.yml'
+      - 'dredd/**'
+      - 'medusa/**'
+      - 'ext/**'
+      - 'ext3/**'
+      - 'lib/**'
+      - 'lib3/**'
+      - '*.py'
+      - 'requirements.txt'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.yarnrc'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -43,4 +58,7 @@ jobs:
     - name: Install Node.js dependencies
       run: yarn install --ignore-scripts
     - name: Test with Dredd
-      run: yarn test-api
+      run: |
+        # Medusa logs handled exceptions; Dredd's exit status determines test success.
+        echo "::remove-matcher owner=python::"
+        yarn test-api

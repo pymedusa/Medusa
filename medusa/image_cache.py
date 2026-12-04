@@ -20,6 +20,7 @@ from __future__ import unicode_literals
 
 import logging
 import os.path
+import tempfile
 import warnings
 
 from medusa import app
@@ -28,8 +29,6 @@ from medusa.helper.exceptions import ShowDirectoryNotFoundException
 from medusa.helpers import copy_file, get_image_size
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.metadata.generic import GenericMetadata
-
-from six import itervalues, viewitems
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -46,6 +45,12 @@ IMAGE_TYPES = {
     BANNER_THUMB: 'banner_thumb',
     POSTER_THUMB: 'poster_thumb',
     FANART: 'fanart',
+}
+
+IMAGE_VARIANTS = {
+    BANNER: (BANNER, BANNER_THUMB),
+    POSTER: (POSTER, POSTER_THUMB),
+    FANART: (FANART,),
 }
 
 # TMDB aspect ratios and image sizes:
@@ -134,7 +139,7 @@ def which_type(path):
             log.warning(
                 'Failed to delete file: {path}. Please delete it manually.'
                 ' Error: {msg}', {'path': path, 'msg': error})
-            return
+        return
 
     image_dimension = get_image_size(path)
     if not image_dimension:
@@ -207,40 +212,34 @@ def remove_images(series_obj, image_types=None):
                      {'img': IMAGE_TYPES[image_type], 'name': series_name})
 
 
-def _cache_image_from_file(image_path, img_type, series_obj):
-    """
-    Take the image provided and copy it to the cache folder.
+def _cache_image_from_file(source, destination):
+    """Keep the live cache readable until the copy is complete."""
+    log.info('Copying from {origin} to {dest}', {'origin': source, 'dest': destination})
+    directory = os.path.dirname(destination)
+    os.makedirs(directory, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as staging:
+        temporary = os.path.join(staging, 'image')
+        copy_file(source, temporary)
+        os.replace(temporary, destination)
 
-    :param image_path: path to the image we're caching
-    :param img_type: BANNER or POSTER or FANART
-    :param series_obj: Series object
-    :return: bool representing success
-    """
-    # generate the path based on the type and the indexer_id
-    if img_type in (POSTER, BANNER, FANART):
-        location = get_path(img_type, series_obj)
-    else:
-        type_name = IMAGE_TYPES.get(img_type, img_type)
-        log.error('Invalid cache image type: {0}', type_name)
-        return
 
-    directories = {
-        'image': _cache_dir(series_obj),
-        'thumbnail': _thumbnails_dir(series_obj),
-    }
-
-    for cache in directories:
-        cache_dir = directories[cache]
-        if not os.path.isdir(cache_dir):
-            log.info('Creating {0} cache directory: {1}', cache, cache_dir)
-            os.makedirs(cache_dir)
-
-    log.info('Copying from {origin} to {dest}',
-             {'origin': image_path, 'dest': location})
-
-    copy_file(image_path, location)
-
-    return True
+def _local_artwork_paths(series_obj, needed):
+    """Look up missing artwork once per path, even when providers share folder.jpg."""
+    seen = set()
+    for img_type, variants in IMAGE_VARIANTS.items():
+        if needed.isdisjoint(variants):
+            continue
+        for provider in app.metadata_provider_dict.values():
+            try:
+                path = provider.get_image_path(series_obj, img_type)
+            except ShowDirectoryNotFoundException:
+                log.warning('Path does not exist. Unable to search it for images.')
+                return
+            if path in seen:
+                continue
+            seen.add(path)
+            if os.path.isfile(path):
+                yield path
 
 
 def _cache_image_from_indexer(series_obj, img_type):
@@ -277,17 +276,7 @@ def fill_cache(series_obj):
 
     :param series_obj: Series object to cache images for
     """
-    # get expected paths for artwork
-    images = {
-        img_type: get_path(img_type, series_obj)
-        for img_type in IMAGE_TYPES
-    }
-    # check if artwork is cached
-    needed = {
-        img_type: location
-        for img_type, location in viewitems(images)
-        if not os.path.exists(location)
-    }
+    needed = {img_type for img_type in IMAGE_TYPES if not get_artwork(img_type, series_obj)}
 
     if not needed:
         log.debug('No new cache images needed')
@@ -296,48 +285,28 @@ def fill_cache(series_obj):
 
     log.debug('Searching for images for series id {0}', series_obj.series_id)
 
-    # check the show for poster, banner or fanart
-    for img_type in BANNER, POSTER, FANART:
-        if not needed.get(img_type):
+    for path in _local_artwork_paths(series_obj, needed):
+        file_type = which_type(path)
+        if file_type is None:
+            log.warning('Unable to determine image type for {0}', path)
             continue
-        try:
-            for provider in itervalues(app.metadata_provider_dict):
-                log.debug('Checking {provider.name} metadata for {img}',
-                          {'provider': provider, 'img': IMAGE_TYPES[img_type]})
-
-                path = provider.get_image_path(series_obj, img_type)
-                if os.path.isfile(path):
-                    filename = os.path.abspath(path)
-                    file_type = which_type(filename)
-
-                    if not file_type:
-                        log.warning('Unable to determine image type for {0}',
-                                    filename)
-                        continue
-
-                    desired = needed.get(file_type)
-                    type_name = IMAGE_TYPES[file_type]
-                    log.debug(
-                        'Wanted {img} {path}: {status}', {
-                            'img': type_name,
-                            'path': filename,
-                            'status': bool(desired)
-                        }
-                    )
-
-                    if desired:
-                        # cache the image
-                        _cache_image_from_file(filename, file_type, series_obj)
-                        log.debug('Cached {img} from series folder: {path}',
-                                  {'img': type_name, 'path': filename})
-                        # remove it from the needed image types
-                        needed.pop(file_type)
-
-        except ShowDirectoryNotFoundException:
-            log.warning('Path does not exist. Unable to search it for images.')
+        variants = IMAGE_VARIANTS[file_type]
+        if needed.isdisjoint(variants):
+            continue
+        # Replace existing entries first so an interrupted fill still has a missing entry to retry.
+        source = path
+        for variant in sorted(variants, key=lambda variant: variant in needed):
+            destination = get_path(variant, series_obj)
+            _cache_image_from_file(source, destination)
+            # Use the same bytes for both sizes with a single read from the show folder.
+            source = destination
+        log.debug('Cached local artwork from {0}', path)
+        needed.difference_update(variants)
+        if not needed:
+            break
 
     # download missing images from indexer
-    for img_type in needed:
+    for img_type in sorted(needed):
         log.debug('Searching for {img} for series {x}',
                   {'img': IMAGE_TYPES[img_type], 'x': series_obj.series_id})
         _cache_image_from_indexer(series_obj, img_type)

@@ -26,7 +26,7 @@ from medusa.sbdatetime import sbdatetime
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.subtitles import subtitle_code_filter, wanted_languages
 from medusa.tv.episode import Episode, EpisodeNumber, RelativeNumber
-from medusa.tv.series import Series, SeriesIdentifier
+from medusa.tv.series import Series, SeriesIdentifier, commit_episode_changes
 
 from six import ensure_text, iteritems, itervalues
 
@@ -498,6 +498,7 @@ class InternalHandler(BaseRequestHandler):
 
         ep_sql_l = []
         episode_updates = []
+        updated_shows = []
         for show in shows:
             # Loop through the shows. Each show should have an array of episode slugs
             series_identifier = SeriesIdentifier.from_slug(show.get('slug'))
@@ -531,11 +532,12 @@ class InternalHandler(BaseRequestHandler):
                     episodes.append(episode)
 
             if episodes:
+                updated_shows.append(series)
                 series.sync_trakt_episodes(status, episodes)
 
         if ep_sql_l:
             main_db_con = db.DBConnection()
-            if main_db_con.mass_action(ep_sql_l):
+            if commit_episode_changes(main_db_con, ep_sql_l, updated_shows):
                 for episode_data in episode_updates:
                     ws.Message('episodeUpdated', episode_data).push()
 
