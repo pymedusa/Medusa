@@ -16,6 +16,7 @@ def watchlist(request, monkeypatch, app_config):
     """Use real show lookup and payload construction without accessing Trakt or a database."""
     app_config('USE_TRAKT', True)
     app_config('TRAKT_SYNC_WATCHLIST', True)
+    app_config('TRAKT_REMOVE_WATCHLIST', True)
     episode = SimpleNamespace(season=1, episode=2)
     show = SimpleNamespace(
         indexer=INDEXER_TVDBV2, indexerid=123, series_id=123,
@@ -26,11 +27,11 @@ def watchlist(request, monkeypatch, app_config):
     database = Mock(select=Mock(return_value=[]))
     monkeypatch.setattr(trakt_checker.db, 'DBConnection', Mock(return_value=database))
     send = Mock()
-    # Preserve the existing destination used by each path.
-    api_method = 'add_to_watchlist' if request.param == 'add_episode_watchlist' else 'remove_from_collection'
+    # Watchlist changes must not mutate the Trakt collection.
+    api_method = 'add_to_watchlist' if request.param == 'add_episode_watchlist' else 'remove_from_watchlist'
     monkeypatch.setattr(trakt_checker.sync, api_method, send)
     checker = trakt_checker.TraktChecker()
-    checker._check_list = Mock(return_value=True)
+    checker._check_list = Mock(return_value=request.param == 'remove_episode_watchlist')
     checker._get_episode_watchlist = Mock()
     return SimpleNamespace(
         run=getattr(checker, request.param), checker=checker, database=database, send=send, show=show,
@@ -53,7 +54,7 @@ def test_missing_show_does_not_abort_sync(watchlist, show_ids):
             'seasons': [{'number': 1, 'episodes': [{'number': 2}]}],
         }]})
         watchlist.checker._check_list.assert_called_once_with(
-            indexer=INDEXER_TVDBV2, indexer_id=123, season=1, episode=2, list_type='Collection')
+            indexer=INDEXER_TVDBV2, indexer_id=123, season=1, episode=2, list_type='Episode')
         watchlist.show.get_episode.assert_called_once_with(1, 2)
         watchlist.checker._get_episode_watchlist.assert_called_once_with()
     else:

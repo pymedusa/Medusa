@@ -240,8 +240,7 @@ class GenericClient(object):
         """
         # Do not reuse a task ID from an earlier submission or a different client.
         result.client_id = None
-        # Sets per provider seed ratio
-        result.ratio = result.provider.seed_ratio()
+        result.ratio = result.provider.seed_ratio
 
         # check for the hash and add it if not there
         if not result.hash and not self._get_info_hash(result):
@@ -268,7 +267,7 @@ class GenericClient(object):
         if not self._set_torrent_label(result):
             log.error('{name}: Unable to set the label for Torrent', {'name': self.name})
 
-        if not self._set_torrent_ratio(result):
+        if result.ratio is not None and not self._set_torrent_ratio(result):
             log.error('{name}: Unable to set the ratio for Torrent', {'name': self.name})
 
         if not self._set_torrent_seed_time(result):

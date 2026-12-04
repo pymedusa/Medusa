@@ -91,16 +91,15 @@ class HDTorrentsProvider(TorrentProvider):
                     log.debug('No data returned from provider')
                     continue
 
-                # Search result page contains some invalid html that prevents html parser from returning all data.
-                # We cut everything before the table that contains the data we are interested in thus eliminating
-                # the invalid html portions
-                try:
-                    index = response.text.index('<TABLE class="mainblockcontenttt"')
-                except ValueError:
-                    log.debug('Could not find table of torrents mainblockcontenttt')
-                    continue
+                # Extract the table with a tolerant parser before html5lib processes it.
+                # Malformed markup before the table can otherwise hide valid results.
+                with BS4Parser(response.text, 'html.parser') as html:
+                    torrent_table = html.find('table', class_='mainblockcontenttt')
+                    if torrent_table is None:
+                        log.debug('Could not find table of torrents mainblockcontenttt')
+                        continue
 
-                results += self.parse(response.text[index:], mode)
+                    results += self.parse(str(torrent_table), mode)
 
         return results
 
@@ -122,7 +121,7 @@ class HDTorrentsProvider(TorrentProvider):
             torrent_table = html.find('table', class_='mainblockcontenttt')
             torrent_rows = torrent_table('tr') if torrent_table else []
 
-            if not torrent_rows or torrent_rows[2].find('td', class_='lista'):
+            if len(torrent_rows) < 2:
                 log.debug('Data returned from provider does not contain any torrents')
                 return items
 
@@ -132,6 +131,9 @@ class HDTorrentsProvider(TorrentProvider):
 
             # Skip column headers
             for row in torrent_rows[1:]:
+                if row.find('td', class_='lista'):
+                    continue
+
                 try:
                     cells = row.findChildren('td')[:len(labels)]
                     if len(cells) < len(labels):

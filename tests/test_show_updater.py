@@ -1,0 +1,174 @@
+# coding=utf-8
+"""Show update selection, failure isolation and cache persistence."""
+from types import SimpleNamespace
+
+from medusa.schedulers import show_updater as module
+
+from mock.mock import Mock
+
+import pytest
+
+from requests.exceptions import HTTPError, RequestException
+
+
+@pytest.fixture
+def env(monkeypatch):
+    api = Mock()
+    api.get_last_updated_series.return_value = [42]
+    api.get_last_updated_seasons.return_value = {42: [1, 2]}
+    wrapper = Mock(api_params={})
+    wrapper.name = 'test-indexer'
+    wrapper.indexer.return_value = api
+    monkeypatch.setattr(module, 'indexerApi', Mock(return_value=wrapper))
+    monkeypatch.setattr(module, 'MedusaSession', Mock())
+    cache = Mock()
+    cache.get_last_indexer_update.return_value = 9999000
+    monkeypatch.setattr(module, 'UpdateCache', Mock(return_value=cache))
+    monkeypatch.setattr(module.time, 'time', lambda: 10000000)
+    monkeypatch.setattr(module.network_timezones, 'update_network_dict', Mock())
+    monkeypatch.setattr(module, 'refresh_exceptions_cache', Mock())
+    indicator = Mock()
+    monkeypatch.setattr(module.ui.ProgressIndicators, 'setIndicator', indicator)
+    monkeypatch.setattr(module.ui, 'QueueProgressIndicator', Mock())
+    show = Mock(indexer=1, indexerid=42, series_id=42, status='Continuing', paused=False, last_update_indexer=9999000)
+    show.name = 'Test show'
+    monkeypatch.setattr(module.app, 'showList', [show])
+    queue = Mock()
+    queue.hasPendingFileChecks.return_value = False
+    queue.isBeingRefreshed.return_value = False
+    monkeypatch.setattr(module.app, 'show_queue_scheduler', SimpleNamespace(action=queue))
+    return SimpleNamespace(worker=module.ShowUpdater(), api=api, wrapper=wrapper, cache=cache,
+                           queue=queue, show=show, indicator=indicator)
+
+
+@pytest.mark.parametrize('seasons', [[1, 2], []])
+def test_updates_changed_show(env, seasons):
+    env.api.get_last_updated_seasons.return_value = {42: seasons}
+    env.worker.run()
+    if seasons:
+        env.queue.updateShow.assert_called_once_with(env.show, season=seasons)
+        env.queue.refreshShow.assert_called_once_with(env.show, True)
+    else:
+        env.queue.updateShow.assert_called_once_with(env.show)
+        env.queue.refreshShow.assert_called_once_with(env.show, local_only=True)
+    env.cache.set_last_indexer_update.assert_called_once_with('test-indexer')
+    assert env.worker.amActive is False
+    env.indicator.assert_called_once()
+
+
+@pytest.mark.parametrize('paused,stale,expected', [(True, False, False), (False, False, False), (False, True, True)])
+def test_unchanged_and_paused_shows(env, paused, stale, expected):
+    env.show.paused = paused
+    env.show.last_update_indexer = 1 if stale else 9999000
+    env.api.get_last_updated_series.return_value = []
+    env.worker.run()
+    assert env.queue.updateShow.called is expected
+    if paused:
+        env.wrapper.indexer.assert_not_called()
+
+
+@pytest.mark.parametrize('timestamp,expected', [(None, 9913600), (1, 9395200), (9999000, 9999000)])
+def test_indexer_update_window(env, timestamp, expected):
+    env.cache.get_last_indexer_update.return_value = timestamp
+    env.worker.run()
+    env.api.get_last_updated_series.assert_called_once_with(expected, 12)
+
+
+@pytest.mark.parametrize('error', [module.IndexerShowUpdatesNotSupported(), module.IndexerUnavailable()])
+def test_series_update_failure_falls_back_to_full_update(env, error):
+    env.api.get_last_updated_series.side_effect = error
+    env.api.get_last_updated_seasons.side_effect = module.IndexerSeasonUpdatesNotSupported()
+    env.worker.run()
+    env.queue.updateShow.assert_called_once_with(env.show)
+
+
+@pytest.mark.parametrize('stage,error', [
+    ('connect', module.IndexerUnavailable()),
+    ('series', module.IndexerException()), ('series', RequestException('offline')),
+    ('series', HTTPError(response=SimpleNamespace(status_code=503))),
+    ('series', HTTPError(response=SimpleNamespace(status_code=429))),
+    ('series', RuntimeError('unexpected')),
+    ('seasons', module.IndexerUnavailable()), ('seasons', module.IndexerException()),
+    ('seasons', RuntimeError('unexpected')),
+])
+def test_indexer_errors_do_not_queue_updates(env, stage, error):
+    method = {'connect': env.wrapper.indexer, 'series': env.api.get_last_updated_series,
+              'seasons': env.api.get_last_updated_seasons}[stage]
+    method.side_effect = error
+    env.worker.run()
+    env.queue.updateShow.assert_not_called()
+    assert env.worker.amActive is False
+
+
+@pytest.mark.parametrize('seasons,error', [
+    ([], module.CantUpdateShowException()), ([], module.CantRefreshShowException()), ([], RuntimeError()),
+    ([1], module.CantUpdateShowException()), ([1], RuntimeError()),
+])
+def test_queue_update_errors_are_contained(env, seasons, error):
+    env.api.get_last_updated_seasons.return_value = {42: seasons}
+    env.queue.updateShow.side_effect = error
+    env.worker.run()
+    assert env.worker.amActive is False
+    env.indicator.assert_called_once()
+
+
+@pytest.mark.parametrize('error', [module.CantRefreshShowException(), RuntimeError()])
+def test_refresh_errors_are_contained(env, error):
+    env.queue.refreshShow.side_effect = error
+    env.worker.run()
+    assert env.worker.amActive is False
+    env.cache.set_last_indexer_update.assert_called_once()
+
+
+def test_indexer_request_shared_across_shows(env, monkeypatch):
+    other = Mock(indexer=1, indexerid=43, series_id=43, status='Continuing', paused=False, last_update_indexer=9999000)
+    monkeypatch.setattr(module.app, 'showList', [env.show, other])
+    env.worker.run()
+    env.api.get_last_updated_series.assert_called_once()
+    env.cache.get_last_indexer_update.assert_called_once()
+    env.queue.updateShow.assert_called_once_with(env.show, season=[1, 2])
+
+
+def test_update_cache_round_trip(tmp_path, monkeypatch, request):
+    monkeypatch.setattr(module.db, 'db_cons', {})
+    monkeypatch.setattr(module.db, 'db_locks', {})
+    monkeypatch.setattr(module.app, 'DATA_DIR', str(tmp_path))
+    # Legacy test collection replaces DBConnection with a subclass that rewrites
+    # filenames; pin the physical path as well as isolating the connection cache.
+    monkeypatch.setattr(module.UpdateCache, 'path', property(lambda self: str(tmp_path / 'cache.db')))
+    monkeypatch.setattr(module.time, 'time', lambda: 123456)
+    cache = module.UpdateCache()
+    request.addfinalizer(cache.connection.close)
+    cache.action('CREATE TABLE lastUpdate (provider TEXT PRIMARY KEY, time INTEGER)')
+    cache.action('CREATE TABLE season_updates (indexer INTEGER, series_id INTEGER, season INTEGER, time INTEGER)')
+    assert cache.get_last_indexer_update('test') is None
+    assert cache.get_last_update_season(1, 42, 1) == 0
+    cache.set_last_indexer_update('test')
+    cache.set_last_update_season(1, 42, 1)
+    assert cache.get_last_indexer_update('test') == 123456
+    assert cache.get_last_update_season(1, 42, 1) == 123456
+    assert cache.get_last_update_season(1, 42, 2) == 0
+
+
+def test_no_season_updates_for_stale_unchanged_show(env):
+    env.show.last_update_indexer = 1
+    env.api.get_last_updated_series.return_value = []
+    env.api.get_last_updated_seasons.return_value = {42: []}
+    env.worker.run()
+    env.queue.updateShow.assert_not_called()
+    env.cache.set_last_indexer_update.assert_not_called()
+
+
+def test_other_http_error_is_contained(env):
+    env.api.get_last_updated_series.side_effect = HTTPError(response=SimpleNamespace(status_code=500))
+    env.worker.run()
+    env.queue.updateShow.assert_not_called()
+    assert env.worker.amActive is False
+
+
+def test_timezone_refresh_failure_releases_active_state(env, monkeypatch):
+    monkeypatch.setattr(module.network_timezones, 'update_network_dict', Mock(side_effect=RuntimeError('refresh failed')))
+    with pytest.raises(RuntimeError, match='refresh failed'):
+        env.worker.run()
+    assert env.worker.amActive is False
+    env.queue.updateShow.assert_not_called()

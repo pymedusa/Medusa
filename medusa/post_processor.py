@@ -71,7 +71,7 @@ from medusa.name_parser.parser import (
     NameParser,
 )
 from medusa.show import naming
-from medusa.subtitles import from_code, from_ietf_code, get_subtitles_dir
+from medusa.subtitles import get_subtitles_dir, split_subtitle_suffix
 from medusa.tv import series as tv_series
 
 import rarfile
@@ -81,19 +81,6 @@ from six import viewitems
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
-
-# Most common language tags from IETF
-# https://datahub.io/core/language-codes#resource-ietf-language-tags
-LANGUAGE_TAGS = {
-    'en-us': 'en-US',
-    'en-gb': 'en-GB',
-    'en-au': 'en-AU',
-    'pt-br': 'pt-BR',
-    'pt-pt': 'pt-PT',
-    'es-mx': 'es-MX',
-    'zh-cn': 'zh-CN',
-    'zh-tw': 'zh-TW',
-}
 
 
 class PostProcessor(object):
@@ -383,44 +370,23 @@ class PostProcessor(object):
                 notifiers.synoindex_notifier.deleteFile(filename)
 
     @staticmethod
-    def rename_associated_file(new_path, new_basename, filepath):
+    def rename_associated_file(new_path, new_basename, filepath, media_basename=''):
         """Rename associated file using media basename.
 
         :param new_path: full show folder path where the file will be moved|copied|linked to
         :param new_basename: the media base filename (no extension) to use during the rename
         :param filepath: full path of the associated file
+        :param media_basename: original media basename, which may itself end in a language code
         :return: renamed full file path
         """
-        # file extension without leading dot
-        extension = helpers.get_extension(filepath)
-        # initially set current extension as new extension
-        new_extension = extension
-
-        # replace nfo with nfo-orig to avoid conflicts
-        if extension == 'nfo' and app.NFO_RENAME:
-            new_extension = 'nfo-orig'
-
+        stem, extension = os.path.splitext(os.path.basename(filepath))
+        if extension == '.nfo' and app.NFO_RENAME:
+            extension = '.nfo-orig'
         elif is_subtitle(filepath):
-            split_path = filepath.rsplit('.', 2)
-            # len != 3 means we have a subtitle without language
-            if len(split_path) == 3:
-                sub_code = split_path[1]
-                code = sub_code.lower().replace('_', '-')
-                if from_code(code, unknown='') or from_ietf_code(code, unknown=''):
-                    code = LANGUAGE_TAGS.get(code, code)
-                    new_extension = code + '.' + extension
-                    extension = sub_code + '.' + extension
+            stem, suffix, _ = split_subtitle_suffix(stem, (media_basename.lower(),))
+            extension = suffix + extension
 
-        # rename file with new basename
-        if new_basename:
-            new_filename = new_basename + '.' + new_extension
-        else:
-            # current file name including extension
-            new_filename = os.path.basename(filepath)
-            # if we're not renaming we still want to change the extension sometimes
-            if extension != new_extension:
-                new_filename = new_filename.replace(extension, new_extension)
-
+        new_filename = new_basename + (extension or '.') if new_basename else stem + extension
         new_filepath = os.path.join(new_path, new_filename)
         if is_subtitle(new_filepath):
             new_filepath = os.path.join(get_subtitles_dir(new_filepath), new_filename)
@@ -460,8 +426,9 @@ class PostProcessor(object):
                      (file_path), logger.DEBUG)
             return
 
+        media_basename = os.path.splitext(os.path.basename(file_path))[0]
         for cur_associated_file in file_list:
-            new_file_path = self.rename_associated_file(new_path, new_basename, cur_associated_file)
+            new_file_path = self.rename_associated_file(new_path, new_basename, cur_associated_file, media_basename)
 
             # If subtitle was downloaded from Medusa it can't be in the torrent folder, so we move it.
             # Otherwise when torrent+data gets removed, the folder won't be deleted because of subtitle

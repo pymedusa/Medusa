@@ -181,7 +181,7 @@ def test_label_failure_preserves_accepted_torrent(rpc, monkeypatch, submission, 
     result = SimpleNamespace(
         hash='local-id', name='Example.Show.S01E01', content=b'torrent data', priority=0,
         url='magnet:?xt=urn:btih:local-id' if submission == 'magnet' else 'https://example.test/file.torrent',
-        series=SimpleNamespace(is_anime=False), provider=Mock(**{'seed_ratio.return_value': None}))
+        series=SimpleNamespace(is_anime=False), provider=SimpleNamespace(seed_ratio=None))
 
     assert api.send_torrent(result) == 'accepted-id'
 

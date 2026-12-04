@@ -1,4 +1,5 @@
 # coding=utf-8
+"""Update episode eligibility after airing."""
 
 from __future__ import unicode_literals
 
@@ -35,7 +36,13 @@ class EpisodeUpdater(object):
     def run(self, force=False):
 
         self.amActive = True
+        try:
+            self._run()
+        finally:
+            self.amActive = False
 
+    def _run(self):
+        """Update unaired episodes whose airtime and search offset have passed."""
         if not network_dict:
             update_network_dict()
 
@@ -130,5 +137,3 @@ class EpisodeUpdater(object):
 
         if new_releases:
             commit_episode_changes(main_db_con, new_releases, updated_shows.values())
-
-        self.amActive = False
