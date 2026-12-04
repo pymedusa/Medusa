@@ -118,7 +118,7 @@ class ZooqleProvider(TorrentProvider):
                     if not all([title, download_url]):
                         continue
 
-                    seeders = 1
+                    seeders = 0
                     leechers = 0
                     if len(cells) > 5:
                         peers = cells[5].find('div')
