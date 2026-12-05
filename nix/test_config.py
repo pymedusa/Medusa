@@ -1,4 +1,5 @@
 """Exercise serialization and restart precedence with Medusa's ConfigObj."""
+import hashlib
 import json
 import os
 import tempfile
@@ -10,6 +11,61 @@ from config import configure
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_secret_references(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = str(Path(directory) / 'config.ini')
+            settings = Path(directory) / 'settings.json'
+            # These are runtime paths, intentionally not readable source files.
+            path = '/run/secrets/medusa-password'
+            reference = {'_secret': path}
+            credential = Path(directory) / ('secret-' + hashlib.sha256(path.encode()).hexdigest())
+            credential.write_text('private, #value 日本語\n', encoding='utf-8')
+            settings.write_text(json.dumps({
+                'General': {'web_password': reference},
+                'PROVIDER': {'nested': {'token': reference}, 'tokens': ['public', reference]},
+            }))
+            configure(config, settings, credentials_directory=directory)
+            result = ConfigObj(config, interpolation=False, encoding='UTF-8')
+            expected = 'private, #value 日本語'
+            self.assertEqual(result['General']['web_password'], expected)
+            self.assertEqual(result['PROVIDER']['nested']['token'], expected)
+            self.assertEqual(result['PROVIDER']['tokens'], ['public', expected])
+            self.assertEqual(os.stat(config).st_mode & 0o777, 0o600)
+            # ConfigObj cannot encode multiline list items. Failure must neither
+            # expose the secret in the error nor replace the previous config.
+            before = Path(config).read_bytes()
+            credential.write_text('private\nsecond line\n')
+            with self.assertRaisesRegex(ValueError, '^Settings cannot be serialized as ConfigObj values$'):
+                configure(config, settings, credentials_directory=directory)
+            self.assertEqual(Path(config).read_bytes(), before)
+            settings.write_text(json.dumps({'General': {'web_password': reference}}))
+            configure(config, settings, credentials_directory=directory)
+            result.reload()
+            self.assertEqual(result['General']['web_password'], 'private\nsecond line')
+            # A new credential is used on restart; the optional INI still wins.
+            credential.write_text('rotated')
+            configure(config, settings, credentials_directory=directory)
+            result.reload()
+            self.assertEqual(result['General']['web_password'], 'rotated')
+            secrets = Path(directory) / 'secrets.ini'
+            secrets.write_text('[General]\nweb_password = override\n')
+            configure(config, settings, str(secrets), directory)
+            result.reload()
+            self.assertEqual(result['General']['web_password'], 'override')
+            before = Path(config).read_bytes()
+            credential.unlink()
+            with self.assertRaises(OSError):
+                configure(config, settings, credentials_directory=directory)
+            self.assertEqual(Path(config).read_bytes(), before)
+            with self.assertRaises(ValueError):
+                configure(config, settings)
+            for invalid in [{'_secret': 'relative'}, {'_secret': 1},
+                            {'_secret': path, 'extra': 'ambiguous'}]:
+                settings.write_text(json.dumps({'General': {'web_password': invalid}}))
+                with self.assertRaises(ValueError):
+                    configure(config, settings, credentials_directory=directory)
+                self.assertEqual(Path(config).read_bytes(), before)
+
     def test_root_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             config = str(Path(directory) / 'config.ini')

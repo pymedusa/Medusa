@@ -16,6 +16,11 @@
       nixosModules.default = import ./nix/module.nix;
       checks = forAllSystems (system: let pkgs = import nixpkgs { inherit system; }; in {
         package = self.packages.${system}.default;
+        secrets = import ./nix/test-secrets.nix {
+          inherit pkgs;
+          nixosSystem = nixpkgs.lib.nixosSystem;
+          module = self.nixosModules.default;
+        };
         module = (nixpkgs.lib.nixosSystem {
           inherit system;
           modules = [ self.nixosModules.default {
@@ -26,6 +31,7 @@
               settings = {
                 General.web_port = 9090;
                 General.root_dirs = [ "/srv/tv" "/srv/anime" ];
+                General.web_password._secret = "/run/secrets/medusa-password";
                 CUSTOM_PROVIDER.nested.values = [ "one" "two" ];
               };
             };

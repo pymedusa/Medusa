@@ -59,7 +59,32 @@ Medusa can still write its config during operation. Automatic self-updates and
 browser launch default to disabled; update the flake input and rebuild to upgrade.
 Application code in the Nix store is immutable.
 
-For example, the runtime secrets file can contain:
+You can reference individual secrets inline without a combined secrets INI file.
+For example, with [sops-nix](https://github.com/Mic92/sops-nix) already configured
+in your host (including its encrypted source and decryption key):
+
+```nix
+{ config, ... }: {
+  sops.secrets.medusa-password.restartUnits = [ "medusa.service" ];
+  services.medusa = {
+    enable = true;
+    settings.General.web_password = {
+      _secret = config.sops.secrets.medusa-password.path;
+    };
+  };
+}
+```
+
+`_secret` references work for scalar values, nested provider settings and list
+items. They contain an absolute runtime path, never the plaintext. systemd loads
+each referenced file as a credential, so the source can remain root-readable.
+The service resolves references at startup and strips one trailing newline.
+Only paths enter the Nix store. sops-nix still manages individual runtime secret
+files; no `services.medusa.secretsFile` is needed. Other secret managers can use
+the same interface; arrange for their files to exist before Medusa starts.
+Do not use `builtins.readFile` on secrets in Nix expressions.
+
+For the optional combined runtime secrets file, the contents can be:
 
 ```ini
 [General]

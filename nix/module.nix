@@ -2,7 +2,23 @@
 let
   cfg = config.services.medusa;
   scalar = with lib.types; oneOf [ str bool int float ];
-  value = lib.types.oneOf [ scalar (lib.types.listOf scalar) (lib.types.attrsOf value) ];
+  secretRef = lib.types.submodule {
+    options._secret = lib.mkOption {
+      type = lib.types.str;
+      description = "Absolute path to a runtime secret file, such as a sops-nix secret path.";
+    };
+  };
+  value = lib.types.oneOf [ scalar (lib.types.listOf (lib.types.oneOf [ scalar secretRef ])) (lib.types.attrsOf value) ];
+  collectSecrets = value:
+    if builtins.isAttrs value then
+      if value ? _secret then
+        if builtins.attrNames value == [ "_secret" ] && builtins.isString value._secret && lib.hasPrefix "/" value._secret
+        then [ value._secret ]
+        else throw "Medusa secret references must contain only _secret with an absolute string path."
+      else lib.concatMap collectSecrets (builtins.attrValues value)
+    else if builtins.isList value then lib.concatMap collectSecrets value
+    else [ ];
+  secretPaths = lib.unique (collectSecrets cfg.settings);
   settingsFile = pkgs.writeText "medusa-settings.json" (builtins.toJSON cfg.settings);
   configure = pkgs.writeShellScript "medusa-configure" ''
     export PYTHONPATH=${../ext}
@@ -34,7 +50,10 @@ in {
         arbitrary provider sections, nested sections, strings, numbers, booleans
         (written as 0/1) and lists. Declared keys override persisted values at each
         startup; undeclared keys remain writable through the UI. Values enter the
-        world-readable Nix store; use secretsFile for credentials.
+        world-readable Nix store; use { _secret = "/run/secrets/name"; } for
+        individual values (including list items), or secretsFile for a whole INI.
+        Secret references are resolved through systemd credentials at startup;
+        one trailing newline is removed from each value.
         General.root_dirs takes a list of path strings; the first directory is
         the default and its index is inserted automatically. An empty list clears roots.
       '';
@@ -76,7 +95,7 @@ in {
       description = "Medusa video library manager";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
+      after = [ "network-online.target" "sops-install-secrets.service" ];
       restartTriggers = [ settingsFile ];
       serviceConfig = {
         User = cfg.user;
@@ -87,8 +106,8 @@ in {
         Restart = "on-failure";
         UMask = "0077";
         NoNewPrivileges = true;
-      } // lib.optionalAttrs (cfg.secretsFile != null) {
-        LoadCredential = [ "settings:${cfg.secretsFile}" ];
+        LoadCredential = (map (path: "secret-${builtins.hashString "sha256" path}:${path}") secretPaths)
+          ++ lib.optional (cfg.secretsFile != null) "settings:${cfg.secretsFile}";
       };
     };
   };
