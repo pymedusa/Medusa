@@ -96,7 +96,7 @@ class ConfigNotifications(Config):
         app.KODI_UPDATE_LIBRARY = config.checkbox_to_value(kodi_update_library)
         app.KODI_UPDATE_FULL = config.checkbox_to_value(kodi_update_full)
         app.KODI_UPDATE_ONLYFIRST = config.checkbox_to_value(kodi_update_onlyfirst)
-        app.KODI_HOST = config.clean_hosts(kodi_host)
+        app.KODI_HOST = [host for host in config.convert_csv_string_to_list(kodi_host, trim=True) if host]
         app.KODI_USERNAME = kodi_username
         app.KODI_PASSWORD = kodi_password
         app.KODI_CLEAN_LIBRARY = config.checkbox_to_value(kodi_clean_library)
