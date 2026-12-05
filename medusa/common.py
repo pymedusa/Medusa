@@ -75,10 +75,12 @@ NOTIFY_GIT_UPDATE_TEXT = 5
 NOTIFY_LOGIN = 6
 NOTIFY_LOGIN_TEXT = 7
 NOTIFY_SNATCH_PROPER = 8
+NOTIFY_DOWNLOAD_REPLACED = 9
 
 notifyStrings = {
     NOTIFY_SNATCH: 'Started Download',
     NOTIFY_DOWNLOAD: 'Download Finished',
+    NOTIFY_DOWNLOAD_REPLACED: 'Download Replaced',
     NOTIFY_SUBTITLE_DOWNLOAD: 'Subtitle Download Finished',
     NOTIFY_GIT_UPDATE: 'Medusa Updated',
     NOTIFY_GIT_UPDATE_TEXT: 'Medusa Updated To Commit#: ',

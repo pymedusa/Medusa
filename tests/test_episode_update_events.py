@@ -290,3 +290,40 @@ def test_postprocessing_does_not_publish_unsaved_downloads(recorded_events, post
         database.mass_action.assert_not_called()
 
     assert events == []
+
+
+@pytest.mark.parametrize('existing_episode', [None, 0, 1])
+def test_postprocessing_labels_replacements(
+        recorded_events, postprocessor_factory, create_file, monkeypatch, existing_episode):
+    """An existing file, including a related episode, distinguishes replacement downloads."""
+    processor, episodes = postprocessor_factory(2)
+    monkeypatch.setattr(app, 'SYS_ENCODING', 'utf-8')
+    monkeypatch.setattr(processor, '_delete', PostProcessor._delete.__get__(processor))
+    monkeypatch.setattr(processor, 'post_process_action', PostProcessor.post_process_action.__get__(processor))
+    old_file = create_file('shows/Example/old.mkv', size=512)
+    if existing_episode is not None:
+        episodes[existing_episode].location = old_file
+    assert processor.process() is True
+    assert os.path.getsize(episodes[0].location) == 1024
+    assert os.path.exists(old_file) is (existing_episode is None)
+    post_processor.notifiers.notify_download.assert_called_once_with(
+        episodes[0], replaced=existing_episode is not None)
+
+
+@pytest.mark.parametrize('outcome', ['transfer_failure', 'same_size'])
+def test_replacement_does_not_notify_without_processing(
+        recorded_events, postprocessor_factory, create_file, monkeypatch, outcome):
+    """Failed transfers and same-size skips must not announce a completed replacement."""
+    processor, episodes = postprocessor_factory(1)
+    old_file = create_file('shows/Example/old.mkv', size=1024)
+    episodes[0].location = old_file
+    if outcome == 'transfer_failure':
+        processor.post_process_action.side_effect = OSError('copy failed')
+        with pytest.raises(EpisodePostProcessingFailedException):
+            processor.process()
+    else:
+        monkeypatch.setattr(processor, '_is_priority', lambda *args: False)
+        assert processor.process() is True
+        processor.post_process_action.assert_not_called()
+        assert os.path.getsize(old_file) == 1024
+    post_processor.notifiers.notify_download.assert_not_called()

@@ -116,7 +116,7 @@ class Notifier(object):
                 else:
                     log.warning('Snatch notification error: {0}', self.last_err)
 
-    def notify_download(self, ep_obj, title='Completed:'):
+    def notify_download(self, ep_obj, title=notifyStrings[NOTIFY_DOWNLOAD]):
         """
         Send a notification that an episode was downloaded.
 
@@ -124,7 +124,6 @@ class Notifier(object):
         :param title: The title of the notification (optional)
         """
         if app.USE_EMAIL and app.EMAIL_NOTIFY_ONDOWNLOAD:
-            title = notifyStrings[NOTIFY_DOWNLOAD]
             ep_name = ep_obj.pretty_name_with_quality()
 
             parsed = self._parse_name(ep_name)
