@@ -1144,6 +1144,10 @@ class PostProcessor(object):
         else:
             self.log(u'Unable to determine needed filespace as the source file is locked for access')
 
+        # Capture replacement before deleting files or updating episode locations.
+        replaced = any(os.path.isfile(cur_ep.location)
+                       for cur_ep in [ep_obj] + ep_obj.related_episodes)
+
         # delete the existing file (and company)
         for cur_ep in [ep_obj] + ep_obj.related_episodes:
             try:
@@ -1302,7 +1306,7 @@ class PostProcessor(object):
             history.log_download(cur_ep, self.file_path, self.release_group)
 
         # send notifications
-        notifiers.notify_download(ep_obj)
+        notifiers.notify_download(ep_obj, replaced=replaced)
         # do the library update for KODI
         notifiers.kodi_notifier.update_library(ep_obj.series.name)
         # do the library update for Plex

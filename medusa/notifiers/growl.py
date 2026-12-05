@@ -27,9 +27,9 @@ class Notifier(object):
         if app.GROWL_NOTIFY_ONSNATCH:
             self._sendGrowl(title, message)
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         if app.GROWL_NOTIFY_ONDOWNLOAD:
-            self._sendGrowl(common.notifyStrings[common.NOTIFY_DOWNLOAD], ep_obj.pretty_name_with_quality())
+            self._sendGrowl(title, ep_obj.pretty_name_with_quality())
 
     def notify_subtitle_download(self, ep_obj, lang):
         if app.GROWL_NOTIFY_ONSUBTITLEDOWNLOAD:
@@ -175,6 +175,7 @@ class Notifier(object):
         register.add_notification('Test', True)
         register.add_notification(common.notifyStrings[common.NOTIFY_SNATCH], True)
         register.add_notification(common.notifyStrings[common.NOTIFY_DOWNLOAD], True)
+        register.add_notification(common.notifyStrings[common.NOTIFY_DOWNLOAD_REPLACED], True)
         register.add_notification(common.notifyStrings[common.NOTIFY_GIT_UPDATE], True)
 
         if opts['password']:

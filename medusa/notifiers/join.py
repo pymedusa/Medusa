@@ -43,11 +43,11 @@ class Notifier(object):
                 message=message
             )
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         """Send Join notification when nzb download completed if selected in config."""
         if app.JOIN_NOTIFY_ONDOWNLOAD:
             self._sendjoin(
-                title=common.notifyStrings[common.NOTIFY_DOWNLOAD],
+                title=title,
                 message=ep_obj.pretty_name_with_quality()
             )
 

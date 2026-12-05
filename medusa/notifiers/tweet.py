@@ -40,14 +40,14 @@ class Notifier(object):
         if app.TWITTER_NOTIFY_ONSNATCH:
             self._notify_twitter('{0}: {1}'.format(title, message))
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         """
         Send a notification that an episode was downloaded.
 
         :param ep_name: The name of the episode downloaded
         """
         if app.TWITTER_NOTIFY_ONDOWNLOAD:
-            self._notify_twitter('{0}: {1}'.format(common.notifyStrings[common.NOTIFY_DOWNLOAD],
+            self._notify_twitter('{0}: {1}'.format(title,
                                                    ep_obj.pretty_name_with_quality()))
 
     def notify_subtitle_download(self, ep_obj, lang):
