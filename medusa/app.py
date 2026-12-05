@@ -560,6 +560,12 @@ class MedusaApp(object):
         self.PUSHBULLET_API = None
         self.PUSHBULLET_DEVICE = None
 
+        self.USE_BRRR = False
+        self.BRRR_NOTIFY_ONSNATCH = False
+        self.BRRR_NOTIFY_ONDOWNLOAD = False
+        self.BRRR_NOTIFY_ONSUBTITLEDOWNLOAD = False
+        self.BRRR_KEY = None
+
         self.USE_JOIN = False
         self.JOIN_NOTIFY_ONSNATCH = False
         self.JOIN_NOTIFY_ONDOWNLOAD = False

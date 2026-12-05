@@ -14,6 +14,7 @@ import prowl from './prowl';
 import pushalot from './pushalot';
 import pushbullet from './pushbullet';
 import join from './join';
+import brrr from './brrr';
 import pushover from './pushover';
 import pyTivo from './py-tivo';
 import slack from './slack';
@@ -53,6 +54,7 @@ const modules = {
     pushalot,
     pushbullet,
     join,
+    brrr,
     pushover,
     pyTivo,
     slack,

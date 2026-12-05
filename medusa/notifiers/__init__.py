@@ -14,6 +14,7 @@ from medusa.common import (
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.notifiers import (
     boxcar2,
+    brrr,
     discord,
     emailnotify,
     emby,
@@ -61,6 +62,7 @@ pushover_notifier = pushover.Notifier()
 boxcar2_notifier = boxcar2.Notifier()
 pushalot_notifier = pushalot.Notifier()
 pushbullet_notifier = pushbullet.Notifier()
+brrr_notifier = brrr.Notifier()
 join_notifier = join.Notifier()
 freemobile_notifier = freemobile.Notifier()
 telegram_notifier = telegram.Notifier()
@@ -89,6 +91,7 @@ notifiers = [
     boxcar2_notifier,
     pushalot_notifier,
     pushbullet_notifier,
+    brrr_notifier,
     join_notifier,
     twitter_notifier,
     trakt_notifier,
