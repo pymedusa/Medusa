@@ -12,6 +12,7 @@ from builtins import object
 from builtins import str
 from datetime import datetime, timedelta
 from os.path import join
+from threading import RLock
 
 from dateutil import parser, tz
 
@@ -67,6 +68,7 @@ class GenericProvider(object):
     TORZNAB = 'torznab'
     TORRENTRSS = 'torrentrss'
     PROWLARR = 'prowlarr'
+    _session_lock = RLock()
 
     def __init__(self, name):
         """Initialize the class."""
@@ -85,8 +87,8 @@ class GenericProvider(object):
         self.public = False
         self.search_fallback = False
         self.search_mode = None
-        self.session = ProviderSession(cloudflare=True)
-        self.session.headers.update(self.headers)
+        self._session = None
+        self._session_headers = self.headers.copy()
         self.series = None
         self.supports_absolute_numbering = False
         self.supports_backlog = True
@@ -110,6 +112,21 @@ class GenericProvider(object):
         # Delay downloads
         self.enable_search_delay = False
         self.search_delay = 480  # minutes
+
+    @property
+    def session(self):
+        """Allocate the HTTP session only when the provider is used."""
+        with self._session_lock:
+            if self._session is None:
+                session = ProviderSession(cloudflare=True)
+                session.headers.update(self._session_headers)
+                self._session = session
+            return self._session
+
+    @session.setter
+    def session(self, session):
+        with self._session_lock:
+            self._session = session
 
     @classmethod
     def kind(cls):
