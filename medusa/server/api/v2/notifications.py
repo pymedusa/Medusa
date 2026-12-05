@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 
+import json
 import logging
 import re
 
@@ -38,7 +39,7 @@ class NotificationsHandler(BaseRequestHandler):
             return self._bad_request('You must provide a notifications resource name')
 
         available_resources = (
-            'kodi', 'plexserver', 'plexhome', 'emby', 'nmj', 'nmjv2', 'trakt', 'plex'
+            'kodi', 'plexserver', 'plexhome', 'emby', 'jellyfin', 'nmj', 'nmjv2', 'trakt', 'plex'
         )
 
         if resource not in available_resources:
@@ -89,6 +90,25 @@ class NotificationsHandler(BaseRequestHandler):
             ui.notifications.error(f'Unable to contact Emby host: {app.EMBY_HOST}')
 
         return self._created()
+
+    def jellyfin_test(self):
+        """Test the supplied settings without saving them or triggering a scan."""
+        try:
+            data = json.loads(self.request.body)
+        except (ValueError, TypeError):
+            return self._bad_request('Expected Jellyfin settings as JSON')
+        if not isinstance(data, dict):
+            return self._bad_request('Expected Jellyfin settings as an object')
+        success, message = notifiers.jellyfin_notifier.test_connection(data.get('host'), data.get('apiKey'))
+        return self._ok({'success': success, 'message': message})
+
+    def jellyfin_update(self):
+        """Request a scan of all Jellyfin libraries using the saved configuration."""
+        if not app.USE_JELLYFIN:
+            return self._bad_request('Jellyfin library updates are disabled')
+        if not notifiers.jellyfin_notifier.update_library():
+            return self.api_response(502, error='Jellyfin library refresh failed; see the log for details')
+        return self._created({'message': 'Jellyfin library refresh request accepted'})
 
     def plex_update(self):
         """Update plex's show library."""

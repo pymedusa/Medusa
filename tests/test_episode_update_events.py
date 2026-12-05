@@ -290,3 +290,43 @@ def test_postprocessing_does_not_publish_unsaved_downloads(recorded_events, post
         database.mass_action.assert_not_called()
 
     assert events == []
+
+
+@pytest.mark.parametrize('status', [204, 401, 404])
+def test_jellyfin_refresh_after_successful_postprocessing(
+        monkeypatch, requests_mock, recorded_events, postprocessor_factory, status):
+    """Refresh failure cannot undo a successful import or discard its file."""
+    from medusa.notifiers.jellyfin import Notifier
+
+    monkeypatch.setattr(app, 'USE_JELLYFIN', True)
+    monkeypatch.setattr(app, 'JELLYFIN_HOST', 'https://media/jellyfin')
+    monkeypatch.setattr(app, 'JELLYFIN_APIKEY', 'key')
+    post_processor.notifiers.jellyfin_notifier = Notifier()
+    requests_mock.post('https://media/jellyfin/Library/Refresh', status_code=status)
+    processor, episodes = postprocessor_factory(1)
+    assert processor.process() is True
+    assert requests_mock.call_count == 1
+    assert os.path.isfile(episodes[0].location)
+    with open(processor.file_path, 'rb') as source, open(episodes[0].location, 'rb') as destination:
+        assert source.read() == destination.read()
+
+
+@pytest.mark.parametrize('failure', ['transfer', 'uncommitted', 'failed_statement'])
+def test_failed_postprocessing_does_not_refresh_jellyfin(
+        monkeypatch, requests_mock, recorded_events, postprocessor_factory, failure):
+    from medusa.notifiers.jellyfin import Notifier
+
+    monkeypatch.setattr(app, 'USE_JELLYFIN', True)
+    monkeypatch.setattr(app, 'JELLYFIN_HOST', 'https://media/jellyfin')
+    monkeypatch.setattr(app, 'JELLYFIN_APIKEY', 'key')
+    post_processor.notifiers.jellyfin_notifier = Notifier()
+    processor, episodes = postprocessor_factory(1)
+    if failure == 'transfer':
+        processor.post_process_action.side_effect = OSError('copy failed')
+        with pytest.raises(EpisodePostProcessingFailedException):
+            processor.process()
+    else:
+        recorded_events[1].mass_action.side_effect = lambda queries: [] if failure == 'uncommitted' else [None] * len(queries)
+        processor.process()
+    assert os.path.isfile(processor.file_path)
+    assert not requests_mock.called
