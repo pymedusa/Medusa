@@ -145,7 +145,7 @@ def is_subtitle(file_path):
     :return: True if it is a subtitle, else False
     :rtype: bool
     """
-    return get_extension(file_path) in subtitle_extensions
+    return get_extension(file_path).lower() in subtitle_extensions
 
 
 def get_extension(file_path):
@@ -534,7 +534,7 @@ def rename_ep_file(cur_path, new_path, old_path_length=0):
         cur_file_ext = cur_path[old_path_length:]
         cur_file_name = cur_path[:old_path_length]
 
-    if cur_file_ext[1:] in subtitle_extensions:
+    if cur_file_ext[1:].lower() in subtitle_extensions:
         # Extract subtitle language from filename
         sublang = os.path.splitext(cur_file_name)[1][1:]
 
