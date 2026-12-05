@@ -9,6 +9,7 @@
     "build": "webpack --mode production",
     "install": "yarn run lint",
     "test": "cross-env NODE_ENV=test nyc --clean jest --coverage",
+    "test:layout": "node test/layout/subtitle-flags.cjs",
     "coverage": "nyc report --reporter=text-lcov > coverage.lcov && codecov -F frontend"
   },
   "config": {
@@ -111,6 +112,7 @@
     "mini-css-extract-plugin": "2.9.4",
     "node-gyp": "11.5.0",
     "nyc": "17.1.0",
+    "playwright": "1.65.2",
     "stylelint": "13.13.1",
     "stylelint-config-standard": "22.0.0",
     "timekeeper": "2.3.1",
