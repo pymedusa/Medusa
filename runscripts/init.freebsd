@@ -21,8 +21,14 @@
 #			Default: /usr/local/medusa
 # medusa_datadir:	Data directory for Medusa (DB, Logs, config)
 #			Default is same as medusa_dir
-# medusa_python_dir: The directory where python is installed.
-#			Default: /usr/local/bin/python3.7
+# medusa_python_dir: Path to the Python executable (Python 3.10 or newer).
+#			Default: /usr/local/bin/python3
+#
+# For a custom installation, set these in /etc/rc.conf (no script edits needed):
+# medusa_enable="YES"
+# medusa_dir="/usr/local/app/medusa"
+# medusa_datadir="/var/db/medusa"
+# medusa_python_dir="/usr/local/bin/python3"
 
 . /etc/rc.subr
 
@@ -36,41 +42,38 @@ load_rc_config ${name}
 : ${medusa_group:="medusa"}
 : ${medusa_dir:="/usr/local/medusa"}
 : ${medusa_datadir:="${medusa_dir}"}
-: ${medusa_python_dir="/usr/local/bin/python3.7"}
+: ${medusa_python_dir:="/usr/local/bin/python3"}
 
 pidfile="/var/run/PyMedusa/Medusa.pid"
 pidfile_child="/var/run/PyMedusa/Medusa_child.pid"
 command="/usr/sbin/daemon"
-command_args="-cf -P ${pidfile} -p ${pidfile_child} ${medusa_python_dir} ${medusa_dir}/start.py -q --nolaunch --pidfile /var/run/Pymedusa/child.pid --datadir ${medusa_datadir}"
+command_args="-cf -P ${pidfile} -p ${pidfile_child} ${medusa_python_dir} ${medusa_dir}/start.py -q --nolaunch --datadir ${medusa_datadir}"
 
 start_precmd="medusa_prestart"
-stop_precmd="medusa_prestop"
-stop_postcmd="medusa_poststop"
+# daemon forwards SIGTERM to Medusa and waits for it to exit, then removes
+# both PID files. rc.subr waits for the daemon supervisor during stop.
 
 medusa_prestart() {
-	if [ -f ${pidfile} ]; then
-		rm -f ${pidfile}
+	if [ ! -x "${medusa_python_dir}" ]; then
+		warn "Python executable not found: ${medusa_python_dir}. Set medusa_python_dir in /etc/rc.conf."
+		return 1
+	fi
+
+	if [ ! -r "${medusa_dir}/start.py" ]; then
+		warn "Medusa startup script not found: ${medusa_dir}/start.py. Set medusa_dir in /etc/rc.conf."
+		return 1
+	fi
+
+	if [ -f "${pidfile}" ]; then
+		rm -f "${pidfile}"
 		echo "Removing stale pidfile."
-	elif [ ! -d ${pidfile%/*} ]; then
-		install -d -o ${medusa_user} -g ${medusa_group} ${pidfile%/*}
+	elif [ ! -d "${pidfile%/*}" ]; then
+		install -d -o "${medusa_user}" -g "${medusa_group}" "${pidfile%/*}" || return 1
 	fi
 
-	if [ ! -d ${medusa_datadir} ]; then
-		install -d -o ${medusa_user} -g ${medusa_group} ${medusa_datadir}
+	if [ ! -d "${medusa_datadir}" ]; then
+		install -d -o "${medusa_user}" -g "${medusa_group}" "${medusa_datadir}" || return 1
 	fi
-}
-
-medusa_prestop() {
-	if [ -r ${pidfile} ]; then
-		export _MEDUSAPID=$(check_pidfile ${pidfile} daemon)
-	fi
-}
-
-medusa_poststop() {	
-	_MEDUSA_CHILDREN=$(pgrep -g ${_MEDUSAPID})
-	echo "Waiting for child processes to stop."
-	kill -3 ${_MEDUSA_CHILDREN}
-	wait_for_pids ${_MEDUSA_CHILDREN}
 }
 
 run_rc_command "$1"

@@ -2,9 +2,12 @@
 """Provider parser tests."""
 from __future__ import unicode_literals
 
+import contextlib
 import datetime
 import functools
 import os
+
+from mock.mock import patch
 
 from tests.providers.conftest import get_provider_data
 
@@ -35,7 +38,9 @@ def search(search_type, provider):
 
     # Decode legacy gzip cassettes before urllib3 handles the replayed response.
     vcr_config.setdefault('decode_compressed_response', True)
-    with vcr.use_cassette(cassette_path, record_mode=record_mode, **vcr_config):
+    # Replayed cassettes don't hit the provider, so skip its rate-limit sleeps.
+    no_sleep = contextlib.nullcontext() if record_cassettes else patch('time.sleep')
+    with vcr.use_cassette(cassette_path, record_mode=record_mode, **vcr_config), no_sleep:
         actual = provider.klass.search(test_case['search_strings'])
 
     # Check if we got any results
