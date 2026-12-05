@@ -36,6 +36,7 @@ export { default as manageMissingSubtitles } from './manage-missing-subtitles.vu
 export { default as manageSearches } from './manage-searches.vue';
 export { default as ManualPostProcess } from './manual-post-process.vue';
 export { default as Movies } from './movies.vue';
+export { default as MoviePoster } from './movie-poster.vue';
 export { default as MovieSettings } from './movie-settings.vue';
 export { default as News } from './news.vue';
 export { default as NewShow } from './new-show.vue';

@@ -1,6 +1,7 @@
 import { createLocalVue, mount } from '@vue/test-utils';
 import VueRouter from 'vue-router';
 import Movies from '../../src/components/movies.vue';
+import MoviePoster from '../../src/components/movie-poster.vue';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const candidate = { tmdbId: 550, title: 'Fight Club', year: 1999, overview: 'A movie.', releases: [], posterUrl: null };
@@ -61,7 +62,8 @@ describe('Movie management', () => {
         expect(api.get).toHaveBeenCalledWith('movies/search', { params: { title: 'Fight Club', year: undefined, page: 1 } });
         expect(api.post).not.toHaveBeenCalled();
         await button(wrapper, 'Select Fight Club').trigger('click');
-        expect([...wrapper.find('#movie-qualities').element.selectedOptions].map(option => Number(option.value))).toEqual([512]);
+        expect(wrapper.find('#movie-quality-512').element.checked).toBe(true);
+        expect(wrapper.find('#movie-quality-256').element.checked).toBe(false);
         await wrapper.find('#movie-root').setValue('/movies');
         await wrapper.find('#movie-monitored').setChecked();
         await wrapper.find({ ref: 'addForm' }).trigger('submit');
@@ -142,6 +144,7 @@ describe('Movie management', () => {
     it('clears the entered credential and reports saved configuration without echoing it', async () => {
         api.patch.mockResolvedValue({ data: { configured: true } });
         await open('addMovie');
+        await button(wrapper, 'Metadata settings').trigger('click');
         await wrapper.find('#movie-token').setValue('my-secret-token');
         await button(wrapper, 'Save token').trigger('submit');
         await flush();
@@ -153,10 +156,8 @@ describe('Movie management', () => {
     it('clears a cutoff when its allowed quality is deselected', async () => {
         await open('movie', 'movie-uuid');
         await wrapper.find('#movie-cutoff').setValue('512');
-        const { options } = wrapper.find('#movie-qualities').element;
-        options[0].selected = false;
-        options[1].selected = true;
-        await wrapper.find('#movie-qualities').trigger('change');
+        await wrapper.find('#movie-quality-512').setChecked(false);
+        await wrapper.find('#movie-quality-256').setChecked(true);
         expect(wrapper.vm.settings.quality).toEqual({ allowed: [256], cutoff: null });
     });
 
@@ -169,5 +170,24 @@ describe('Movie management', () => {
         await flush();
         expect(wrapper.find('[aria-label="Movie search results"]').exists()).toBe(false);
         expect(wrapper.find('[role="alert"]').text()).toBe('Metadata unavailable');
+    });
+
+    it('keeps a poster placeholder when artwork fails and retries a new image', async () => {
+        wrapper = mount(MoviePoster, { propsData: { src: '/unavailable-poster.jpg' } });
+        await wrapper.find('img').trigger('error');
+        expect(wrapper.find('img').exists()).toBe(false);
+        expect(wrapper.text()).toContain('No poster available');
+        await wrapper.setProps({ src: '/replacement-poster.jpg' });
+        expect(wrapper.find('img').attributes('src')).toBe('/replacement-poster.jpg');
+    });
+
+    it('prevents saving an empty quality selection and keeps settings behind their control', async () => {
+        await open('movie', 'movie-uuid');
+        expect(wrapper.find('#movie-token').exists()).toBe(false);
+        await wrapper.find('#movie-quality-512').setChecked(false);
+        expect(button(wrapper, 'Save preferences').element.disabled).toBe(true);
+        expect(wrapper.find('[role="alert"]').text()).toContain('Choose at least one quality');
+        await wrapper.find('#movie-quality-256').setChecked(true);
+        expect(button(wrapper, 'Save preferences').element.disabled).toBe(false);
     });
 });
