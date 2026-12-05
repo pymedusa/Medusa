@@ -959,7 +959,10 @@ export default {
 
             try {
                 this.checkoutBranchMessage = 'Checking if the checkout requires a database upgrade / downgrade';
-                const result = await client.apiRoute.get('home/getDBcompare');
+                const result = await client.apiRoute.get('home/getDBcompare', {
+                    params: { branch: selectedBranch },
+                    timeout: 1200000
+                });
                 if (result.data.status === 'success') {
                     if (result.data.message === 'equal') {
                         // Checkout Branch
@@ -1006,7 +1009,7 @@ export default {
             const { client, selectedBranch } = this;
             this.checkoutBranchMessage = `Checking out branch ${selectedBranch}`;
 
-            await client.api.post('system/operation', { type: 'CHECKOUT_BRANCH', branch: selectedBranch }, { timeout: 120000 });
+            await client.api.post('system/operation', { type: 'CHECKOUT_BRANCH', branch: selectedBranch }, { timeout: 1200000 });
             this.checkoutBranchMessage = `Finished checking out branch ${selectedBranch}`;
 
             setTimeout(() => {

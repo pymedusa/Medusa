@@ -84,7 +84,7 @@ export default {
 
             if (this.backupStatus === 'yes') {
                 try {
-                    await this.client.api.post('system/operation', { type: 'UPDATE' });
+                    await this.client.api.post('system/operation', { type: 'UPDATE' }, { timeout: 1200000 });
                     this.updateStatus = 'yes';
                 } catch (error) {
                     this.updateStatus = 'no';

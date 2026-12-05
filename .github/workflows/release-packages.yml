@@ -1,0 +1,119 @@
+name: Release packages
+
+on:
+  push:
+    branches: [develop]
+    tags: ['v*']
+  pull_request:
+    branches: [master, develop]
+    paths:
+      - '.github/workflows/release-packages.yml'
+      - '.github/scripts/**'
+      - 'themes-default/**'
+      - 'medusa/updater/**'
+      - 'tests/test_release_updater.py'
+      - 'requirements-release.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Set up Yarn
+        run: npm install --global yarn@1.22.22 --force
+      - name: Test packaging
+        run: |
+          python -m unittest discover -s .github/scripts -p 'test_*.py' -v
+          python -m unittest tests.test_release_updater -v
+      - name: Install frontend dependencies
+        working-directory: themes-default/slim
+        run: yarn install --frozen-lockfile --ignore-scripts --non-interactive
+      - name: Build both themes from scratch
+        run: |
+          rm -rf themes themes-default/slim/dist
+          yarn --cwd themes-default/slim build
+      - name: Package source and built assets
+        env:
+          IS_RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          IS_DEVELOP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+        run: |
+          if [[ "$IS_RELEASE" == 'true' ]]; then
+            python .github/scripts/package-release.py --version "$GITHUB_REF_NAME" --release
+          elif [[ "$IS_DEVELOP" == 'true' ]]; then
+            python .github/scripts/package-release.py --version "develop-$GITHUB_SHA" --channel develop
+          else
+            python .github/scripts/package-release.py --version "preview-${GITHUB_SHA:0:12}"
+          fi
+      - name: Save packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages
+          path: dist/release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/develop')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download packages from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: dist/release
+      - name: Attest release packages
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/release/*.tar.gz
+            dist/release/*.zip
+            dist/release/SHA256SUMS
+      - name: Keep the attestation bundle with the packages
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE_PATH" dist/release/attestation.jsonl
+      - name: Attach packages and publish development builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref == 'refs/heads/develop' && format('develop-{0}', github.sha) || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --json isDraft > release-state.json; then
+            if ! jq -e '.isDraft == true' release-state.json > /dev/null; then
+              echo 'Refusing to replace assets on a published release.' >&2
+              exit 1
+            fi
+          elif [[ "$GITHUB_REF" == 'refs/heads/develop' ]]; then
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease --latest=false \
+              --title "Develop ${GITHUB_SHA:0:12}" --notes "Development build of commit $GITHUB_SHA."
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft \
+              --title "$RELEASE_TAG" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" dist/release/* --clobber
+          if [[ "$GITHUB_REF" == 'refs/heads/develop' ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          fi
