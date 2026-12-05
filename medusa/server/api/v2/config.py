@@ -411,6 +411,7 @@ class ConfigHandler(BaseRequestHandler):
         'notifiers.pushbullet.enabled': BooleanField(app, 'USE_PUSHBULLET'),
         'notifiers.pushbullet.api': StringField(app, 'PUSHBULLET_API'),
         'notifiers.pushbullet.device': StringField(app, 'PUSHBULLET_DEVICE'),
+        'notifiers.pushbullet.channel': StringField(app, 'PUSHBULLET_CHANNEL'),
         'notifiers.pushbullet.notifyOnSnatch': BooleanField(app, 'PUSHBULLET_NOTIFY_ONSNATCH'),
         'notifiers.pushbullet.notifyOnDownload': BooleanField(app, 'PUSHBULLET_NOTIFY_ONDOWNLOAD'),
         'notifiers.pushbullet.notifyOnSubtitleDownload': BooleanField(app, 'PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD'),
@@ -1051,6 +1052,7 @@ class DataGenerator(object):
         section_data['pushbullet']['notifyOnSubtitleDownload'] = bool(app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD)
         section_data['pushbullet']['api'] = app.PUSHBULLET_API
         section_data['pushbullet']['device'] = app.PUSHBULLET_DEVICE
+        section_data['pushbullet']['channel'] = app.PUSHBULLET_CHANNEL
 
         section_data['join'] = {}
         section_data['join']['enabled'] = bool(app.USE_JOIN)

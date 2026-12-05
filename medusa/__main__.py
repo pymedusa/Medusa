@@ -958,6 +958,7 @@ class Application(object):
             app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD = bool(check_setting_int(app.CFG, 'Pushbullet', 'pushbullet_notify_onsubtitledownload', 0))
             app.PUSHBULLET_API = check_setting_str(app.CFG, 'Pushbullet', 'pushbullet_api', '', censor_log='low')
             app.PUSHBULLET_DEVICE = check_setting_str(app.CFG, 'Pushbullet', 'pushbullet_device', '')
+            app.PUSHBULLET_CHANNEL = check_setting_str(app.CFG, 'Pushbullet', 'pushbullet_channel', '')
 
             app.USE_JOIN = bool(check_setting_int(app.CFG, 'Join', 'use_join', 0))
             app.JOIN_NOTIFY_ONSNATCH = bool(check_setting_int(app.CFG, 'Join', 'join_notify_onsnatch', 0))
@@ -2090,6 +2091,7 @@ class Application(object):
         new_config['Pushbullet']['pushbullet_notify_onsubtitledownload'] = int(app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD)
         new_config['Pushbullet']['pushbullet_api'] = app.PUSHBULLET_API
         new_config['Pushbullet']['pushbullet_device'] = app.PUSHBULLET_DEVICE
+        new_config['Pushbullet']['pushbullet_channel'] = app.PUSHBULLET_CHANNEL
 
         new_config['Join'] = {}
         new_config['Join']['use_join'] = int(app.USE_JOIN)
