@@ -2,6 +2,7 @@
 """Filesystem browser listings and platform-specific navigation."""
 
 import ctypes
+import logging
 import ntpath
 import os
 import posixpath
@@ -67,6 +68,10 @@ def test_invalid_path_uses_nearest_existing_directory(tmp_path, suffix):
 
 @pytest.mark.parametrize('include_files', [False, True])
 def test_unreadable_directory_falls_back_to_parent(tmp_path, monkeypatch, caplog, include_files):
+    # Legacy test collection configures application loggers to stop propagation.
+    logger = logging.Logger('test.browser', level=logging.WARNING)
+    logger.addHandler(caplog.handler)
+    monkeypatch.setattr(browser, 'log', logger)
     blocked = tmp_path / 'blocked'
     blocked.mkdir()
     (tmp_path / 'episode.mkv').touch()
