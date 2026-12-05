@@ -354,3 +354,13 @@ class AuthenticatedStaticFileHandler(StaticFileHandler):
     @authenticated
     def get(self, *args, **kwargs):
         super(AuthenticatedStaticFileHandler, self).get(*args, **kwargs)
+
+
+@route('/movies(?:/.*)?')
+class Movies(BaseHandler):
+    """Serve the authenticated Vue shell before the catch-all route after reversal."""
+
+    @authenticated
+    def get(self):
+        """Render the existing application shell, including movie deep links."""
+        return self.finish(PageTemplate(rh=self, filename='index.mako').render())

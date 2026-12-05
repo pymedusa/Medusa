@@ -161,6 +161,18 @@ exports[`AppHeader.test.js renders 1`] = `
          
         <li
           class="navbar-split"
+          id="NAVmovies"
+        >
+          <app-link-stub
+            href="movies/"
+            placeholder="indexer-to-name"
+          >
+            Movies
+          </app-link-stub>
+        </li>
+         
+        <li
+          class="navbar-split"
           id="NAVschedule"
         >
           <app-link-stub

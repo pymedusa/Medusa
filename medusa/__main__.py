@@ -86,6 +86,7 @@ from medusa.failed_history import trim_history
 from medusa.generic_update_queue import GenericQueueScheduler, RecommendedShowUpdateScheduler
 from medusa.indexers.config import INDEXER_TVDBV2, INDEXER_TVMAZE
 from medusa.init.filesystem import is_valid_encoding
+from medusa.movies import config as movie_config
 from medusa.providers.generic_provider import GenericProvider
 from medusa.providers.nzb.newznab import NewznabProvider
 from medusa.providers.torrent.rss.rsstorrent import TorrentRssProvider
@@ -635,6 +636,7 @@ class Application(object):
             app.HTTPS_KEY = check_setting_str(app.CFG, 'General', 'https_key', 'server.key')
             app.HANDLE_REVERSE_PROXY = bool(check_setting_int(app.CFG, 'General', 'handle_reverse_proxy', 0))
             app.ROOT_DIRS = check_setting_list(app.CFG, 'General', 'root_dirs')
+            app.MOVIE_TMDB_TOKEN = movie_config.load_token(app.CFG)
             app.QUALITY_DEFAULT = check_setting_int(app.CFG, 'General', 'quality_default', SD)
             app.STATUS_DEFAULT = check_setting_int(app.CFG, 'General', 'status_default', SKIPPED)
             app.STATUS_DEFAULT_AFTER = check_setting_int(app.CFG, 'General', 'status_default_after', WANTED)
@@ -1743,6 +1745,7 @@ class Application(object):
 
         new_config['General']['cache_dir'] = app.ACTUAL_CACHE_DIR if app.ACTUAL_CACHE_DIR else 'cache'
         new_config['General']['root_dirs'] = app.ROOT_DIRS if app.ROOT_DIRS else []
+        movie_config.save_token(new_config)
         new_config['General']['tv_download_dir'] = app.TV_DOWNLOAD_DIR
         new_config['General']['default_client_path'] = app.DEFAULT_CLIENT_PATH
         new_config['General']['keep_processed_dir'] = int(app.KEEP_PROCESSED_DIR)

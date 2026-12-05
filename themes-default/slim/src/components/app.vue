@@ -53,6 +53,7 @@ export default {
         excludeFromCaching() {
             // Exclude components from caching, using their `name` option.
             return [
+                'movies',
                 'show',
                 'snatch-selection',
                 'new-show',
