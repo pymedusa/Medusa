@@ -22,6 +22,16 @@ if PY3:
 
 dateFormat = '%Y-%m-%d'
 dateTimeFormat = '%Y-%m-%d %H:%M:%S'
+SERIES_TITLE_YEAR = re.compile(r'.*\(\d{4}\)$')
+
+
+def format_series_title(name, start_year, add_year):
+    """Format a displayed series title without appending an existing year twice."""
+    if add_year and start_year and name and not SERIES_TITLE_YEAR.match(name):
+        return '{name} ({year})'.format(name=name, year=start_year)
+    return name
+
+
 # Mapping HTTP status codes to official W3C names
 http_status_code = {
     300: 'Multiple Choices',
