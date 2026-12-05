@@ -149,6 +149,18 @@ import {
 } from '.';
 import TestProvider from './test-provider.vue';
 
+const DEFAULT_SEARCH_TIMEOUT = 30;
+
+/**
+ * Read the Torznab search read timeout from a provider config.
+ * @param {object} config - Provider config.
+ * @returns {number} - Timeout in seconds, or the default when the provider has none.
+ */
+const searchTimeoutOf = config => {
+    const search = config && config.search;
+    return search && Object.prototype.hasOwnProperty.call(search, 'timeout') ? search.timeout : DEFAULT_SEARCH_TIMEOUT;
+};
+
 export default {
     name: 'config-provider-torrent',
     components: {
@@ -168,30 +180,34 @@ export default {
     data() {
         return {
             saving: false,
-            editProvider: {}
+            editProvider: {},
+            // The shallow editProvider copy shares config with the provider prop, so form edits
+            // also change provider.config. Keep the persisted timeout as an independent value.
+            savedSearchTimeout: DEFAULT_SEARCH_TIMEOUT
         };
     },
     computed: {
         ...mapState({
             client: state => state.auth.client
-        }),
-        savedSearchTimeout() {
-            const search = this.provider.config && this.provider.config.search;
-            return search && Object.prototype.hasOwnProperty.call(search, 'timeout') ? search.timeout : 30;
-        }
+        })
     },
     mounted() {
         const { provider } = this;
+        this.savedSearchTimeout = searchTimeoutOf(provider.config);
         this.editProvider = { ...provider };
     },
     methods: {
         async save() {
             const { editProvider } = this;
+            // Read before the request: edits made while it is pending are not part of this save.
+            const sentSearchTimeout = searchTimeoutOf(editProvider.config);
             // Disable the save button until we're done.
             this.saving = true;
 
             try {
                 await this.client.api.patch(`providers/${editProvider.id}`, editProvider.config);
+                // The server accepted this value; test-provider applies the same 30-600 bounds.
+                this.savedSearchTimeout = sentSearchTimeout;
                 this.$snotify.success(
                     `Saved provider ${editProvider.name}`,
                     'Saved',

@@ -216,3 +216,42 @@ def test_slow_search_returns_real_rss_result(monkeypatch):
         finally:
             server.shutdown()
             worker.join()
+
+
+@pytest.mark.parametrize('manual_search', [True, False])
+def test_search_providers_keeps_matches_completed_before_timeout(monkeypatch, create_tvshow, create_tvepisode,
+                                                                 manual_search):
+    """Matches found before a provider timeout reach the manual cache and the backlog results."""
+    from medusa.common import Quality
+    from medusa.search import core as search_core
+
+    provider = TorznabProvider('Indexer', 'http://localhost/', api_key='test', enable_manualsearch=True)
+    series = create_tvshow(indexerid=12, name='Example', want_episodes=lambda *args, **kwargs: True)
+    episodes = [create_tvepisode(series, 1, 1), create_tvepisode(series, 1, 2)]
+    match = provider.get_result(series=series)
+    match.name = 'Example.S01E01.HDTV.x264-GRP'
+    match.quality = Quality.SDTV
+    match.actual_season = 1
+    match.actual_episodes = [1]
+    match.episodes = [episodes[0]]
+
+    monkeypatch.setattr(app, 'USE_FAILED_DOWNLOADS', False)
+    monkeypatch.setattr(search_core, 'enabled_providers', lambda search_type: [provider])
+    monkeypatch.setattr(search_core.name_cache, 'build_name_cache', lambda series_obj: None)
+    monkeypatch.setattr(provider, 'search_results_in_cache', lambda episodes: {})
+    # The first episode query completed with a match; the second query timed out.
+    find = Mock(side_effect=ProviderSearchTimeout(results={1: [match]}))
+    monkeypatch.setattr(provider, 'find_search_results', find)
+    cached = []
+    monkeypatch.setattr(provider.cache, 'update_cache_manual_search',
+                        lambda manual_data: cached.append(list(manual_data)) or True)
+
+    results = search_core.search_providers(series, episodes, manual_search=manual_search)
+
+    find.assert_called_once()
+    if manual_search:
+        assert results is True
+        assert cached == [[match]]
+    else:
+        assert results == [match]
+        assert cached == []

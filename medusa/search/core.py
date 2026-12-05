@@ -748,8 +748,10 @@ def search_providers(series_obj, episodes, forced_search=False, down_cur_quality
                 log.warning('Search timed out for {0} (read timeout: {1}s)', cur_provider.name,
                             getattr(cur_provider, 'search_timeout', None))
                 # Keep matches from completed queries in this pass; stop further queries.
-                if error.results:
-                    found_results = list_results_for_provider(error.results, found_results, cur_provider)
+                # Manual searches cache them from search_results below, like a completed pass.
+                search_results = error.results
+                if search_results:
+                    found_results = list_results_for_provider(search_results, found_results, cur_provider)
                     multi_results, single_results = collect_candidates(
                         found_results, cur_provider, multi_results, single_results
                     )
