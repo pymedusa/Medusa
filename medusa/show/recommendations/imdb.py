@@ -13,6 +13,7 @@ from medusa.indexers.api import indexerApi
 from medusa.indexers.config import EXTERNAL_IMDB, INDEXER_TMDB
 from medusa.indexers.imdb.api import ImdbIdentifier
 from medusa.logger.adapters.style import BraceAdapter
+from medusa.show.recommendations.library_lookup import batch_library_matches
 from medusa.show.recommendations.recommended import (
     BasePopular,
     RecommendedShow,
@@ -70,6 +71,7 @@ class ImdbPopular(BasePopular):
 
         return rec_show
 
+    @batch_library_matches
     def fetch_popular_shows(self):
         """Get popular show information from IMDB."""
         imdb_result = self.imdb_api.get_popular_shows()
@@ -118,7 +120,6 @@ class ImdbPopular(BasePopular):
                 try:
                     recommended_show = self._create_recommended_show(series)
                     if recommended_show:
-                        recommended_show.save_to_db()
                         result.append(recommended_show)
                 except RequestException:
                     log.warning(
@@ -127,6 +128,7 @@ class ImdbPopular(BasePopular):
                         {'show': series['name'], 'year': series['name']}
                     )
 
+        RecommendedShow.save_many(result)
         return result
 
     @staticmethod
