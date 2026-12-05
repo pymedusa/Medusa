@@ -15,6 +15,7 @@ import logging
 from os.path import basename, dirname
 
 from medusa import app
+from medusa.clients.nzb.tracking import native_id, task_prefix
 from medusa.helper.common import sanitize_filename
 from medusa.helper.exceptions import (
     DownloadClientConnectionException,
@@ -219,7 +220,7 @@ def test_authentication(host=None, username=None, password=None, apikey=None):
 
 
 @ttl_cache(60.0)
-def _get_nzb_queue(host=None):
+def _get_nzb_queue(host=None, scope=None):
     """Return a list of all groups (nzbs) currently being donloaded or postprocessed."""
     url = urljoin(app.SAB_HOST, 'api')
     params = {
@@ -247,7 +248,7 @@ def _get_nzb_queue(host=None):
 
 
 @ttl_cache(60.0)
-def _get_nzb_history(host=None):
+def _get_nzb_history(host=None, scope=None):
     """Return a list of all groups (nzbs) currently in history."""
     url = urljoin(app.SAB_HOST, 'api')
 
@@ -277,13 +278,16 @@ def _get_nzb_history(host=None):
 
 def get_nzb_by_id(nzo_id):
     """Look in download queue and history for a specific nzb."""
-    nzb_active = _get_nzb_queue()
+    nzo_id = native_id(nzo_id, 'sabnzbd')
+    if not nzo_id:
+        return False
+    nzb_active = _get_nzb_queue(scope=task_prefix('sabnzbd'))
     if nzb_active and nzb_active.get('queue'):
         for nzb in nzb_active['queue']['slots']:
             if nzb['nzo_id'] == nzo_id:
                 return nzb
 
-    nzb_history = _get_nzb_history()
+    nzb_history = _get_nzb_history(scope=task_prefix('sabnzbd'))
     if nzb_history and nzb_history.get('history'):
         for nzb in nzb_history['history']['slots']:
             if nzb['nzo_id'] == nzo_id:
@@ -337,3 +341,31 @@ def get_status(nzo_id):
             client_status.resource = basename(storage)
 
     return client_status
+
+
+def remove_history(task_id):
+    """Remove an owned, completed history entry without deleting its files."""
+    if not str(task_id).startswith(task_prefix('sabnzbd')):
+        return False
+    nzo_id = native_id(task_id, 'sabnzbd')
+    if not nzo_id or not nzo_id.startswith('SABnzbd_nzo_') or ',' in nzo_id:
+        return False
+    params = {
+        'apikey': app.SAB_APIKEY, 'ma_username': app.SAB_USERNAME,
+        'ma_password': app.SAB_PASSWORD, 'output': 'json',
+        'mode': 'history', 'nzo_ids': nzo_id,
+    }
+    # Use a fresh session: submission parameters and cached status are unsuitable
+    # for a destructive operation, especially after configuration changes.
+    try:
+        with MedusaSession() as cleanup_session:
+            url = urljoin(app.SAB_HOST, 'api')
+            data = cleanup_session.get_json(url, params=params, verify=False)
+            slots = (data or {}).get('history', {}).get('slots', [])
+            if not any(slot.get('nzo_id') == nzo_id and slot.get('status') == 'Completed' for slot in slots):
+                return False
+            params.update({'name': 'delete', 'value': nzo_id, 'del_files': 0})
+            data = cleanup_session.get_json(url, params=params, verify=False)
+            return bool(data and data.get('status') is True and not data.get('error'))
+    except (ConnectionError, Timeout):
+        raise DownloadClientConnectionException('Unable to remove SABnzbd history entry') from None

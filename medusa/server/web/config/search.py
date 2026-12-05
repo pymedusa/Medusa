@@ -51,7 +51,7 @@ class ConfigSearch(Config):
                    torrent_rpcurl=None, torrent_auth_type=None, ignore_words=None, download_handler_frequency=None,
                    preferred_words=None, undesired_words=None, trackers_list=None, require_words=None,
                    ignored_subs_list=None, ignore_und_subs=None, cache_trimming=None, max_cache_age=None,
-                   torrent_seed_location=None):
+                   torrent_seed_location=None, nzb_remove_from_history=None):
         """
         Save Search related settings
         """
@@ -73,6 +73,9 @@ class ConfigSearch(Config):
 
         app.USE_NZBS = config.checkbox_to_value(use_nzbs)
         app.USE_TORRENTS = config.checkbox_to_value(use_torrents)
+
+        if nzb_remove_from_history is not None:
+            app.NZB_REMOVE_FROM_HISTORY = config.checkbox_to_value(nzb_remove_from_history)
 
         app.NZB_METHOD = nzb_method
         app.TORRENT_METHOD = torrent_method
