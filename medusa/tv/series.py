@@ -188,6 +188,8 @@ class SeriesIdentifier(Identifier):
 
         if options and options.get('lang') is not None:
             indexer_api_params['language'] = options['lang']
+        if options and options.get('dvd_order') is not None:
+            indexer_api_params['dvdorder'] = bool(options['dvd_order'])
 
         log.debug('{indexer_name}: {indexer_params!r}', {
             'indexer_name': indexerApi(self.indexer.id).name,

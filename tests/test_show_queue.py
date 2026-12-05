@@ -272,7 +272,8 @@ def test_change_indexer_keeps_old_show_when_tvdb_id_cannot_be_resolved(monkeypat
 
     monkeypatch.setattr(app, 'showList', [old_show])
     monkeypatch.setattr(app, 'USE_TRAKT', False)
-    monkeypatch.setattr(show_queue.Series, 'find_by_identifier', Mock(return_value=old_show))
+    monkeypatch.setattr(show_queue.Series, 'find_by_identifier',
+                        lambda identifier: old_show if identifier == old_show.identifier else None)
     monkeypatch.setattr(show_queue.Series, 'from_identifier', Mock(return_value=stale_show))
     monkeypatch.setattr(show_queue.ws, 'Message', Mock(return_value=Mock()))
 
