@@ -157,13 +157,27 @@ describe('ConfigProviderTorrent search timeout', () => {
         expect(await testBudget()).toBe(budget(60));
     });
 
-    it('keeps the provider list value when the server read fails', async () => {
+    it('waits for the upper bound while the saved timeout is unknown', async () => {
+        // Unsaved edit to 30 while the server keeps 180, then switch away and back.
+        await editTimeout(30);
         wrapper.destroy();
-        provider = torznabProvider(120);
+        const read = deferred();
+        get.mockReturnValueOnce(read.promise);
+        await mountEditor();
+
+        expect(provider.config.search.timeout).toBe(30);
+        expect(await testBudget()).toBe(budget(600));
+
+        read.resolve({ data: torznabProvider(180) });
+        await flush();
+        expect(await testBudget()).toBe(budget(180));
+
+        // A failed read leaves the timeout unknown.
+        wrapper.destroy();
         get.mockRejectedValueOnce(new Error('Network Error'));
         await mountEditor();
 
-        expect(await testBudget()).toBe(budget(120));
+        expect(await testBudget()).toBe(budget(600));
     });
 
     it('does not read a timeout for providers without one', async () => {
