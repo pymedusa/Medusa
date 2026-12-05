@@ -474,10 +474,10 @@ class Home(WebRoot):
             return 'Error sending Pushalot notification'
 
     @staticmethod
-    def testPushbullet(api=None):
-        result = notifiers.pushbullet_notifier.test_notify(api)
+    def testPushbullet(api=None, device=None, channel=None):
+        result = notifiers.pushbullet_notifier.test_notify(api, device, channel)
         if result.get('success'):
-            return 'Pushbullet notification succeeded. Check your device to make sure it worked'
+            return 'Pushbullet notification succeeded. Check your device or channel to make sure it worked'
         else:
             return 'Error sending Pushbullet notification: {0}'.format(result.get('error'))
 

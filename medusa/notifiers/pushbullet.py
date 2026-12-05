@@ -22,10 +22,12 @@ class Notifier(object):
         self.session = MedusaSession()
         self.url = 'https://api.pushbullet.com/v2/'
 
-    def test_notify(self, pushbullet_api):
+    def test_notify(self, pushbullet_api, pushbullet_device=None, pushbullet_channel=None):
         log.debug('Sending a test Pushbullet notification.')
         return self._sendPushbullet(
             pushbullet_api,
+            pushbullet_device=pushbullet_device,
+            pushbullet_channel=pushbullet_channel,
             event='Test',
             message='Testing Pushbullet settings from Medusa',
             force=True
@@ -85,26 +87,33 @@ class Notifier(object):
         )
 
     def _sendPushbullet(  # pylint: disable=too-many-arguments
-            self, pushbullet_api=None, pushbullet_device=None, event=None, message=None, link=None, force=False):
+            self, pushbullet_api=None, pushbullet_device=None, event=None, message=None, link=None, force=False,
+            pushbullet_channel=None):
         push_result = {'success': False, 'error': ''}
 
         if not (app.USE_PUSHBULLET or force):
             return False
 
         pushbullet_api = pushbullet_api or app.PUSHBULLET_API
-        pushbullet_device = pushbullet_device or app.PUSHBULLET_DEVICE
+        if pushbullet_device is None:
+            pushbullet_device = app.PUSHBULLET_DEVICE
+        if pushbullet_channel is None:
+            pushbullet_channel = app.PUSHBULLET_CHANNEL
+        pushbullet_channel = pushbullet_channel.strip()
 
         log.debug('Pushbullet event: {0!r}', event)
         log.debug('Pushbullet message: {0!r}', message)
-        log.debug('Pushbullet api: {0!r}', pushbullet_api)
         log.debug('Pushbullet devices: {0!r}', pushbullet_device)
 
         post_data = {
             'title': event,
             'body': message,
-            'device_iden': pushbullet_device,
             'type': 'link' if link else 'note'
         }
+        if pushbullet_channel:
+            post_data['channel_tag'] = pushbullet_channel
+        elif pushbullet_device:
+            post_data['device_iden'] = pushbullet_device
         if link:
             post_data['url'] = link
 
