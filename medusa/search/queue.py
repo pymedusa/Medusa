@@ -437,9 +437,6 @@ class ManualSearchQueueItem(generic_queue.QueueItem):
             self.success = False
             log.debug(traceback.format_exc())
 
-        # Keep a list with the 100 last executed searches
-        fifo(SEARCH_HISTORY, self, SEARCH_HISTORY_SIZE)
-
         if self.success is None:
             self.success = False
 
@@ -448,6 +445,7 @@ class ManualSearchQueueItem(generic_queue.QueueItem):
         msg.push()
 
         self.finish()
+        fifo(SEARCH_HISTORY, self.history_snapshot(), SEARCH_HISTORY_SIZE)
 
 
 class SnatchQueueItem(generic_queue.QueueItem):
@@ -636,9 +634,6 @@ class BacklogQueueItem(generic_queue.QueueItem):
                 self.success = False
                 log.debug(traceback.format_exc())
 
-        # Keep a list with the 100 last executed searches
-        fifo(SEARCH_HISTORY, self, SEARCH_HISTORY_SIZE)
-
         if self.success is None:
             self.success = False
 
@@ -646,6 +641,7 @@ class BacklogQueueItem(generic_queue.QueueItem):
         ws.Message('QueueItemUpdate', self.to_json).push()
 
         self.finish()
+        fifo(SEARCH_HISTORY, self.history_snapshot(), SEARCH_HISTORY_SIZE)
 
 
 class FailedQueueItem(generic_queue.QueueItem):
@@ -748,9 +744,6 @@ class FailedQueueItem(generic_queue.QueueItem):
             self.success = False
             log.info(traceback.format_exc())
 
-        # Keep a list with the 100 last executed searches
-        fifo(SEARCH_HISTORY, self, SEARCH_HISTORY_SIZE)
-
         if self.success is None:
             self.success = False
 
@@ -758,6 +751,7 @@ class FailedQueueItem(generic_queue.QueueItem):
         ws.Message('QueueItemUpdate', self.to_json).push()
 
         self.finish()
+        fifo(SEARCH_HISTORY, self.history_snapshot(), SEARCH_HISTORY_SIZE)
 
 
 class ProperSearchQueueItem(generic_queue.QueueItem):

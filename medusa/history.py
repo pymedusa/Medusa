@@ -121,11 +121,11 @@ def create_history_item(history_row, compact=False):
     }
 
 
-def _log_history_item(action, ep_obj, resource=None, provider=None, proper_tags='',
-                      manually_searched=False, info_hash=None, size=-1, search_result=None,
-                      part_of_batch=False):
+def _make_history_item(action, ep_obj, resource=None, provider=None, proper_tags='',
+                       manually_searched=False, info_hash=None, size=-1, search_result=None,
+                       part_of_batch=False):
     """
-    Insert a history item in DB.
+    Build the values for a history event.
 
     If search_result it passed, it will overwrite other passed named paramaters.
 
@@ -135,7 +135,7 @@ def _log_history_item(action, ep_obj, resource=None, provider=None, proper_tags=
     :param provider: provider class used
     :param search_result: SearchResult object
     """
-    log_date = datetime.datetime.today().strftime(History.date_format)
+    log_date = int(datetime.datetime.today().strftime(History.date_format))
     provider_type = None
     client_status = None
     version = ep_obj.version
@@ -163,22 +163,35 @@ def _log_history_item(action, ep_obj, resource=None, provider=None, proper_tags=
                 info_hash = search_result.nzb_id
             client_status = ClientStatusEnum.SNATCHED.value
 
-    main_db_con = db.DBConnection()
-    sql_result = main_db_con.action(
-        'INSERT INTO history '
-        '(action, date, indexer_id, showid, season, episode, quality, '
-        'resource, provider, version, proper_tags, manually_searched, '
-        'info_hash, size, provider_type, client_status, part_of_batch) '
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [action, log_date, ep_obj.series.indexer, ep_obj.series.series_id,
-         ep_obj.season, ep_obj.episode, ep_obj.quality, resource, provider,
-         version, proper_tags, manually_searched, info_hash, size,
-         provider_type, client_status, part_of_batch])
+    return {
+        'action': action, 'date': log_date, 'indexer_id': ep_obj.series.indexer,
+        'showid': ep_obj.series.series_id, 'season': ep_obj.season, 'episode': ep_obj.episode,
+        'quality': ep_obj.quality, 'resource': resource,
+        'provider': str(provider) if provider is not None else None, 'version': version,
+        'proper_tags': proper_tags, 'manually_searched': manually_searched, 'info_hash': info_hash,
+        'size': size, 'provider_type': provider_type, 'client_status': client_status,
+        'part_of_batch': part_of_batch,
+    }
 
-    # Update the history page in frontend.
-    ws.Message('historyUpdate', create_history_item(
-        main_db_con.select('SELECT * FROM history WHERE rowid = ?', [sql_result.lastrowid])[0]
-    )).push()
+
+def _write_history_items(rows):
+    """Commit history in bounded batches and publish the committed values without rereading."""
+    if not rows:
+        return
+    main_db_con = db.DBConnection()
+    for offset in range(0, len(rows), 100):
+        batch = rows[offset:offset + 100]
+        columns = tuple(batch[0])
+        sql = 'INSERT INTO history ({}) VALUES ({})'.format(
+            ', '.join(columns), ', '.join('?' for _ in columns))
+        main_db_con.mass_action([[sql, [row[column] for column in columns]] for row in batch])
+        for row in batch:
+            ws.Message('historyUpdate', create_history_item(row)).push()
+
+
+def _log_history_item(*args, **kwargs):
+    """Record and publish one history event."""
+    _write_history_items([_make_history_item(*args, **kwargs)])
 
 
 def log_snatch(search_result):
@@ -188,10 +201,11 @@ def log_snatch(search_result):
     :param search_result: search result object
     """
     part_of_batch = len(search_result.episodes) > 1
+    rows = []
     for ep_obj in search_result.episodes:
-        action = SNATCHED
         ep_obj.quality = search_result.quality
-        _log_history_item(action, ep_obj, search_result=search_result, part_of_batch=part_of_batch)
+        rows.append(_make_history_item(SNATCHED, ep_obj, search_result=search_result, part_of_batch=part_of_batch))
+    _write_history_items(rows)
 
 
 def log_download(ep_obj, filename, release_group=None):

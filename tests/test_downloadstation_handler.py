@@ -159,7 +159,7 @@ def test_explicit_missing_task(client, requests_mock, response):
 def test_errors_preserve_history(client, requests_mock, response):
     """API errors and partial responses must never look like a removed download."""
     requests_mock.get(TASK, json=response)
-    handler = object.__new__(DownloadHandler)
+    handler = DownloadHandler()
     handler._get_history_results_from_db = Mock(return_value=[{'info_hash': task_id(client)}])
     handler.save_status_to_history = Mock()
     handler._postprocess = Mock()
@@ -178,7 +178,7 @@ def test_stale_completed_history_does_not_process_active_task(client, task, requ
     """Recheck the current task state before using an older completed history row."""
     task['status'] = state
     requests_mock.get(TASK, json={'success': True, 'data': {'tasks': [task]}})
-    handler = object.__new__(DownloadHandler)
+    handler = DownloadHandler()
     handler._get_history_results_from_db = Mock(return_value=[{
         'info_hash': task_id(client), 'resource': task['title'], 'client_status': 128
     }])
@@ -291,6 +291,7 @@ def database(monkeypatch):
                        'provider_type, client_status, part_of_batch)')
     database = Mock()
     database.action.side_effect = lambda query, args: connection.execute(query, args)
+    database.mass_action.side_effect = lambda statements: [connection.execute(sql, args) for sql, args in statements]
     database.select.side_effect = lambda query, args: [dict(row) for row in connection.execute(query, args)]
     monkeypatch.setattr(history.db, 'DBConnection', Mock(return_value=database))
     monkeypatch.setattr(history, 'create_history_item', lambda row: row)
@@ -336,7 +337,7 @@ def ratio_handler(client, monkeypatch):
     monkeypatch.setattr(app, 'TORRENT_SEED_ACTION', 'pause')
     monkeypatch.setattr(app, 'TORRENT_SEED_RATIO', 0.5)
     monkeypatch.setattr('medusa.providers.get_provider_class', lambda identifier: SimpleNamespace(ratio=''))
-    handler = object.__new__(DownloadHandler)
+    handler = DownloadHandler()
     handler._get_history_results_from_db = Mock(return_value=[{'info_hash': task_id(client), 'provider': 'test'}])
     handler.save_status_to_history = Mock()
     return handler
@@ -384,7 +385,8 @@ def test_seed_ratio_flag_requires_finished_download(state, progress, finished):
     assert status.download_finished is finished
 
 
-def test_cleanup_after_switching_clients(client, database, monkeypatch):
+@pytest.mark.parametrize('batched', [False, True])
+def test_cleanup_after_switching_clients(client, database, monkeypatch, batched):
     """Only the client that can track a history ID may mark it removed."""
     foreign_id = task_id(DownloadStationAPI(HOST, 'other-user', 'test-password'))
     local_id = task_id(client)
@@ -395,11 +397,17 @@ def test_cleanup_after_switching_clients(client, database, monkeypatch):
     handler = DownloadHandler()
     qbittorrent = object.__new__(QBittorrentAPI)
     qbittorrent.get_status = Mock(return_value=None)
-    handler._clean(qbittorrent)
+    if batched:
+        handler._run_client(qbittorrent, 'torrent')
+    else:
+        handler._clean(qbittorrent)
     qbittorrent.get_status.assert_called_once_with(HASH)
 
     monkeypatch.setattr(client, 'get_status', Mock(return_value=None))
-    handler._clean(client)
+    if batched:
+        handler._run_client(client, 'torrent')
+    else:
+        handler._clean(client)
     client.get_status.assert_called_once_with(local_id)
     statuses = {row['info_hash']: row['client_status'] for row in database.select('SELECT * FROM history', [])}
     removed = ClientStatusEnum.REMOVED.value

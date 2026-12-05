@@ -842,7 +842,7 @@ class PostProcessor(object):
                     'AND season = ? '
                     'AND episode = ? '
                     'AND action IN (?, ?, ?) '
-                    'ORDER BY date DESC',
+                    'ORDER BY date DESC LIMIT 1',
                     [series_obj.indexer, series_obj.series_id,
                      season, episode] + snatched_statuses
                 )
@@ -863,7 +863,7 @@ class PostProcessor(object):
                         'AND episode = ? '
                         'AND quality = ? '
                         'AND action = ? '
-                        'ORDER BY date DESC',
+                        'ORDER BY date DESC LIMIT 1',
                         [series_obj.indexer, series_obj.series_id,
                          season, episode, quality, DOWNLOADED]
                     )
