@@ -682,9 +682,12 @@ def check_setting_float(config, cfg_name, item_name, def_val, silent=True):
 ################################################################################
 # Check_setting_str                                                            #
 ################################################################################
+def is_encrypted_setting(section, name):
+    """Return whether Medusa stores this setting using its configured encryption."""
+    return 'password' in name or (section, name) == ('General', 'git_token')
+
+
 def check_setting_str(config, cfg_name, item_name, def_val, silent=True, censor_log=False, valid_values=None, encrypted=False):
-    # For passwords you must include the word `password` in the item_name or pass `encrypted=True`
-    # and add `helpers.encrypt(ITEM_NAME, ENCRYPTION_VERSION)` in save_config()
     if not censor_log:
         censor_level = common.privacy_levels['stupid']
     else:
@@ -692,7 +695,7 @@ def check_setting_str(config, cfg_name, item_name, def_val, silent=True, censor_
 
     privacy_level = common.privacy_levels[app.PRIVACY_LEVEL]
 
-    if bool(item_name.find('password') + 1) or encrypted:
+    if is_encrypted_setting(cfg_name, item_name) or encrypted:
         encryption_version = app.ENCRYPTION_VERSION
     else:
         encryption_version = 0
