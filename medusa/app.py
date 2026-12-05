@@ -638,6 +638,10 @@ class MedusaApp(object):
         self.OPENSUBTITLES_USER = None
         self.OPENSUBTITLES_PASS = None
 
+        self.OPENSUBTITLESCOM_USER = ''
+        self.OPENSUBTITLESCOM_PASS = ''
+        self.OPENSUBTITLESCOM_APIKEY = ''
+
         self._USE_DOWNLOAD_HANDLER = False
 
         self.USE_FAILED_DOWNLOADS = False

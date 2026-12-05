@@ -48,6 +48,7 @@ from medusa.show.show import Show
 from six import binary_type, iteritems, string_types, text_type
 
 from subliminal import ProviderPool, compute_score, provider_manager, refine, save_subtitles, scan_video
+from subliminal.providers.opensubtitlescom import OpenSubtitlesComProvider
 from subliminal.score import episode_scores
 from subliminal.subtitle import get_subtitle_path
 
@@ -80,6 +81,8 @@ PROVIDER_URLS = {
     'napiprojekt': 'http://www.napiprojekt.pl',
     'opensubtitles': 'http://www.opensubtitles.org',
     'opensubtitlesvip': 'http://www.opensubtitles.org',
+    'opensubtitlescom': 'https://www.opensubtitles.com',
+    'opensubtitlescomvip': 'https://www.opensubtitles.com',
     'podnapisi': 'https://www.podnapisi.net',
     'shooter': 'http://www.shooter.cn',
     'subtitulamos': 'https://www.subtitulamos.tv',
@@ -538,7 +541,20 @@ def get_provider_pool():
                                           'password': app.OPENSUBTITLES_PASS},
                         'opensubtitlesvip': {'username': app.OPENSUBTITLES_USER,
                                              'password': app.OPENSUBTITLES_PASS}}
+    for provider in ('opensubtitlescom', 'opensubtitlescomvip'):
+        provider_configs[provider] = {
+            'username': app.OPENSUBTITLESCOM_USER,
+            'password': app.OPENSUBTITLESCOM_PASS,
+            'apikey': app.OPENSUBTITLESCOM_APIKEY or None,
+        }
     return ProviderPool(providers=enabled_service_list(), provider_configs=provider_configs)
+
+
+def reset_provider_pool(reset_opensubtitles_token=False):
+    """Apply subtitle settings immediately, discarding a previous REST account's token."""
+    if reset_opensubtitles_token:
+        OpenSubtitlesComProvider.reset_token()
+    get_provider_pool.invalidate()
 
 
 def compute_subtitle_path(subtitle, video_path, subtitles_dir):
