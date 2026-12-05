@@ -519,7 +519,7 @@ class ProcessResult(object):
                     continue
 
                 if (not app.UNPACK and any(helpers.is_rar_file(filename) for filename in filelist)
-                        and not any(helpers.is_media_file(filename) for filename in filelist)):
+                        and not any(self._is_media_file(os.path.join(dir_path, filename)) for filename in filelist)):
                     self.postpone_processing = True
                     self.postpone_any = True
                     self.log_and_output('Skipping folder with archives because unpacking is disabled: {path}',
@@ -660,7 +660,7 @@ class ProcessResult(object):
                 if not self._is_valid_folder(os.path.join(root, subfolder)):
                     return False
             for each_file in files:
-                if helpers.is_media_file(each_file) or helpers.is_rar_file(each_file):
+                if self._is_media_file(os.path.join(root, each_file)) or helpers.is_rar_file(each_file):
                     return True
             # Stop at first subdirectories if post-processing path
             if self.input_path == path and not self.resource_name:
@@ -794,7 +794,7 @@ class ProcessResult(object):
         video_files = []
         rar_files = []
         for each_file in files:
-            if self._is_media_file(each_file):
+            if self._is_media_file(os.path.join(path, each_file)):
                 video_files.append(each_file)
             elif helpers.is_rar_file(each_file):
                 rar_files.append(each_file)
@@ -804,7 +804,7 @@ class ProcessResult(object):
         if rar_files:
             rar_content = self.unrar(path, rar_files, force)
             files.extend(rar_content)
-            video_in_rar = [each_file for each_file in rar_content if self._is_media_file(each_file)]
+            video_in_rar = [each_file for each_file in rar_content if self._is_media_file(os.path.join(path, each_file))]
             video_files.extend(video_in_rar)
 
         self.log_and_output('Post-processing files: {files}', level=logging.DEBUG, **{'files': files})
