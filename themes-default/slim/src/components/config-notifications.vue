@@ -174,6 +174,25 @@
 
                             <div class="row component-group">
                                 <div class="component-group-desc col-xs-12 col-md-2">
+                                    <h3><app-link href="https://jellyfin.org">Jellyfin</app-link></h3>
+                                    <p>The free software media system.</p>
+                                </div>
+                                <div class="col-xs-12 col-md-10">
+                                    <fieldset class="component-group-list">
+                                        <config-toggle-slider v-model="notifiers.jellyfin.enabled" label="Enable" id="use_jellyfin" :explanations="['Scan Jellyfin libraries after successful post-processing.']" @change="save()" />
+                                        <div v-show="notifiers.jellyfin.enabled" id="content_use_jellyfin">
+                                            <config-textbox v-model="notifiers.jellyfin.host" label="Server URL" id="jellyfin_host" :explanations="['Include HTTPS and any base path, e.g. https://media.example.org/jellyfin.']" @change="save()" />
+                                            <config-textbox v-model="notifiers.jellyfin.apiKey" type="password" label="API key" id="jellyfin_apikey" :explanations="['Create a key in Jellyfin Dashboard > API Keys.']" @change="save()" />
+                                            <p>The connection test checks authentication without sending notifications or starting a scan.</p>
+                                            <div class="testNotification" id="testJellyfin-result" role="status">{{ jellyfinTestInfo }}</div>
+                                            <input class="btn-medusa" type="button" value="Test Jellyfin connection" id="testJellyfin" :disabled="jellyfinTesting" @click="testJellyfin">
+                                        </div>
+                                    </fieldset>
+                                </div>
+                            </div>
+
+                            <div class="row component-group">
+                                <div class="component-group-desc col-xs-12 col-md-2">
                                     <span class="icon-notifiers-nmj" title="Networked Media Jukebox" />
                                     <h3><app-link href="http://www.popcornhour.com/">NMJ</app-link></h3>
                                     <p>The Networked Media Jukebox, or NMJ, is the official media jukebox interface made available for the Popcorn Hour 200-series.</p>
@@ -1050,6 +1069,8 @@ export default {
                 { text: 'Download pilot only', value: 1 },
                 { text: 'Get whole show', value: 2 }
             ],
+            jellyfinTestInfo: 'Click below to test.',
+            jellyfinTesting: false,
             pushbulletTestInfo: 'Click below to test.',
             joinTestInfo: 'Click below to test.',
             twitterTestInfo: 'Click below to test.',
@@ -1363,6 +1384,19 @@ export default {
                 $('#testPMS-result').html(data);
                 $('#testPMS').prop('disabled', false);
             });
+        },
+        async testJellyfin() {
+            this.jellyfinTesting = true;
+            this.jellyfinTestInfo = 'Testing connection…';
+            try {
+                const { host, apiKey } = this.notifiers.jellyfin;
+                const { data } = await this.client.api.post('notifications/jellyfin/test', { host, apiKey });
+                this.jellyfinTestInfo = data.message;
+            } catch (error) {
+                this.jellyfinTestInfo = 'Unable to test Jellyfin; check the Medusa connection and try again.';
+            } finally {
+                this.jellyfinTesting = false;
+            }
         },
         testEMBY() {
             const emby = {};
