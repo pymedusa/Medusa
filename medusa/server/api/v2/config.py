@@ -53,7 +53,7 @@ from medusa.subtitles import (
     wanted_languages
 )
 
-from six import iteritems, itervalues, text_type
+from six import iteritems, itervalues, string_types, text_type
 from six.moves import map
 
 from tornado.escape import json_decode
@@ -118,9 +118,9 @@ class ConfigHandler(BaseRequestHandler):
         'recommendedShowUpdateHour': IntegerField(app, 'RECOMMENDED_SHOW_UPDATE_HOUR'),
         'indexerTimeout': IntegerField(app, 'INDEXER_TIMEOUT'),
         'indexerDefault': IntegerField(app, 'INDEXER_DEFAULT'),
-        'plexFallBack.enable': BooleanField(app, 'FALLBACK_PLEX_ENABLE'),
-        'plexFallBack.notifications': BooleanField(app, 'FALLBACK_PLEX_NOTIFICATIONS'),
-        'plexFallBack.timeout': IntegerField(app, 'FALLBACK_PLEX_TIMEOUT'),
+        'tvdb.apiVersion': IntegerField(app, 'TVDB_API_VERSION', validator=lambda value: isinstance(value, int) and value in (2, 4)),
+        'tvdb.apiKey': StringField(app, 'TVDB_V4_API_KEY'),
+        'tvdb.subscriberPin': StringField(app, 'TVDB_V4_PIN'),
         'versionNotify': BooleanField(app, 'VERSION_NOTIFY'),
         'autoUpdate': BooleanField(app, 'AUTO_UPDATE'),
         'updateFrequency': IntegerField(app, 'UPDATE_FREQUENCY'),
@@ -594,6 +594,15 @@ class ConfigHandler(BaseRequestHandler):
 
         data = json_decode(self.request.body)
 
+        tvdb_settings = data.get('tvdb') or {}
+        if isinstance(tvdb_settings, dict):
+            version = tvdb_settings.get('apiVersion', app.TVDB_API_VERSION)
+            if not isinstance(version, int) or version not in (2, 4):
+                version = app.TVDB_API_VERSION
+            key = tvdb_settings.get('apiKey', app.TVDB_V4_API_KEY)
+            if version == 4 and (not isinstance(key, string_types) or not key.strip()):
+                return self._bad_request('TheTVDB v4 requires a project API key. Enter a key or select v2.')
+
         # Refuse a configuration with no listeners
         web_interface = data.get('webInterface') or {}
         prospective_port = web_interface.get('port', app.WEB_PORT)
@@ -721,10 +730,10 @@ class DataGenerator(object):
         section_data['indexerTimeout'] = int_default(app.INDEXER_TIMEOUT, 20)
         section_data['indexerDefault'] = app.INDEXER_DEFAULT
 
-        section_data['plexFallBack'] = {}
-        section_data['plexFallBack']['enable'] = bool(app.FALLBACK_PLEX_ENABLE)
-        section_data['plexFallBack']['notifications'] = bool(app.FALLBACK_PLEX_NOTIFICATIONS)
-        section_data['plexFallBack']['timeout'] = int(app.FALLBACK_PLEX_TIMEOUT)
+        section_data['tvdb'] = {}
+        section_data['tvdb']['apiVersion'] = app.TVDB_API_VERSION
+        section_data['tvdb']['apiKey'] = app.TVDB_V4_API_KEY
+        section_data['tvdb']['subscriberPin'] = app.TVDB_V4_PIN
 
         section_data['recommended'] = {'cache': {}, 'trakt': {}}
         section_data['recommended']['cache']['shows'] = bool(app.CACHE_RECOMMENDED_SHOWS)

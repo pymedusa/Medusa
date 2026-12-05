@@ -9,6 +9,7 @@ from medusa.app import app
 from medusa.indexers.imdb.api import Imdb
 from medusa.indexers.tmdb.api import Tmdb
 from medusa.indexers.tvdbv2.api import TVDBv2
+from medusa.indexers.tvdbv4.api import TVDBv4
 from medusa.indexers.tvmaze.api import TVmaze
 from medusa.session.core import IndexerSession
 
@@ -79,7 +80,7 @@ indexerConfig = {
     INDEXER_TVDBV2: {
         'enabled': True,
         'id': INDEXER_TVDBV2,
-        'name': 'TVDBv2',
+        'name': 'TheTVDB',
         'module': TVDBv2,
         'api_params': {
             'language': 'en',
@@ -150,6 +151,20 @@ indexerConfig = {
 }
 
 
+tvdb_v4_config = dict(indexerConfig[INDEXER_TVDBV2], module=TVDBv4, base_url='https://api4.thetvdb.com/v4/', api_params={
+    'language': 'en',
+    'use_zip': True,
+    'session': IndexerSession(cache_control={'cache_etags': False}),
+})
+
+
+def get_indexer_config_by_id(indexer_id):
+    """Return configuration for the selected metadata API."""
+    if indexer_id == INDEXER_TVDBV2 and app.TVDB_API_VERSION == 4:
+        return tvdb_v4_config
+    return indexerConfig[indexer_id]
+
+
 def create_config_json(indexer):
     """Create a json (pickable) compatible dict, for using as an apiv2 resource."""
     return {
@@ -173,7 +188,7 @@ def create_config_json(indexer):
 def get_indexer_config():
     """Create a per indexer and main indexer config, used by the apiv2."""
     indexers = {
-        indexerConfig[indexer]['identifier']: create_config_json(indexerConfig[indexer]) for indexer in indexerConfig
+        indexerConfig[indexer]['identifier']: create_config_json(get_indexer_config_by_id(indexer)) for indexer in indexerConfig
     }
 
     main = {

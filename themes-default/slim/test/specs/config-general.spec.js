@@ -14,7 +14,7 @@ describe('ConfigGeneral.test.js', () => {
         localVue.use(Vuex);
         localVue.use(VueRouter);
 
-        const { state } = fixtures;
+        const state = JSON.parse(JSON.stringify(fixtures.state));
         store = new Store({
             modules: {
                 consts: {
@@ -26,6 +26,24 @@ describe('ConfigGeneral.test.js', () => {
                 }
             }
         });
+    });
+
+    it('lets users select v4 and keeps its credentials when returning to v2', async () => {
+        ConfigGeneral.beforeMount = () => {};
+        const wrapper = shallowMount(ConfigGeneral, { localVue, store });
+        expect(wrapper.find('#tvdb_v4_api_key').exists()).toBe(false);
+
+        await wrapper.find('#tvdb_api_version').setValue('4');
+        expect(store.state.config.general.tvdb.apiVersion).toBe(4);
+        expect(wrapper.find('#tvdb_v4_api_key').attributes('type')).toBe('password');
+        expect(wrapper.find('#tvdb_v4_pin').exists()).toBe(true);
+
+        store.state.config.general.tvdb.apiKey = 'test-key';
+        await wrapper.find('#tvdb_api_version').setValue('2');
+        expect(store.state.config.general.tvdb.apiVersion).toBe(2);
+        expect(wrapper.find('#tvdb_v4_api_key').exists()).toBe(false);
+        expect(store.state.config.general.tvdb.apiKey).toBe('test-key');
+        wrapper.destroy();
     });
 
     it('renders', () => {

@@ -128,17 +128,25 @@
                                         </select>
                                     </config-template>
 
-                                    <config-toggle-slider v-model="general.plexFallBack.enable" label="Enable fallback to plex" id="fallback_plex_enable">
-                                        <p>Plex provides a tvdb mirror, that can be utilized when Tvdb's api is unavailable.</p>
-                                    </config-toggle-slider>
+                                    <config-template label-for="tvdb_api_version" label="TheTVDB API version">
+                                        <select id="tvdb_api_version" v-model="general.tvdb.apiVersion" class="form-control input-sm max-input350">
+                                            <option :value="2">v2 (default)</option>
+                                            <option :value="4">v4 (requires your own key)</option>
+                                        </select>
+                                        <p>Save changes to use the selected version for all TVDB shows. Existing library IDs are preserved.</p>
+                                        <p>Medusa does not include a v4 key yet. Continue using v2, or enter your own approved project key to use v4.</p>
+                                        <p>Metadata provided by <a href="https://thetvdb.com/" target="_blank" rel="noopener noreferrer">TheTVDB</a>. Please consider adding missing information or subscribing.</p>
+                                    </config-template>
 
-                                    <config-toggle-slider v-model="general.plexFallBack.notifications" label="Enable fallback notifications" id="fallback_plex_notifications">
-                                        <p>When this settings has been enabled, you may receive frequent notifications when falling back to the plex mirror.</p>
-                                    </config-toggle-slider>
+                                    <config-textbox v-if="general.tvdb.apiVersion === 4" v-model="general.tvdb.apiKey" label="TheTVDB v4 project API key" id="tvdb_v4_api_key" type="password">
+                                        <p>Required for v4. Enter a project key approved by TheTVDB.</p>
+                                        <p>TheTVDB offers a free project license with attribution for eligible projects. A licensed project key does not require user subscriptions.</p>
+                                    </config-textbox>
 
-                                    <config-textbox-number v-model="general.plexFallBack.timeout" label="Timeout show indexer at" id="Fallback duration" :min="1" :step="1">
-                                        <p>Amount of hours after we try to revert back to the thetvdb.com api url (default:3).</p>
-                                    </config-textbox-number>
+                                    <config-textbox v-if="general.tvdb.apiVersion === 4" v-model="general.tvdb.subscriberPin" label="TheTVDB subscriber PIN (optional)" id="tvdb_v4_pin" type="password">
+                                        <p>Required for subscriber-supported project keys. Your TheTVDB subscription provides a PIN, not a project API key.</p>
+                                        <p>Leave blank for licensed keys that do not require a subscription PIN. Save changes before retrying.</p>
+                                    </config-textbox>
                                 </fieldset>
                             </div>
                         </div>

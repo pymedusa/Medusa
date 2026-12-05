@@ -100,10 +100,10 @@ def config_main(monkeypatch, app_config):
     section_data['indexerTimeout'] = int_default(app.INDEXER_TIMEOUT, 20)
     section_data['indexerDefault'] = app.INDEXER_DEFAULT
 
-    section_data['plexFallBack'] = {}
-    section_data['plexFallBack']['enable'] = bool(app.FALLBACK_PLEX_ENABLE)
-    section_data['plexFallBack']['notifications'] = bool(app.FALLBACK_PLEX_NOTIFICATIONS)
-    section_data['plexFallBack']['timeout'] = int(app.FALLBACK_PLEX_TIMEOUT)
+    section_data['tvdb'] = {}
+    section_data['tvdb']['apiVersion'] = app.TVDB_API_VERSION
+    section_data['tvdb']['apiKey'] = app.TVDB_V4_API_KEY
+    section_data['tvdb']['subscriberPin'] = app.TVDB_V4_PIN
 
     section_data['recommended'] = {'cache': {}, 'trakt': {}}
     section_data['recommended']['cache']['shows'] = bool(app.CACHE_RECOMMENDED_SHOWS)
@@ -256,6 +256,27 @@ async def test_config_patch_rejects_disabled_tcp_without_unix_socket(http_client
         await http_client.fetch(url, method='PATCH', body=json.dumps(body), **auth_headers)
 
     assert error.value.code == 400
+
+
+@pytest.mark.gen_test
+async def test_tvdb_credentials_can_be_saved_and_cleared(http_client, create_url, auth_headers, app_config, monkeypatch):
+    """Save v4 credentials through General settings and allow a licensed key without a PIN."""
+    app_config('WEB_PORT', 8081)
+    app_config('TVDB_V4_API_KEY', '')
+    app_config('TVDB_V4_PIN', '')
+    app_config('TVDB_API_VERSION', 2)
+    instance = app_config('instance', Mock())
+    monkeypatch.setattr(config_api.ws, 'Message', Mock())
+    for key, pin in [('project-key', 'subscriber-pin'), ('project-key', ''), ('', '')]:
+        settings = {'tvdb': {'apiKey': key, 'subscriberPin': pin}}
+        response = await http_client.fetch(
+            create_url('/config/main'), method='PATCH', body=json.dumps(settings), **auth_headers)
+        assert json.loads(response.body) == settings
+        assert app.TVDB_V4_API_KEY == key
+        assert app.TVDB_V4_PIN == pin
+        response = await http_client.fetch(create_url('/config/main/tvdb'), **auth_headers)
+        assert json.loads(response.body) == dict(settings['tvdb'], apiVersion=2)
+    assert instance.save_config.call_count == 3
 
 
 @pytest.mark.parametrize('settings', [{}, {'brokenProviders': ['known-broken']}])
@@ -986,3 +1007,50 @@ async def test_config_get_subtitles(http_client, create_url, auth_headers, confi
     # then
     assert response.code == 200
     assert expected == json.loads(response.body)
+
+
+@pytest.mark.gen_test
+async def test_tvdb_version_setting_validates_choices(http_client, create_url, auth_headers, app_config, monkeypatch):
+    """Persist supported versions and ignore invalid values without changing the selection."""
+    app_config('WEB_PORT', 8081)
+    app_config('TVDB_API_VERSION', 2)
+    app_config('TVDB_V4_API_KEY', '')
+    instance = app_config('instance', Mock())
+    monkeypatch.setattr(config_api.ws, 'Message', Mock())
+    for version in (4, 2):
+        body = {'tvdb': {'apiVersion': version}}
+        if version == 4:
+            body['tvdb']['apiKey'] = 'project-key'
+        response = await http_client.fetch(create_url('/config/main'), method='PATCH', body=json.dumps(body), **auth_headers)
+        assert json.loads(response.body) == body
+        assert app.TVDB_API_VERSION == version
+    for invalid in (3, '4', None, True, 4.0):
+        response = await http_client.fetch(create_url('/config/main'), method='PATCH',
+                                           body=json.dumps({'tvdb': {'apiVersion': invalid}}), **auth_headers)
+        assert json.loads(response.body) == {}
+        assert app.TVDB_API_VERSION == 2
+    assert instance.save_config.call_count == 2
+
+
+@pytest.mark.parametrize('version,key,settings', [
+    (2, '', {'apiVersion': 4}),
+    (2, '', {'apiVersion': 4, 'apiKey': '   ', 'subscriberPin': 'pin'}),
+    (4, 'project-key', {'apiKey': ''}),
+    (4, 'project-key', {'apiVersion': 3, 'apiKey': ''}),
+])
+@pytest.mark.gen_test
+async def test_tvdb_v4_requires_key_before_saving(
+        http_client, create_url, auth_headers, app_config, version, key, settings):
+    """Reject incomplete v4 configuration before applying any settings in the request."""
+    app_config('TVDB_API_VERSION', version)
+    app_config('TVDB_V4_API_KEY', key)
+    app_config('LAUNCH_BROWSER', True)
+    instance = app_config('instance', Mock())
+    with pytest.raises(HTTPError) as error:
+        await http_client.fetch(create_url('/config/main'), method='PATCH',
+                                body=json.dumps({'tvdb': settings, 'launchBrowser': False}), **auth_headers)
+    assert error.value.code == 400
+    assert app.TVDB_API_VERSION == version
+    assert app.TVDB_V4_API_KEY == key
+    assert app.LAUNCH_BROWSER
+    instance.save_config.assert_not_called()
