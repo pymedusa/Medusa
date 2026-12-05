@@ -25,6 +25,7 @@
               secretsFile = "/run/secrets/medusa.ini";
               settings = {
                 General.web_port = 9090;
+                General.root_dirs = [ "/srv/tv" "/srv/anime" ];
                 CUSTOM_PROVIDER.nested.values = [ "one" "two" ];
               };
             };

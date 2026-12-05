@@ -23,7 +23,15 @@ def normalize(value):
 def configure(destination, settings, secrets=None):
     config = ConfigObj(destination, encoding='UTF-8', interpolation=False)
     with open(settings, encoding='utf-8') as source:
-        config.merge(normalize(json.load(source)))
+        declared = json.load(source)
+    general = declared.get('General', {})
+    if 'root_dirs' in general:
+        paths = general['root_dirs']
+        if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+            raise ValueError('General.root_dirs must be a list of strings')
+        # Current Medusa uses a ConfigObj list, with the default index first.
+        general['root_dirs'] = ['0'] + paths if paths else []
+    config.merge(normalize(declared))
     if secrets:
         config.merge(ConfigObj(secrets, encoding='UTF-8', interpolation=False,
                                file_error=True))

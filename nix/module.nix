@@ -35,6 +35,8 @@ in {
         (written as 0/1) and lists. Declared keys override persisted values at each
         startup; undeclared keys remain writable through the UI. Values enter the
         world-readable Nix store; use secretsFile for credentials.
+        General.root_dirs takes a list of path strings; the first directory is
+        the default and its index is inserted automatically. An empty list clears roots.
       '';
     };
     secretsFile = lib.mkOption {
@@ -52,6 +54,12 @@ in {
     assertions = [
       { assertion = lib.hasPrefix "/" cfg.dataDir; message = "services.medusa.dataDir must be absolute."; }
       { assertion = cfg.secretsFile == null || lib.hasPrefix "/" cfg.secretsFile; message = "services.medusa.secretsFile must be absolute."; }
+      {
+        assertion = !(cfg.settings.General ? root_dirs) ||
+          (builtins.isList cfg.settings.General.root_dirs &&
+            builtins.all builtins.isString cfg.settings.General.root_dirs);
+        message = "services.medusa.settings.General.root_dirs must be a list of path strings.";
+      }
     ];
     services.medusa.settings.General = {
       auto_update = lib.mkDefault false;

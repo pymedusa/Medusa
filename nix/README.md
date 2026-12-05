@@ -27,7 +27,7 @@ services.medusa = {
     General = {
       web_port = 8081;
       web_host = "127.0.0.1";
-      root_dirs = "0|/srv/tv";
+      root_dirs = [ "/srv/tv" "/srv/anime" ];
       naming_pattern = "%SN - S%0SE%0E - %EN";
     };
     Subtitles = {
@@ -43,8 +43,13 @@ services.medusa = {
 provider sections and nested sections. Use exact section/key spelling from your
 existing file. Strings, integers, floats, booleans (serialized as `1`/`0`), and
 lists are supported. Empty strings and empty/single-element lists stay distinct;
-ConfigObj handles quoting, commas, Unicode and multiline values. Structured
-values that Medusa stores as encoded strings must still use that string format.
+ConfigObj handles quoting, commas, Unicode and multiline values.
+`General.root_dirs` takes only directory paths: the first is the default, and the
+module inserts Medusa's default-directory index automatically. Use `[]` to clear
+the roots, or omit the setting to preserve the runtime value. No `0|` prefix is
+needed; current Medusa stores the index and paths as a ConfigObj list.
+Other structured values that Medusa stores as encoded strings must still use
+that string format.
 This configures application settings, not library/database records such as shows.
 
 Startup merges existing config, then Nix settings, then the secrets INI file.

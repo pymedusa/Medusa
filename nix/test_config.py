@@ -10,6 +10,34 @@ from config import configure
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_root_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = str(Path(directory) / 'config.ini')
+            settings = Path(directory) / 'settings.json'
+            # Repeated configuration also covers changing and clearing roots.
+            for paths in [['/srv/tv'], ['/srv/tv, shows', '/srv/日本語|anime'], []]:
+                with self.subTest(paths=paths):
+                    settings.write_text(json.dumps({'General': {'root_dirs': paths}}))
+                    configure(config, settings)
+                    result = ConfigObj(config, interpolation=False, encoding='UTF-8')
+                    expected = ['0'] + paths if paths else []
+                    self.assertEqual(result['General']['root_dirs'], expected)
+                    configure(config, settings)
+                    result.reload()
+                    self.assertEqual(result['General']['root_dirs'], expected)
+                    settings.write_text('{}')
+                    configure(config, settings)
+                    result.reload()
+                    self.assertEqual(result['General']['root_dirs'], expected)
+
+            before = Path(config).read_bytes()
+            for invalid in ['0|/srv/tv', [1], [True], [None]]:
+                with self.subTest(invalid=invalid):
+                    settings.write_text(json.dumps({'General': {'root_dirs': invalid}}))
+                    with self.assertRaises(ValueError):
+                        configure(config, settings)
+                    self.assertEqual(Path(config).read_bytes(), before)
+
     def test_round_trip_and_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             config = str(Path(directory) / 'config.ini')
