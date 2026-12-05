@@ -52,6 +52,18 @@
                 :id="`${editProvider.id}_min_leech`"
             />
 
+            <config-textbox-number
+                v-if="'timeout' in editProvider.config.search"
+                v-model="editProvider.config.search.timeout"
+                label="Search read timeout (seconds)"
+                :min="30"
+                :max="600"
+                :step="1"
+                :id="`${editProvider.id}_search_timeout`"
+            >
+                <p>HTTP read timeout for Torznab search requests. Default 30; range 30–600. Use a higher value for slow indexers (for example aMuTorrent / ED2K).</p>
+            </config-textbox-number>
+
             <config-toggle-slider v-if="'confirmed' in editProvider.config" v-model="editProvider.config.confirmed" label="Confirmed downloads" :name="`${editProvider.id}_confirmed`" :id="`${editProvider.id}_confirmed`">
                 <p>only download torrents from trusted or verified uploaders ?</p>
             </config-toggle-slider>
@@ -115,7 +127,14 @@
             </config-textbox-number>
         </div>
         <button class="btn-medusa config_submitter" :disabled="saving" @click="save" style="float: left">Save Changes</button>
-        <test-provider :provider-id="editProvider.id" :provider-name="editProvider.name" />
+        <!-- Use the last saved timeout: Test for results only sends providerId and the server
+             still searches with the persisted setting until Save Changes is used. -->
+        <test-provider
+            v-if="Object.keys(editProvider).length > 0"
+            :provider-id="editProvider.id"
+            :provider-name="editProvider.name"
+            :search-timeout="testSearchTimeout"
+        />
     </div>
 </template>
 
@@ -129,6 +148,27 @@ import {
     ConfigToggleSlider
 } from '.';
 import TestProvider from './test-provider.vue';
+
+const DEFAULT_SEARCH_TIMEOUT = 30;
+// Upper bound of the server-side search timeout (TorznabProvider MAX_SEARCH_TIMEOUT).
+const MAX_SEARCH_TIMEOUT = 600;
+
+/**
+ * Check whether a provider config has a Torznab search read timeout.
+ * @param {object} config - Provider config.
+ * @returns {boolean} - True when the config has a search timeout.
+ */
+const hasSearchTimeout = config => {
+    const search = config && config.search;
+    return Boolean(search) && Object.prototype.hasOwnProperty.call(search, 'timeout');
+};
+
+/**
+ * Read the Torznab search read timeout from a provider config.
+ * @param {object} config - Provider config.
+ * @returns {number} - Timeout in seconds, or the default when the provider has none.
+ */
+const searchTimeoutOf = config => (hasSearchTimeout(config) ? config.search.timeout : DEFAULT_SEARCH_TIMEOUT);
 
 export default {
     name: 'config-provider-torrent',
@@ -149,26 +189,59 @@ export default {
     data() {
         return {
             saving: false,
-            editProvider: {}
+            editProvider: {},
+            // The shallow editProvider copy shares config with the provider prop, so form edits
+            // also change provider.config. Keep the persisted timeout as an independent value;
+            // null while it is not known from the server.
+            savedSearchTimeout: DEFAULT_SEARCH_TIMEOUT,
+            // Incremented by each accepted save, so an older server read cannot overwrite it.
+            savedSearchTimeoutVersion: 0
         };
     },
     computed: {
         ...mapState({
             client: state => state.auth.client
-        })
+        }),
+        testSearchTimeout() {
+            // Until the server confirms the saved timeout, wait for the largest one it accepts,
+            // so the client never gives up before the server.
+            const { savedSearchTimeout } = this;
+            return savedSearchTimeout === null ? MAX_SEARCH_TIMEOUT : savedSearchTimeout;
+        }
     },
     mounted() {
         const { provider } = this;
         this.editProvider = { ...provider };
+        if (hasSearchTimeout(provider.config)) {
+            // The shared config can hold an unsaved edit after a provider switch.
+            this.savedSearchTimeout = null;
+            this.loadSavedSearchTimeout();
+        }
     },
     methods: {
+        async loadSavedSearchTimeout() {
+            const { editProvider, savedSearchTimeoutVersion } = this;
+            try {
+                const { data } = await this.client.api.get(`providers/${editProvider.id}`);
+                if (savedSearchTimeoutVersion === this.savedSearchTimeoutVersion && hasSearchTimeout(data && data.config)) {
+                    this.savedSearchTimeout = data.config.search.timeout;
+                }
+            } catch (error) {
+                // Keep the timeout unknown: the test then waits for the upper bound.
+            }
+        },
         async save() {
             const { editProvider } = this;
+            // Read before the request: edits made while it is pending are not part of this save.
+            const sentSearchTimeout = searchTimeoutOf(editProvider.config);
             // Disable the save button until we're done.
             this.saving = true;
 
             try {
                 await this.client.api.patch(`providers/${editProvider.id}`, editProvider.config);
+                // The server accepted this value; test-provider applies the same 30-600 bounds.
+                this.savedSearchTimeoutVersion += 1;
+                this.savedSearchTimeout = sentSearchTimeout;
                 this.$snotify.success(
                     `Saved provider ${editProvider.name}`,
                     'Saved',

@@ -1051,13 +1051,15 @@ class ProcessResult(object):
                                     ' already been processed, skipping: {video_file}', level=logging.DEBUG, **{'video_file': video_file})
                 return True
 
-    def _check_names(self, names, *, directory=None):
+    def _check_names(self, names, *, directory=None, report=True):
         """Report the first unencodable name, including its directory when supplied."""
         try:
             for name in names:
                 if name is not None:
                     os.fsdecode(name).encode('utf-8')
         except UnicodeEncodeError as error:
+            if not report:
+                return False
             name = error.object
             if directory is not None:
                 name = os.path.join(os.fsdecode(directory), name)
@@ -1083,16 +1085,16 @@ class ProcessResult(object):
             if self._check_names((path,)):
                 yield name, path
 
-    def _can_clean_up(self, path, *, recursive, resource_name=None):
+    def _can_clean_up(self, path, *, recursive, resource_name=None, report=True):
         """Protect names that cleanup could remove before processing visits them."""
         if self._invalid_names:
             return False
         if not recursive:
             return True
-        if not self._check_names((path, resource_name)):
+        if not self._check_names((path, resource_name), report=report):
             return False
         for root, dirs, files in os.walk(path):
-            if not self._check_names(chain(dirs, files), directory=root):
+            if not self._check_names(chain(dirs, files), directory=root, report=report):
                 return False
         return True
 
@@ -1207,11 +1209,15 @@ class ProcessResult(object):
         if self._input_is_file:
             # A failed direct file must not expand cleanup to its containing folder.
             path = self.input_path
-        if not self._can_clean_up(path, recursive=True, resource_name=resource_name):
-            return
         resource_name = resource_name or self.resource_name
         if not resource_name and self._input_is_file:
             resource_name = os.path.basename(path)
+
+        # Known episode metadata is enough to schedule a retry. Otherwise require a
+        # usable release name, and skip when processing already found unencodable names.
+        # Recursive cleanup checks must not block retry scheduling.
+        if not self.episodes and (self._invalid_names or not self._check_names((resource_name,))):
+            return
 
         try:
             processor = failed_processor.FailedProcessor(
@@ -1228,9 +1234,11 @@ class ProcessResult(object):
         if processor:
             self._output.append(processor.output)
 
+        # Apply the recursive cleanup guard only before deletion.
         if app.DELETE_FAILED and failure_handled:
-            if self.delete_folder(path, check_empty=False):
-                self.log_and_output('Deleted folder: {path}', level=logging.DEBUG, **{'path': path})
+            if self._can_clean_up(path, recursive=True, resource_name=resource_name, report=False):
+                if self.delete_folder(path, check_empty=False):
+                    self.log_and_output('Deleted folder: {path}', level=logging.DEBUG, **{'path': path})
 
         if failure_handled:
             self.log_and_output('Failed Download Processing succeeded: {resource}, {path}', **{'resource': self.resource_name, 'path': path})

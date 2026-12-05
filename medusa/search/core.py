@@ -44,6 +44,7 @@ from medusa.helper.common import (
 )
 from medusa.helper.exceptions import (
     AuthException,
+    ProviderSearchTimeout,
     ex,
 )
 from medusa.helpers import chmod_as_parent
@@ -742,6 +743,18 @@ def search_providers(series_obj, episodes, forced_search=False, down_cur_quality
 
             except AuthException as error:
                 log.error(u'Authentication error: {0!r}', error)
+                break
+            except ProviderSearchTimeout as error:
+                log.warning('Search timed out for {0} (read timeout: {1}s)', cur_provider.name,
+                            getattr(cur_provider, 'search_timeout', None))
+                # Keep matches from completed queries in this pass; stop further queries.
+                # Manual searches cache them from search_results below, like a completed pass.
+                search_results = error.results
+                if search_results:
+                    found_results = list_results_for_provider(search_results, found_results, cur_provider)
+                    multi_results, single_results = collect_candidates(
+                        found_results, cur_provider, multi_results, single_results
+                    )
                 break
 
             if not needed_eps and found_results:

@@ -44,6 +44,19 @@ class ApplicationException(Exception):
     """
 
 
+class ProviderSearchTimeout(ApplicationException):
+    """The provider did not return a search response within its HTTP read timeout.
+
+    ``results`` holds matches already collected from completed queries in the
+    same provider pass. Callers should keep those matches and stop further
+    queries for that provider.
+    """
+
+    def __init__(self, message='Provider search timed out', results=None):
+        super(ProviderSearchTimeout, self).__init__(message)
+        self.results = [] if results is None else results
+
+
 class AuthException(ApplicationException):
     """
     Authentication information is incorrect
