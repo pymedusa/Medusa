@@ -230,11 +230,11 @@ class Home(WebRoot):
 
     @staticmethod
     def testKODI(host=None, username=None, password=None):
-        host = config.clean_hosts(host)
+        host = config.convert_csv_string_to_list(host, trim=True)
         final_result = ''
         for curHost in [x.strip() for x in host if x.strip()]:
             cur_result = notifiers.kodi_notifier.test_notify(unquote_plus(curHost), username, password)
-            if len(cur_result.split(':')) > 2 and 'OK' in cur_result.split(':')[2]:
+            if cur_result.endswith(':OK'):
                 final_result += 'Test KODI notice sent successfully to {host}<br>\n'.format(host=unquote_plus(curHost))
             else:
                 final_result += 'Test KODI notice failed to {host}<br>\n'.format(host=unquote_plus(curHost))

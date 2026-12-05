@@ -6,7 +6,7 @@ from __future__ import unicode_literals
 import logging
 from builtins import object
 
-from medusa import app, common
+from medusa import app, common, config
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
 
@@ -60,12 +60,17 @@ class Notifier(object):
         }
         result = self._send_to_kodi(check_command, host, username, password, dest_app)
 
-        if result and 'error' not in result:
-            if isinstance(result['result']['version'], dict):
-                return result['result']['version'].get('major')
-            return result['result']['version']
-        else:
+        if not isinstance(result, dict) or 'error' in result:
             return False
+        payload = result.get('result')
+        if not isinstance(payload, dict):
+            return False
+        version = payload.get('version')
+        if isinstance(version, dict):
+            version = version.get('major')
+        if isinstance(version, int) and not isinstance(version, bool) and version > 0:
+            return version
+        return False
 
     def _notify_kodi(self, title, message, host=None, username=None, password=None,
                      force=False, dest_app='KODI'):
@@ -201,7 +206,7 @@ class Notifier(object):
 
         log.debug(u'{0} JSON command: {1}', dest_app, command)
 
-        url = 'http://%s/jsonrpc' % host
+        url = config.clean_url(host).rstrip('/') + '/jsonrpc'
         try:
 
             # if we have a password, use authentication
