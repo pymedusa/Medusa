@@ -20,7 +20,7 @@ def _encode(value):
 
 
 def _movie(row):
-    if row is None:
+    if not row:
         raise KeyError('Movie does not exist')
     metadata = json.loads(row['metadata'])
     metadata['releases'] = tuple(ReleaseDate(**release) for release in metadata['releases'])

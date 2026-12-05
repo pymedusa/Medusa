@@ -182,6 +182,12 @@ def test_failed_history_write_rolls_back_add_then_allows_retry(repository):
     assert len(repository.history(movie.id)) == 1
 
 
+def test_missing_movie_read_raises_key_error(repository):
+    """DBConnection returns an empty list for absent rows, which is still not found."""
+    with pytest.raises(KeyError, match='Movie does not exist'):
+        repository.get('missing-movie')
+
+
 @pytest.mark.parametrize('kwargs', [{'tmdb_id': True}, {'tmdb_id': 0}, {'year': 0}, {'imdb_id': 'tv123'}, {'title': ''}])
 def test_invalid_metadata_is_rejected(kwargs):
     """Invalid identities and unknown years are not coerced into valid records."""
