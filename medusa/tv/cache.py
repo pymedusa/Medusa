@@ -4,7 +4,6 @@
 
 from __future__ import unicode_literals
 
-import itertools
 import logging
 import traceback
 from builtins import object
@@ -101,6 +100,11 @@ class CacheDBConnection(db.DBConnection):
                 # add columns to table if missing
                 if not self.hasColumn(provider_id, column):
                     self.addColumn(provider_id, column, data_type, default)
+
+            self.action(
+                'CREATE INDEX IF NOT EXISTS [idx_show_season_{name}] '
+                'ON [{name}] (indexer, indexerid, season)'.format(name=provider_id)
+            )
 
         except Exception as error:
             msg = 'table [{name}] already exists'.format(name=provider_id)
@@ -441,26 +445,23 @@ class Cache(object):
             size = search_result.size
             pubdate = search_result.pubdate
 
-            # Resolve duplicates when the batch is written, including results queued
-            # before either writer has committed. Preserve the original date_added.
-            log.debug('Caching item: {0} for provider: {1} with url: {2}', name, self.provider_id, url)
+            # The provider table has a unique identifier index. Resolve existing
+            # releases in the write transaction instead of querying each first.
+            # Keep the original arrival time when refreshing a cached release.
+            columns = ('identifier', 'name', 'season', 'episodes', 'indexerid', 'url',
+                       'time', 'quality', 'release_group', 'version', 'seeders', 'leechers',
+                       'size', 'pubdate', 'proper_tags', 'date_added', 'indexer')
+            values = [identifier, name, season, episode_text, parsed_result.series.series_id,
+                      url, cur_timestamp, quality, release_group, version, seeders, leechers,
+                      size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
+            updates = ', '.join(f'{column}=excluded.{column}' for column in columns
+                                if column not in ('identifier', 'date_added'))
             return [
-                'INSERT INTO [{name}] '
-                '   (identifier, name, season, episodes, indexerid, url, time, quality, '
-                '    release_group, version, seeders, leechers, size, pubdate, '
-                '    proper_tags, date_added, indexer) '
-                'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) '
-                'ON CONFLICT(identifier) DO UPDATE SET '
-                '    name=excluded.name, season=excluded.season, episodes=excluded.episodes, '
-                '    indexerid=excluded.indexerid, indexer=excluded.indexer, url=excluded.url, '
-                '    time=excluded.time, quality=excluded.quality, release_group=excluded.release_group, '
-                '    version=excluded.version, seeders=excluded.seeders, leechers=excluded.leechers, '
-                '    size=excluded.size, pubdate=excluded.pubdate, proper_tags=excluded.proper_tags'.format(
-                    name=self.provider_id
-                ),
-                [identifier, name, season, episode_text, parsed_result.series.series_id, url,
-                 cur_timestamp, quality, release_group, version,
-                 seeders, leechers, size, pubdate, proper_tags, cur_timestamp, parsed_result.series.indexer]
+                'INSERT INTO [{name}] ({columns}) VALUES ({placeholders}) '
+                'ON CONFLICT(identifier) DO UPDATE SET {updates}'.format(
+                    name=self.provider_id, columns=', '.join(columns),
+                    placeholders=', '.join('?' for _ in columns), updates=updates),
+                values,
             ]
 
     def item_in_cache(self, identifier):
@@ -540,62 +541,28 @@ class Cache(object):
         :return list of SearchResult objects.
         """
         cache_results = defaultdict(list)
-        results = []
-
         cache_db_con = self._get_db()
         if not episodes:
             sql_results = cache_db_con.select(
                 'SELECT * FROM [{name}]'.format(name=self.provider_id))
-        elif not isinstance(episodes, list):
-            sql_results = cache_db_con.select(
-                'SELECT * FROM [{name}] '
-                'WHERE indexer = ? AND '
-                'indexerid = ? AND '
-                'season = ? AND '
-                'episodes LIKE ?'.format(name=self.provider_id),
-                [episodes.series.indexer, episodes.series.series_id, episodes.season,
-                 '%|{0}|%'.format(episodes.episode)]
-            )
         else:
-            for ep_obj in episodes:
-                results.append([
-                    'SELECT * FROM [{name}] '
-                    'WHERE indexer = ? AND '
-                    'indexerid = ? AND '
-                    'season = ? AND '
-                    'episodes LIKE ?'.format(
-                        name=self.provider_id
-                    ),
-                    [ep_obj.series.indexer, ep_obj.series.series_id, ep_obj.season,
-                     '%|{0}|%'.format(ep_obj.episode)]]
-                )
+            # A season's multi-episode releases used to be fetched once per matching
+            # episode and only deduplicated after constructing SearchResult objects.
+            requested = defaultdict(set)
+            for episode in episodes if isinstance(episodes, list) else [episodes]:
+                key = (episode.series.indexer, episode.series.series_id, episode.season)
+                requested[key].add(str(episode.episode))
 
-            if len(episodes) > 1:
-                results.append([
-                    'SELECT * FROM [{name}] '
-                    'WHERE indexer = ? AND '
-                    'indexerid = ? AND '
-                    'season = ? AND '
-                    'episodes == "||"'.format(
-                        name=self.provider_id
-                    ),
-                    [ep_obj.series.indexer, ep_obj.series.series_id, ep_obj.season]
-                ])
-
-            if results:
-                # Only execute the query if we have results
-                sql_results = cache_db_con.mass_action(results, fetchall=True)
-                sql_results = list(itertools.chain(*sql_results))
-            else:
-                sql_results = []
-                log.debug(
-                    '{id}: No cached results in {provider} for series {show_name!r} episode {ep}', {
-                        'id': episodes[0].series.series_id,
-                        'provider': self.provider.name,
-                        'show_name': episodes[0].series.name,
-                        'ep': episode_num(episodes[0].season, episodes[0].episode),
-                    }
-                )
+            sql_results = []
+            include_packs = isinstance(episodes, list) and len(episodes) > 1
+            for key, numbers in requested.items():
+                rows = cache_db_con.select(
+                    'SELECT * FROM [{name}] WHERE indexer = ? AND indexerid = ? '
+                    'AND season = ?'.format(name=self.provider_id), key)
+                for row in rows:
+                    encoded = row['episodes'] or ''
+                    if (include_packs and encoded == '||') or numbers.intersection(encoded.split('|')):
+                        sql_results.append(row)
 
         # for each cache entry
         for cur_result in sql_results:

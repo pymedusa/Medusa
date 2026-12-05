@@ -14,7 +14,7 @@ from github.Issue import Issue
 from github.MainClass import Github
 from github.Organization import Organization
 from github.Repository import Repository
-from medusa import app, cache
+from medusa import app, cache, db
 from medusa.common import SD
 from medusa.helper.common import dateTimeFormat
 from medusa.indexers.config import INDEXER_TVDBV2
@@ -22,6 +22,8 @@ from medusa.logger import CensoredFormatter, ContextFilter, FORMATTER_PATTERN, i
 from medusa.logger import read_loglines as logger_read_loglines
 from medusa.providers.generic_provider import GenericProvider
 from medusa.tv import Episode, Series
+from medusa.tv import cache as tv_cache
+from medusa.tv.cache import CacheDBConnection
 from medusa.updater.version_checker import CheckVersion
 from mock.mock import Mock
 import pytest
@@ -33,6 +35,18 @@ from subliminal.video import Video
 import yaml
 from yaml.constructor import ConstructorError
 from yaml.nodes import MappingNode, SequenceNode
+
+
+# Capture production classes before legacy test modules install global doubles.
+_REAL_DB_CONNECTION = db.DBConnection
+_REAL_CACHE_CONNECTION = CacheDBConnection
+
+
+@pytest.fixture
+def real_database_classes(monkeypatch):
+    """Opt database regressions out of legacy collection-time replacements."""
+    monkeypatch.setattr(db, 'DBConnection', _REAL_DB_CONNECTION)
+    monkeypatch.setattr(tv_cache, 'CacheDBConnection', _REAL_CACHE_CONNECTION)
 
 
 def pytest_collection_modifyitems(config, items):
