@@ -98,6 +98,11 @@ It is merged into a mode-0600 config in the service data directory. Values in
 `settings` are public in the Nix store. A missing secrets file prevents startup.
 After rotating secrets at the same path, restart `medusa.service`.
 
+Supply passwords and `General.git_token` as plaintext in the runtime credential
+files. When Medusa's configuration encryption is enabled, the service encodes
+those settings before writing `config.ini`. Changing the encryption key or
+turning encryption on or off also converts passwords already saved through the UI.
+
 The service defaults to user/group `medusa` and `/var/lib/medusa`. Override
 `dataDir`, `user`, `group`, `package` and `extraArgs` as needed. Custom users and
 groups must already be declared in NixOS. Give the service account access to

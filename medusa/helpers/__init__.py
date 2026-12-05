@@ -874,14 +874,15 @@ def check_url(url):
         return None
 
 
-def encrypt(data, encryption_version=0, _decrypt=False):
+def encrypt(data, encryption_version=0, _decrypt=False, *, key=None):
     # Version 0: Plain text
     if encryption_version == 0:
         return data
 
     # Simple XOR encryption, Base64 encoded
     # Version 2: app.ENCRYPTION_SECRET
-    key = app.ENCRYPTION_SECRET
+    if key is None:
+        key = app.ENCRYPTION_SECRET
     if _decrypt:
         data = ensure_text(base64.decodebytes(ensure_binary(data)))
         return ''.join(chr(ord(x) ^ ord(y)) for (x, y) in zip(data, cycle(key)))
@@ -890,8 +891,8 @@ def encrypt(data, encryption_version=0, _decrypt=False):
         return ensure_text(base64.encodebytes(ensure_binary(data))).strip()
 
 
-def decrypt(data, encryption_version=0):
-    return encrypt(data, encryption_version, _decrypt=True)
+def decrypt(data, encryption_version=0, *, key=None):
+    return encrypt(data, encryption_version, _decrypt=True, key=key)
 
 
 def full_sanitize_scene_name(name):

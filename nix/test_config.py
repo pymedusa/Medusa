@@ -5,12 +5,58 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from configobj import ConfigObj
 from config import configure
+from configobj import ConfigObj
+from medusa import app
+from medusa.config import check_setting_str
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_password_read_by_medusa_after_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = str(Path(directory) / 'config.ini')
+            settings = Path(directory) / 'settings.json'
+            path = '/run/secrets/web-password'
+            credential = Path(directory) / ('secret-' + hashlib.sha256(path.encode()).hexdigest())
+            settings.write_text(json.dumps({'General': {'web_password': {'_secret': path}}}))
+            Path(config).write_text('[General]\nencryption_version = 2\nencryption_secret = test-key\n')
+            for password in ['first-password', 'rotated-password']:
+                credential.write_text(password + '\n')
+                configure(config, settings, credentials_directory=directory)
+                result = ConfigObj(config, encoding='UTF-8')
+                with patch.object(app, 'ENCRYPTION_VERSION', 2), patch.object(app, 'ENCRYPTION_SECRET', 'test-key'):
+                    self.assertEqual(check_setting_str(result, 'General', 'web_password', ''), password)
+                self.assertNotIn(password, Path(config).read_text())
+
+    def test_encryption_changes_preserve_undeclared_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = str(Path(directory) / 'config.ini')
+            settings = Path(directory) / 'settings.json'
+            secrets = Path(directory) / 'secrets.ini'
+            secrets.write_text('[General]\ngit_token = from-ini\n')
+            settings.write_text(json.dumps({
+                'General': {'encryption_version': 2, 'git_token': 'from-settings', 'api_key': 'api-key'},
+                'SABnzbd': {'sab_password': 'from-ui'},
+            }))
+            configure(config, settings, str(secrets))
+            for overrides in [None, {}, {'encryption_secret': 'new-key'}, {'encryption_version': 0}]:
+                with self.subTest(overrides=overrides):
+                    if overrides is not None:
+                        settings.write_text(json.dumps({'General': overrides}))
+                        configure(config, settings)
+                    result = ConfigObj(config, encoding='UTF-8')
+                    version = int(result['General']['encryption_version'])
+                    key = result['General']['encryption_secret']
+                    self.assertTrue(key)
+                    self.assertEqual(result['General']['api_key'], 'api-key')
+                    with patch.object(app, 'ENCRYPTION_VERSION', version), patch.object(app, 'ENCRYPTION_SECRET', key):
+                        for section, name, expected in [('General', 'git_token', 'from-ini'),
+                                                        ('SABnzbd', 'sab_password', 'from-ui')]:
+                            self.assertEqual(check_setting_str(result, section, name, ''), expected)
+                            self.assertEqual(result[section][name] == expected, version == 0)
+
     def test_secret_references(self):
         with tempfile.TemporaryDirectory() as directory:
             config = str(Path(directory) / 'config.ini')

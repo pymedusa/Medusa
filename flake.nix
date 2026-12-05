@@ -1,6 +1,6 @@
 {
   description = "Medusa video library manager and NixOS service";
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   outputs = { self, nixpkgs }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -38,7 +38,7 @@
           } ];
         }).config.systemd.units."medusa.service".unit;
         configuration = pkgs.runCommand "medusa-configuration-tests" { nativeBuildInputs = [ pkgs.python311 ]; } ''
-          export PYTHONPATH=${./ext}:${./nix}
+          export PYTHONPATH=${./nix}:${self.packages.${system}.medusa}/share/medusa
           python ${./nix/test_config.py}
           touch $out
         '';

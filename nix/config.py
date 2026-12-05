@@ -5,6 +5,9 @@ import os
 import sys
 import tempfile
 
+from medusa.config import is_encrypted_setting
+from medusa.helpers import decrypt, encrypt, generate_cookie_secret
+
 from configobj import ConfigObj, ConfigObjError
 
 
@@ -30,6 +33,37 @@ def normalize(value, credentials_directory=None):
     raise ValueError('Settings must be strings, numbers, booleans, lists or sections')
 
 
+def merge_settings(config, overrides):
+    """Encode managed passwords and preserve existing ones if the key changes."""
+    previous = config.get('General', {})
+    old_version = int(previous.get('encryption_version', 0))
+    old_key = previous.get('encryption_secret')
+    config.merge(overrides)
+    general = config.get('General', {})
+    version = int(general.get('encryption_version', 0))
+    if not (old_version or version):
+        return
+    if version and 'encryption_secret' not in general:
+        general['encryption_secret'] = generate_cookie_secret()
+    key = general.get('encryption_secret')
+    if version and not key:
+        raise ValueError('Medusa encryption requires a non-empty encryption_secret')
+
+    for section in config.sections:
+        for name in config[section].scalars:
+            if not is_encrypted_setting(section, name):
+                continue
+            value = config[section][name]
+            # Overrides contain plaintext. Values from config.ini still use the old key and version.
+            if name not in overrides.get(section, {}):
+                if (old_version, old_key) == (version, key):
+                    continue
+                if old_version and not old_key:
+                    raise ValueError('Cannot migrate a Medusa password without its previous encryption_secret')
+                value = decrypt(value, old_version, key=old_key)
+            config[section][name] = encrypt(value, version, key=key)
+
+
 def configure(destination, settings, secrets=None, credentials_directory=None):
     config = ConfigObj(destination, encoding='UTF-8', interpolation=False)
     with open(settings, encoding='utf-8') as source:
@@ -41,10 +75,10 @@ def configure(destination, settings, secrets=None, credentials_directory=None):
             raise ValueError('General.root_dirs must be a list of strings')
         # Current Medusa uses a ConfigObj list, with the default index first.
         general['root_dirs'] = ['0'] + paths if paths else []
-    config.merge(normalize(declared, credentials_directory))
+    overrides = ConfigObj(normalize(declared, credentials_directory), interpolation=False)
     if secrets:
-        config.merge(ConfigObj(secrets, encoding='UTF-8', interpolation=False,
-                               file_error=True))
+        overrides.merge(ConfigObj(secrets, encoding='UTF-8', interpolation=False, file_error=True))
+    merge_settings(config, overrides)
     # Atomic replacement preserves the old configuration if serialization fails.
     fd, temporary = tempfile.mkstemp(dir=os.path.dirname(destination))
     try:
