@@ -15,14 +15,15 @@ const deferred = () => {
 // Test for results waits for the 30s connect allowance, the read timeout and a 15s margin.
 const budget = seconds => ((30 + seconds) * 1000) + 15000;
 
-const torznabProvider = () => ({
+// Shape of GET providers/<id> (TorznabProvider.to_json) as used by the editor.
+const torznabProvider = (timeout = 180) => ({
     id: 'indexer',
     name: 'Indexer',
     subType: 'torznab',
     config: {
         cookies: { enabled: false },
         search: {
-            timeout: 180,
+            timeout,
             mode: 'eponly',
             fallback: false,
             daily: { enabled: true },
@@ -35,7 +36,9 @@ const torznabProvider = () => ({
 
 describe('ConfigProviderTorrent search timeout', () => {
     let localVue;
+    let store;
     let provider;
+    let get;
     let patch;
     let post;
     let wrapper;
@@ -43,6 +46,17 @@ describe('ConfigProviderTorrent search timeout', () => {
     const flush = async () => {
         await new Promise(resolve => setTimeout(resolve));
         await localVue.nextTick();
+    };
+
+    const mountEditor = async () => {
+        wrapper = mount(ConfigProviderTorrent, {
+            localVue,
+            store,
+            propsData: { provider },
+            mocks: { $snotify: { success: jest.fn(), error: jest.fn() } },
+            stubs: ['app-link', 'config-template', 'config-textbox', 'config-toggle-slider', 'state-switch']
+        });
+        await flush();
     };
 
     const editTimeout = async seconds => {
@@ -65,22 +79,16 @@ describe('ConfigProviderTorrent search timeout', () => {
         localVue = createLocalVue();
         localVue.use(Vuex);
         provider = torznabProvider();
+        get = jest.fn().mockImplementation(() => Promise.resolve({ data: torznabProvider() }));
         patch = jest.fn();
         post = jest.fn().mockResolvedValue({ data: 'Indexer returned 1 results' });
-        const store = new Store({
+        store = new Store({
             state: {
-                auth: { client: { api: { patch, post } } },
+                auth: { client: { api: { get, patch, post } } },
                 config: { layout: { themeName: 'dark' } }
             }
         });
-        wrapper = mount(ConfigProviderTorrent, {
-            localVue,
-            store,
-            propsData: { provider },
-            mocks: { $snotify: { success: jest.fn(), error: jest.fn() } },
-            stubs: ['app-link', 'config-template', 'config-textbox', 'config-toggle-slider', 'state-switch']
-        });
-        await flush();
+        await mountEditor();
     });
 
     afterEach(() => {
@@ -93,6 +101,19 @@ describe('ConfigProviderTorrent search timeout', () => {
         // The shallow edit copy shares config with the prop; the saved value must not follow it.
         expect(provider.config.search.timeout).toBe(30);
         expect(await testBudget()).toBe(budget(180));
+    });
+
+    it('reloads the saved timeout after switching away and back', async () => {
+        await editTimeout(30);
+        wrapper.destroy();
+
+        // The unsaved edit is still in the shared provider config when the editor is mounted again.
+        get.mockClear();
+        await mountEditor();
+
+        expect(provider.config.search.timeout).toBe(30);
+        expect(await testBudget()).toBe(budget(180));
+        expect(get).toHaveBeenCalledWith('providers/indexer');
     });
 
     it('uses a timeout only after the server accepted it', async () => {
@@ -118,5 +139,41 @@ describe('ConfigProviderTorrent search timeout', () => {
 
         await editTimeout(30);
         expect(await testBudget()).toBe(budget(60));
+    });
+
+    it('ignores a server read that is older than an accepted save', async () => {
+        wrapper.destroy();
+        const read = deferred();
+        get.mockReturnValueOnce(read.promise);
+        await mountEditor();
+
+        await editTimeout(60);
+        patch.mockResolvedValueOnce({ data: {} });
+        await save();
+        await flush();
+        read.resolve({ data: torznabProvider(180) });
+        await flush();
+
+        expect(await testBudget()).toBe(budget(60));
+    });
+
+    it('keeps the provider list value when the server read fails', async () => {
+        wrapper.destroy();
+        provider = torznabProvider(120);
+        get.mockRejectedValueOnce(new Error('Network Error'));
+        await mountEditor();
+
+        expect(await testBudget()).toBe(budget(120));
+    });
+
+    it('does not read a timeout for providers without one', async () => {
+        wrapper.destroy();
+        provider = torznabProvider();
+        delete provider.config.search.timeout;
+        get.mockClear();
+        await mountEditor();
+
+        expect(get).not.toHaveBeenCalled();
+        expect(await testBudget()).toBe(budget(30));
     });
 });

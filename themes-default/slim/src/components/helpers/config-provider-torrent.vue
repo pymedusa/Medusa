@@ -152,14 +152,21 @@ import TestProvider from './test-provider.vue';
 const DEFAULT_SEARCH_TIMEOUT = 30;
 
 /**
+ * Check whether a provider config has a Torznab search read timeout.
+ * @param {object} config - Provider config.
+ * @returns {boolean} - True when the config has a search timeout.
+ */
+const hasSearchTimeout = config => {
+    const search = config && config.search;
+    return Boolean(search) && Object.prototype.hasOwnProperty.call(search, 'timeout');
+};
+
+/**
  * Read the Torznab search read timeout from a provider config.
  * @param {object} config - Provider config.
  * @returns {number} - Timeout in seconds, or the default when the provider has none.
  */
-const searchTimeoutOf = config => {
-    const search = config && config.search;
-    return search && Object.prototype.hasOwnProperty.call(search, 'timeout') ? search.timeout : DEFAULT_SEARCH_TIMEOUT;
-};
+const searchTimeoutOf = config => (hasSearchTimeout(config) ? config.search.timeout : DEFAULT_SEARCH_TIMEOUT);
 
 export default {
     name: 'config-provider-torrent',
@@ -183,7 +190,9 @@ export default {
             editProvider: {},
             // The shallow editProvider copy shares config with the provider prop, so form edits
             // also change provider.config. Keep the persisted timeout as an independent value.
-            savedSearchTimeout: DEFAULT_SEARCH_TIMEOUT
+            savedSearchTimeout: DEFAULT_SEARCH_TIMEOUT,
+            // Incremented by each accepted save, so an older server read cannot overwrite it.
+            savedSearchTimeoutVersion: 0
         };
     },
     computed: {
@@ -195,8 +204,26 @@ export default {
         const { provider } = this;
         this.savedSearchTimeout = searchTimeoutOf(provider.config);
         this.editProvider = { ...provider };
+        this.loadSavedSearchTimeout();
     },
     methods: {
+        async loadSavedSearchTimeout() {
+            const { editProvider, savedSearchTimeoutVersion } = this;
+            if (!hasSearchTimeout(editProvider.config)) {
+                return;
+            }
+
+            // An unsaved edit survives a provider switch in the shared config,
+            // so read the persisted value from the server.
+            try {
+                const { data } = await this.client.api.get(`providers/${editProvider.id}`);
+                if (savedSearchTimeoutVersion === this.savedSearchTimeoutVersion && hasSearchTimeout(data && data.config)) {
+                    this.savedSearchTimeout = data.config.search.timeout;
+                }
+            } catch (error) {
+                // Keep the value from the provider list.
+            }
+        },
         async save() {
             const { editProvider } = this;
             // Read before the request: edits made while it is pending are not part of this save.
@@ -207,6 +234,7 @@ export default {
             try {
                 await this.client.api.patch(`providers/${editProvider.id}`, editProvider.config);
                 // The server accepted this value; test-provider applies the same 30-600 bounds.
+                this.savedSearchTimeoutVersion += 1;
                 this.savedSearchTimeout = sentSearchTimeout;
                 this.$snotify.success(
                     `Saved provider ${editProvider.name}`,
