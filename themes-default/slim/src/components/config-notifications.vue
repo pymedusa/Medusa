@@ -710,6 +710,37 @@
 
                             <div class="row component-group">
                                 <div class="component-group-desc col-xs-12 col-md-2">
+                                    <h3><app-link href="https://signal.org/">Signal</app-link></h3>
+                                    <p>Send messages using <app-link href="https://github.com/AsamK/signal-cli">signal-cli</app-link>. Install it and register or link an account as the user running Medusa before enabling notifications.</p>
+                                </div>
+                                <div class="col-xs-12 col-md-10">
+                                    <fieldset class="component-group-list">
+                                        <!-- All form components here for signal client -->
+                                        <config-toggle-slider v-model="notifiers.signal.enabled" label="Enable" id="use_signal" :explanations="['Send Signal notifications?']" @change="save()" />
+                                        <div v-show="notifiers.signal.enabled" id="content-use-signal-client"> <!-- show based on notifiers.signal.enabled -->
+
+                                            <config-toggle-slider v-model="notifiers.signal.notifyOnSnatch" label="Notify on snatch" id="signal_notify_onsnatch" :explanations="['Send a message when a download starts?']" @change="save()" />
+                                            <config-toggle-slider v-model="notifiers.signal.notifyOnDownload" label="Notify on download" id="signal_notify_ondownload" :explanations="['send a message when a download finishes?']" @change="save()" />
+                                            <config-toggle-slider v-model="notifiers.signal.notifyOnSubtitleDownload" label="Notify on subtitle download" id="signal_notify_onsubtitledownload" :explanations="['send a message when subtitles are downloaded?']" @change="save()" />
+                                            <config-textbox v-model="notifiers.signal.executable" label="Executable" id="signal_executable" :explanations="['Path to the signal-cli executable, or signal-cli if available on PATH.']" @change="save()" />
+                                            <config-textbox v-model="notifiers.signal.account" label="Sender account" id="signal_account" :explanations="['Registered or linked account number, including country code (for example +441234567890).']" @change="save()" />
+                                            <config-textbox v-model="notifiers.signal.recipients" label="Recipients" id="signal_recipients" :explanations="['Comma-separated recipient phone numbers including country codes, or Signal recipient identifiers.']" @change="save()" />
+                                            <config-textbox v-model="notifiers.signal.configDir" label="Data directory" id="signal_config_dir" :explanations="['Optional signal-cli data directory. Leave blank to use the default for the user running Medusa.']" @change="save()" />
+
+                                            <div class="testNotification" id="testSignal-result">Click below to test your settings.</div>
+                                            <input  class="btn-medusa" type="button" value="Test Signal" id="testSignal" @click="testSignal">
+                                            <input type="submit"
+                                                   class="btn-medusa config_submitter"
+                                                   value="Save Changes"
+                                                   :disabled="saving"
+                                            >
+                                        </div>
+                                    </fieldset>
+                                </div>
+                            </div>
+
+                            <div class="row component-group">
+                                <div class="component-group-desc col-xs-12 col-md-2">
                                     <span class="icon-notifiers-discord" title="Discord" />
                                     <h3><app-link href="https://discordapp.com/">Discord</app-link></h3>
                                     <p>Discord is a cloud-based All-in-one voice and text chat for gamers that's free, secure, and works on both your desktop and phone..</p>
@@ -1589,6 +1620,23 @@ export default {
             }).done(data => {
                 $('#testTelegram-result').html(data);
                 $('#testTelegram').prop('disabled', false);
+            });
+        },
+        testSignal() {
+            const { signal } = this.notifiers;
+            $('#testSignal').prop('disabled', true);
+            $('#testSignal-result').text('Sending test notification...');
+            $.get('home/testSignal', {
+                executable: signal.executable,
+                account: signal.account,
+                recipients: signal.recipients,
+                config_dir: signal.configDir // eslint-disable-line camelcase
+            }).done(data => {
+                $('#testSignal-result').text(data);
+            }).fail(() => {
+                $('#testSignal-result').text('Unable to test Signal notifications. Check the Medusa logs.');
+            }).always(() => {
+                $('#testSignal').prop('disabled', false);
             });
         },
         testDiscord() {

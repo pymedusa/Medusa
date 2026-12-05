@@ -157,6 +157,13 @@ class Home(WebRoot):
             return 'Error sending Telegram notification: {msg}'.format(msg=message)
 
     @staticmethod
+    def testSignal(executable=None, account=None, recipients=None, config_dir=None):
+        result, message = notifiers.signal_notifier.test_notify(executable, account, recipients, config_dir)
+        if result:
+            return 'Signal notification succeeded. Check your Signal clients to make sure it worked'
+        return 'Error sending Signal notification: {msg}'.format(msg=message)
+
+    @staticmethod
     def testDiscord(discord_webhook=None, discord_tts=None, discord_override_avatar=None):
         result, message = notifiers.discord_notifier.test_notify(
             discord_webhook, config.checkbox_to_value(discord_tts), config.checkbox_to_value(discord_override_avatar)
