@@ -21,6 +21,7 @@ const state = {
         testStatus: 'Click below to test'
     },
     nzb: {
+        removeFromHistory: false,
         enabled: null,
         method: null,
         nzbget: {

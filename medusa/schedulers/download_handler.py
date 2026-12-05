@@ -27,6 +27,7 @@ from uuid import uuid4
 from medusa import app, db, ws
 from medusa.clients import torrent
 from medusa.clients.nzb import nzbget, sab
+from medusa.clients.nzb.tracking import task_prefix
 from medusa.clients.torrent.generic import GenericClient
 from medusa.helper.common import ConstsBitwize
 from medusa.helper.exceptions import DownloadClientConnectionException
@@ -138,6 +139,11 @@ class DownloadHandler(object):
                 params.append(task_id_prefix + '*')
             else:
                 query += " AND info_hash NOT GLOB '*:*'"
+
+        if client in (sab, nzbget):
+            prefix = task_prefix('sabnzbd' if client is sab else 'nzbget')
+            query += " AND (info_hash NOT GLOB '*:*' OR info_hash GLOB ?)"
+            params.append(prefix + '*')
 
         format_param = {}
         if exclude_status:
@@ -388,6 +394,20 @@ class DownloadHandler(object):
         )
         app.post_processor_queue_scheduler.action.add_item(queue_item)
 
+    def _remove_nzb_history(self, client):
+        """Remove owned downloads only after successful Medusa post-processing."""
+        if not app.NZB_REMOVE_FROM_HISTORY:
+            return
+        completed = ClientStatusEnum.COMPLETED.value | ClientStatusEnum.POSTPROCESSED.value
+        for row in self._get_history_results_from_db(client, include_status=[completed]):
+            try:
+                if client.remove_history(row['info_hash']):
+                    status = ClientStatus(completed)
+                    status.add_status_string('Removed')
+                    self.save_status_to_history(row, status)
+            except DownloadClientConnectionException:
+                log.warning('Unable to remove NZB history for task {task}', task=row['info_hash'])
+
     def _clean(self, client):
         """Update status in the history table for torrents/nzb's that can't be located anymore."""
         client_type = 'torrent' if isinstance(client, GenericClient) else 'nzb'
@@ -438,10 +458,11 @@ class DownloadHandler(object):
             log.exception('Exception while checking torrent status. with error: {error}', {'error': error})
 
         try:
-            if app.USE_NZBS and app.NZB_METHOD != 'blackhole':
+            if app.USE_NZBS and app.NZB_METHOD in ('sabnzbd', 'nzbget'):
                 nzb_client = sab if app.NZB_METHOD == 'sabnzbd' else nzbget
                 self._update_status(nzb_client)
                 self._check_postprocess(nzb_client)
+                self._remove_nzb_history(nzb_client)
                 self._clean(nzb_client)
         except NotImplementedError:
             log.warning('Feature not currently implemented for this torrent client({torrent_client})',
