@@ -1,0 +1,76 @@
+# Nix and NixOS
+
+The flake provides `packages.<system>.medusa` (also `default`), a default app,
+configuration checks, and `nixosModules.default` for x86_64 and aarch64 Linux.
+It uses Medusa's bundled Python dependencies and built frontend, just like the
+Docker image. FFmpeg, MediaInfo and 7-Zip are on the application's PATH.
+
+```sh
+nix build
+mkdir -p "$HOME/.local/share/medusa"
+nix run . -- --nolaunch --datadir="$HOME/.local/share/medusa"
+nix flake check
+```
+
+Add the flake as an input to your NixOS configuration:
+
+```nix
+inputs.medusa.url = "github:pymedusa/Medusa";
+```
+
+Import `inputs.medusa.nixosModules.default` into your host modules, then configure:
+
+```nix
+services.medusa = {
+  enable = true;
+  settings = {
+    General = {
+      web_port = 8081;
+      web_host = "127.0.0.1";
+      root_dirs = "0|/srv/tv";
+      naming_pattern = "%SN - S%0SE%0E - %EN";
+    };
+    Subtitles = {
+      use_subtitles = true;
+      subtitles_languages = [ "eng" ];
+    };
+  };
+  secretsFile = "/run/secrets/medusa.ini";
+};
+```
+
+`settings` mirrors **every** section and key in `config.ini`, including dynamic
+provider sections and nested sections. Use exact section/key spelling from your
+existing file. Strings, integers, floats, booleans (serialized as `1`/`0`), and
+lists are supported. Empty strings and empty/single-element lists stay distinct;
+ConfigObj handles quoting, commas, Unicode and multiline values. Structured
+values that Medusa stores as encoded strings must still use that string format.
+This configures application settings, not library/database records such as shows.
+
+Startup merges existing config, then Nix settings, then the secrets INI file.
+Declared values are reapplied on every service start. UI changes to other keys
+persist; removing a Nix declaration leaves its last persisted value in place.
+Medusa can still write its config during operation. Automatic self-updates and
+browser launch default to disabled; update the flake input and rebuild to upgrade.
+Application code in the Nix store is immutable.
+
+For example, the runtime secrets file can contain:
+
+```ini
+[General]
+web_password = your-password
+api_key = your-api-key
+```
+
+Use a quoted absolute path for `secretsFile`, not a Nix path literal. systemd
+loads the file as a credential, allowing the original to be root-readable only.
+It is merged into a mode-0600 config in the service data directory. Values in
+`settings` are public in the Nix store. A missing secrets file prevents startup.
+After rotating secrets at the same path, restart `medusa.service`.
+
+The service defaults to user/group `medusa` and `/var/lib/medusa`. Override
+`dataDir`, `user`, `group`, `package` and `extraArgs` as needed. Custom users and
+groups must already be declared in NixOS. Give the service account access to
+media and download directories (for example with a shared group). No firewall
+ports are opened automatically. CLI arguments take precedence over INI settings;
+avoid overriding the managed config/data paths in `extraArgs`.

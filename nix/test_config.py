@@ -1,0 +1,54 @@
+"""Exercise serialization and restart precedence with Medusa's ConfigObj."""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from configobj import ConfigObj
+from config import configure
+
+
+class ConfigurationTests(unittest.TestCase):
+    def test_round_trip_and_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = str(Path(directory) / 'config.ini')
+            settings = Path(directory) / 'settings.json'
+            secrets = Path(directory) / 'secrets.ini'
+            values = {'General': {'web_port': 9090, 'enabled': True, 'disabled': False,
+                                  'ratio': 1.25, 'empty': '', 'empty_list': [],
+                                  'single': ['one'], 'list': ['a,b', '#quoted', '日本語'],
+                                  'pattern': '%(show_name)s', 'multiline': 'a\nb'},
+                      'CUSTOM_PROVIDER': {'nested': {'token': 'public'}}}
+            settings.write_text(json.dumps(values))
+            secrets.write_text('[CUSTOM_PROVIDER]\n[[nested]]\ntoken = private\n')
+            configure(config, settings, str(secrets))
+            result = ConfigObj(config, interpolation=False, encoding='UTF-8')
+            self.assertEqual(result['General']['enabled'], '1')
+            self.assertEqual(result['General']['disabled'], '0')
+            self.assertEqual(result['General']['list'], values['General']['list'])
+            self.assertEqual(result['General']['single'], ['one'])
+            self.assertEqual(result['General']['empty_list'], [])
+            self.assertEqual(result['General']['pattern'], '%(show_name)s')
+            self.assertEqual(result['General']['multiline'], 'a\nb')
+            self.assertEqual(result['CUSTOM_PROVIDER']['nested']['token'], 'private')
+            self.assertEqual(os.stat(config).st_mode & 0o777, 0o600)
+            result['General']['web_port'] = '1234'
+            result['General']['ui_only'] = 'preserved'
+            result.write()
+            configure(config, settings, str(secrets))
+            result.reload()
+            self.assertEqual(result['General']['web_port'], '9090')
+            self.assertEqual(result['General']['ui_only'], 'preserved')
+            before = Path(config).read_bytes()
+            with self.assertRaises(OSError):
+                configure(config, settings, str(secrets) + '.missing')
+            self.assertEqual(Path(config).read_bytes(), before)
+            settings.write_text('{"General": {"invalid": null}}')
+            with self.assertRaises(ValueError):
+                configure(config, settings)
+            self.assertEqual(Path(config).read_bytes(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()
