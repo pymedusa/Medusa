@@ -6,7 +6,7 @@ from __future__ import unicode_literals
 import logging
 from builtins import object
 
-from medusa import app, common, config
+from medusa import app, common
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
 
@@ -206,7 +206,10 @@ class Notifier(object):
 
         log.debug(u'{0} JSON command: {1}', dest_app, command)
 
-        url = config.clean_url(host).rstrip('/') + '/jsonrpc'
+        # Config imports providers, which depend on notifiers during startup.
+        from medusa.config import clean_url
+
+        url = clean_url(host).rstrip('/') + '/jsonrpc'
         try:
 
             # if we have a password, use authentication

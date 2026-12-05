@@ -118,3 +118,17 @@ def test_version_failure_can_be_retried(requests_mock):
     assert len(requests_mock.request_history) == 1
     assert notifier.test_notify('kodi.test', 'user', 'pass') == 'kodi.test:OK'
     assert len(requests_mock.request_history) == 3
+
+
+def test_application_startup_import():
+    """Kodi's URL helper must not introduce a cycle during application startup."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    result = subprocess.run(
+        [sys.executable, '-c', 'from medusa.__main__ import Application'],
+        cwd=str(Path(__file__).resolve().parents[2]),
+        capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
