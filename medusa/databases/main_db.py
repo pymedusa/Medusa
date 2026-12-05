@@ -1037,3 +1037,54 @@ class AddSearchTemplates(AddHistoryFDHFields):
             self.addColumn('tv_shows', 'templates', 'NUMERIC', 0)
 
         self.inc_minor_version()
+
+
+class AddMovieLibrary(AddSearchTemplates):
+    """Add movie storage without changing TV records or status codes."""
+
+    def test(self):
+        return self.connection.version >= (44, 20)
+
+    def execute(self):
+        utils.backup_database(self.connection.path, self.connection.version)
+        # Explicit BEGIN includes SQLite DDL and the version bump in one transaction.
+        self.connection.mass_action([[statement] for statement in (
+            'BEGIN IMMEDIATE',
+            """CREATE TABLE movies (
+                id TEXT PRIMARY KEY NOT NULL,
+                tmdb_id INTEGER NOT NULL UNIQUE CHECK(tmdb_id > 0),
+                imdb_id TEXT UNIQUE,
+                metadata TEXT NOT NULL,
+                metadata_revision INTEGER NOT NULL DEFAULT 0,
+                monitored INTEGER NOT NULL DEFAULT 0 CHECK(monitored IN (0, 1)),
+                library_root TEXT NOT NULL DEFAULT '',
+                quality TEXT NOT NULL
+            )""",
+            """CREATE TABLE movie_files (
+                id TEXT PRIMARY KEY NOT NULL,
+                movie_id TEXT NOT NULL UNIQUE REFERENCES movies(id),
+                path TEXT NOT NULL UNIQUE,
+                size INTEGER NOT NULL CHECK(size >= 0),
+                quality INTEGER NOT NULL
+            )""",
+            """CREATE TABLE movie_downloads (
+                id TEXT PRIMARY KEY NOT NULL,
+                movie_id TEXT NOT NULL REFERENCES movies(id),
+                client_key TEXT NOT NULL,
+                job_id TEXT,
+                release_name TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN
+                    ('submitted', 'submission_unknown', 'downloading', 'completed', 'failed', 'imported')),
+                UNIQUE(client_key, job_id)
+            )""",
+            'CREATE INDEX idx_movie_downloads_movie ON movie_downloads(movie_id)',
+            """CREATE TABLE movie_history (
+                id TEXT PRIMARY KEY NOT NULL,
+                movie_id TEXT NOT NULL REFERENCES movies(id),
+                event TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                download_id TEXT REFERENCES movie_downloads(id)
+            )""",
+            'CREATE INDEX idx_movie_history_movie ON movie_history(movie_id, created_at)',
+            'UPDATE db_version SET db_minor_version = 20',
+        )])
