@@ -587,16 +587,21 @@ def delete_empty_folders(top_dir, keep_dir=None):
         if dirpath == top_dir:
             return
 
-        if dirpath != keep_dir and not os.listdir(dirpath):
+        # os.walk has already enumerated files. For candidate empty folders,
+        # rmdir performs the emptiness check atomically, including files arriving
+        # after enumeration. Child directories may have been removed below us.
+        if dirpath != keep_dir and not directory[2]:
             try:
-                log.info(u'Deleting empty folder: {folder}',
-                         {'folder': dirpath})
                 os.rmdir(dirpath)
+                log.info(u'Deleted empty folder: {folder}',
+                         {'folder': dirpath})
 
                 # Do the library update for synoindex
                 from medusa import notifiers
                 notifiers.synoindex_notifier.deleteFolder(dirpath)
             except OSError as msg:
+                if msg.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                    continue
                 log.warning(u'Unable to delete {folder}. Error: {error!r}',
                             {'folder': dirpath, 'error': msg})
         else:
@@ -1139,10 +1144,11 @@ def download_file(url, filename, session, method='GET', data=None, headers=None,
 
             try:
                 with io.open(filename, 'wb') as fp:
-                    for chunk in resp.iter_content(chunk_size=1024):
+                    # Keep memory bounded while avoiding tiny flushed writes on
+                    # network storage. Closing the file flushes it before return.
+                    for chunk in resp.iter_content(chunk_size=64 * 1024):
                         if chunk:
                             fp.write(chunk)
-                            fp.flush()
 
                 chmod_as_parent(filename)
             except OSError as msg:
