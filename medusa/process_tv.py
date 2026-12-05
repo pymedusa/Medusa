@@ -821,7 +821,7 @@ class ProcessResult(object):
             video_names = set(video_files)
             unwanted_files = [
                 filename for filename in files
-                if filename not in video_names and helpers.get_extension(filename) not in self.allowed_extensions
+                if filename not in video_names and helpers.get_extension(filename).lower() not in self.allowed_extensions
             ]
         if unwanted_files:
             self.log_and_output('Found unwanted files: {unwanted_files}', level=logging.DEBUG, **{'unwanted_files': unwanted_files})
