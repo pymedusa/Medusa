@@ -125,7 +125,7 @@ export default {
          * Add a new root dir
          */
         add() {
-            const { $el, rootDirs, selectedRootDir, defaultRootDir, saveRootDirs } = this;
+            const { $el, rootDirs, defaultRootDir, saveRootDirs } = this;
             $($el).nFileBrowser(path => {
                 if (path.length === 0) {
                     return;
@@ -133,7 +133,7 @@ export default {
 
                 // If the path is already a root dir, select it
                 const found = rootDirs.find(rd => rd.path === path);
-                if (found && found.path !== selectedRootDir) {
+                if (found) {
                     this.selectedRootDir = path;
                     return;
                 }
