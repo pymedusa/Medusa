@@ -52,6 +52,18 @@
                 :id="`${editProvider.id}_min_leech`"
             />
 
+            <config-textbox-number
+                v-if="'timeout' in editProvider.config.search"
+                v-model="editProvider.config.search.timeout"
+                label="Search read timeout (seconds)"
+                :min="30"
+                :max="600"
+                :step="1"
+                :id="`${editProvider.id}_search_timeout`"
+            >
+                <p>HTTP read timeout for Torznab search requests. Default 30; range 30–600. Use a higher value for slow indexers (for example aMuTorrent / ED2K).</p>
+            </config-textbox-number>
+
             <config-toggle-slider v-if="'confirmed' in editProvider.config" v-model="editProvider.config.confirmed" label="Confirmed downloads" :name="`${editProvider.id}_confirmed`" :id="`${editProvider.id}_confirmed`">
                 <p>only download torrents from trusted or verified uploaders ?</p>
             </config-toggle-slider>
@@ -115,7 +127,14 @@
             </config-textbox-number>
         </div>
         <button class="btn-medusa config_submitter" :disabled="saving" @click="save" style="float: left">Save Changes</button>
-        <test-provider :provider-id="editProvider.id" :provider-name="editProvider.name" />
+        <!-- Use the last saved timeout: Test for results only sends providerId and the server
+             still searches with the persisted setting until Save Changes is used. -->
+        <test-provider
+            v-if="Object.keys(editProvider).length > 0"
+            :provider-id="editProvider.id"
+            :provider-name="editProvider.name"
+            :search-timeout="savedSearchTimeout"
+        />
     </div>
 </template>
 
@@ -155,7 +174,11 @@ export default {
     computed: {
         ...mapState({
             client: state => state.auth.client
-        })
+        }),
+        savedSearchTimeout() {
+            const search = this.provider.config && this.provider.config.search;
+            return search && Object.prototype.hasOwnProperty.call(search, 'timeout') ? search.timeout : 30;
+        }
     },
     mounted() {
         const { provider } = this;

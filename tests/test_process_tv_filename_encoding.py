@@ -157,7 +157,12 @@ def test_cleanup_preserves_unvisited_video(processing, invalid_video, failed_dow
 
     assert video.read_bytes() == b'original video'
     assert sum(repr(str(video)) in message for message in result.missed_files) == 1
-    processing.failed.assert_not_called()
+    if failed_download:
+        # A failed valid release still schedules a retry; unrelated bad names only block deletion.
+        processing.failed.assert_called_once()
+        processing.failed.return_value.process.assert_called_once_with()
+    else:
+        processing.failed.assert_not_called()
     assert result.postpone_any
 
 
@@ -182,3 +187,36 @@ def test_valid_unicode_keeps_normal_success_and_cleanup(processing, force):
     assert not directory.exists()
     assert processing.select.call_count == (0 if force else 1)
     result.output.encode('utf-8')
+
+
+@pytest.mark.parametrize('delete_failed', [False, True])
+def test_failed_search_schedules_despite_unrelated_invalid_name(
+        processing, invalid_video, delete_failed, monkeypatch):
+    """Known failed downloads still queue a retry when cleanup must keep a bad sidecar."""
+    directory = invalid_video.parent
+    release = 'Example.Show.S01E01'
+    (directory / 'notes.txt').write_bytes(b'ok')
+    bad_notes = directory / ('notes.\udcff.txt' if os.name == 'nt' else os.fsdecode(b'notes.\xff.txt'))
+    try:
+        bad_notes.write_bytes(b'notes')
+    except OSError as error:
+        if error.errno == errno.EILSEQ:
+            pytest.skip('This filesystem rejects the test filename')
+        raise
+    episodes = [Mock()]
+    failed_instance = Mock(output='queued retry', process=Mock(return_value=True))
+    processing.failed.return_value = failed_instance
+    delete_folder = Mock(return_value=True)
+    monkeypatch.setattr(app, 'DELETE_FAILED', delete_failed)
+    result = ProcessResult(str(directory), episodes=episodes)
+    monkeypatch.setattr(result, 'delete_folder', delete_folder)
+
+    result.process_failed(str(directory), resource_name=release)
+
+    processing.failed.assert_called_once_with(str(directory), release, episodes)
+    failed_instance.process.assert_called_once_with()
+    assert result.postpone_any is False
+    assert 'Failed Download Processing succeeded:' in result.output
+    assert invalid_video.read_bytes() == b'original video'
+    assert bad_notes.read_bytes() == b'notes'
+    delete_folder.assert_not_called()

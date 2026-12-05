@@ -21,6 +21,7 @@ from medusa.helper.exceptions import (
     AuthException,
     DownloadClientSubmissionConnectionError,
     DownloadClientSubmissionTimeout,
+    ProviderSearchTimeout,
     ex,
 )
 from medusa.helpers import pretty_file_size
@@ -864,6 +865,11 @@ class ProperSearchQueueItem(generic_queue.QueueItem):
                 cur_propers = cur_provider.find_propers(recently_aired)
             except AuthException as e:
                 log.debug('Authentication error: {error}', {'error': ex(e)})
+                continue
+            except ProviderSearchTimeout:
+                log.warning('PROPER search timed out for {provider} (read timeout: {timeout}s)',
+                            {'provider': cur_provider.name,
+                             'timeout': getattr(cur_provider, 'search_timeout', None)})
                 continue
 
             # if they haven't been added by a different provider than add the proper to the list
