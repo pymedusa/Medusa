@@ -2,8 +2,9 @@
 
 This implements the service and storage foundation for [#12491](https://github.com/pymedusa/Medusa/issues/12491),
 the first milestone of [#3741](https://github.com/pymedusa/Medusa/issues/3741).
-There are no movie HTTP endpoints, screens, searches for downloadable releases,
-scheduled tasks, client submissions, or filesystem imports in this milestone.
+The subsequent API/UI milestone builds on these services; see
+[Movie management API and screens](movie-library-api.md). Searches for downloadable
+releases, scheduled tasks, client submissions, and filesystem imports remain future work.
 
 ## Identity and storage
 
@@ -49,10 +50,10 @@ Call `client.close()` when its owner shuts down.
 
 The credential is TMDB's **API Read Access Token**, supplied via the Authorization
 header, not the v3 API key. Empty configuration fails before any request. This
-milestone requires explicit dependency injection and does not add a saved setting
-or reuse/mutate the TV `tmdbsimple` globals. The library API milestone must wire
-the token through Medusa's configuration/secret handling and provide a useful
-configuration error. Do not store credentials in movie records, history, cache
+service accepts explicit dependency injection without mutating TV `tmdbsimple`
+globals. The movie API supplies the persisted credential through Medusa's existing
+configuration handling and returns a configuration error when it is missing.
+Do not store credentials in movie records, history, cache
 keys, or client identity keys.
 
 The client reuses `IndexerSession` for timeout, TLS, proxy, and user-agent behavior.

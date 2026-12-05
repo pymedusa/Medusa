@@ -216,6 +216,7 @@ class MedusaApp(object):
         self.CACHE_DIR = None
         self.ACTUAL_CACHE_DIR = None
         self.ROOT_DIRS = []
+        self.MOVIE_TMDB_TOKEN = ''
         self.TVDB_DVD_ORDER_EP_IGNORE = False
         self.ADD_TITLE_WITH_YEAR = False
 

@@ -508,6 +508,24 @@ const notFoundRedirect = {
 
 /** @type {import('.').Route[]} */
 export default [
+    {
+        path: '/movies',
+        name: 'movies',
+        meta: { title: 'Movies', topMenu: 'movies', converted: true, nocache: true },
+        component: () => import('../components/movies.vue')
+    },
+    {
+        path: '/movies/add',
+        name: 'addMovie',
+        meta: { title: 'Add movie', topMenu: 'movies', converted: true, nocache: true },
+        component: () => import('../components/movies.vue')
+    },
+    {
+        path: '/movies/:movieId',
+        name: 'movie',
+        meta: { title: 'Movie', topMenu: 'movies', converted: true, nocache: true },
+        component: () => import('../components/movies.vue')
+    },
     ...homeRoutes,
     ...configRoutes,
     ...addShowRoutes,

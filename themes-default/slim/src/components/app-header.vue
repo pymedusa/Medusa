@@ -35,6 +35,9 @@
                         </ul>
                         <div style="clear:both;" />
                     </li>
+                    <li id="NAVmovies" class="navbar-split" :class="{ active: topMenu === 'movies' }">
+                        <app-link href="movies/">Movies</app-link>
+                    </li>
                     <li id="NAVschedule" class="navbar-split" :class="{ active: topMenu === 'schedule' }">
                         <app-link href="schedule/">Schedule</app-link>
                     </li>

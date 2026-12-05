@@ -31,6 +31,7 @@ from medusa.server.api.v2.guessit import GuessitHandler
 from medusa.server.api.v2.history import HistoryHandler
 from medusa.server.api.v2.internal import InternalHandler
 from medusa.server.api.v2.log import LogHandler
+from medusa.server.api.v2.movies import MovieHandler
 from medusa.server.api.v2.notifications import NotificationsHandler
 from medusa.server.api.v2.postprocess import PostProcessHandler
 from medusa.server.api.v2.providers import ProvidersHandler
@@ -150,6 +151,7 @@ def clean_url_path(*args, **kwargs):
 def get_apiv2_handlers(base):
     """Return api v2 handlers."""
     return [
+        MovieHandler.create_app_handler(base),
 
         # Order: Most specific to most generic
         # /api/v2/postprocess

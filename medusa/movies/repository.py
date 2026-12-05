@@ -15,6 +15,10 @@ class MovieIdentityConflict(ValueError):
     """External identifiers refer to different library movies."""
 
 
+class MovieAlreadyExists(MovieIdentityConflict):
+    """An interactive add selected an existing library movie."""
+
+
 def _encode(value):
     return json.dumps(asdict(value), sort_keys=True, ensure_ascii=False)
 
@@ -68,7 +72,7 @@ class MovieRepository:
         """Return library snapshots in stable internal-ID order."""
         return [_movie(row) for row in self.database.select('SELECT * FROM movies ORDER BY id')]
 
-    def add(self, metadata, monitored=False, library_root='', quality=None):
+    def add(self, metadata, monitored=False, library_root='', quality=None, reject_duplicate=False):
         """Add once by external identity, preserving preferences on duplicate adds."""
         quality = QualityProfile() if quality is None else quality
         self._validate_settings(monitored, library_root, quality)
@@ -77,6 +81,8 @@ class MovieRepository:
         with self._transaction() as connection:
             existing = self._check_identity(connection, metadata)
             if existing:
+                if reject_duplicate:
+                    raise MovieAlreadyExists('This movie is already in your library')
                 return _movie(existing)
             movie_id = str(uuid4())
             connection.execute('INSERT INTO movies (id, tmdb_id, imdb_id, metadata, monitored, library_root, quality) '
@@ -176,3 +182,24 @@ class MovieRepository:
         """Read only this movie's events, never TV history."""
         return [MovieHistory(**row) for row in self.database.select(
             'SELECT * FROM movie_history WHERE movie_id = ? ORDER BY created_at, id', [movie_id])]
+
+    def page(self, limit, offset):
+        """Read one library page without loading metadata for off-page movies."""
+        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+            raise ValueError('Invalid movie page limits')
+        with self._transaction() as connection:
+            total = connection.execute('SELECT COUNT(*) AS total FROM movies').fetchone()['total']
+            rows = connection.execute('SELECT * FROM movies ORDER BY id LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+            return [_movie(row) for row in rows], total
+
+    def remove(self, movie_id):
+        """Remove library records atomically, preserving every filesystem file."""
+        with self._transaction() as connection:
+            _movie(connection.execute('SELECT * FROM movies WHERE id = ?', (movie_id,)).fetchone())
+            active = connection.execute('SELECT id FROM movie_downloads WHERE movie_id = ? AND status IN '
+                                        "('submitted', 'submission_unknown', 'downloading') LIMIT 1", (movie_id,)).fetchone()
+            if active:
+                raise MovieIdentityConflict('Resolve the active or untracked download before removing this movie')
+            for table in ('movie_history', 'movie_files', 'movie_downloads', 'movies'):
+                column = 'id' if table == 'movies' else 'movie_id'
+                connection.execute('DELETE FROM {} WHERE {} = ?'.format(table, column), (movie_id,))
