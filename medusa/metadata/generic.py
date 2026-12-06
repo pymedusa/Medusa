@@ -296,6 +296,7 @@ class GenericMetadata(object):
 
             nfo_file_path = self.get_show_file_path(show_obj)
 
+            operation = 'read'
             try:
                 with io.open(nfo_file_path, 'rb') as xml_file_obj:
                     show_xml = etree.ElementTree(file=xml_file_obj)
@@ -311,6 +312,7 @@ class GenericMetadata(object):
                 # Make it purdy
                 helpers.indent_xml(root)
 
+                operation = 'write'
                 show_xml.write(nfo_file_path, encoding='UTF-8')
                 helpers.chmod_as_parent(nfo_file_path)
 
@@ -323,13 +325,17 @@ class GenericMetadata(object):
             except IOError as error:
                 if error.errno == errno.EACCES:
                     log.warning(
-                        'Unable to write metadata file to {location} - verify that the path is writeable',
-                        {'location': nfo_file_path}
+                        'Permission denied while trying to {operation} metadata file "{location}". '
+                        'Check permissions for the user running Medusa.',
+                        {'operation': operation, 'location': nfo_file_path}
                     )
+                elif error.errno == errno.EIO:
+                    exception_handler.handle(error, 'Unable to {operation} metadata file "{location}"',
+                                             operation=operation, location=nfo_file_path)
                 else:
                     log.error(
-                        'Unable to write metadata file to {location}. Error: {error!r}',
-                        {'location': nfo_file_path, 'error': error}
+                        'Unable to {operation} metadata file "{location}". Error: {error!r}',
+                        {'operation': operation, 'location': nfo_file_path, 'error': error}
                     )
 
     def create_fanart(self, show_obj):
