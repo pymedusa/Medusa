@@ -6,6 +6,8 @@
 
 #### Fixes
 
+- Keep "Classic" in show titles like American Classic when parsing release names ([OSS_PR_NUMBER](https://github.com/pymedusa/Medusa/pull/OSS_PR_NUMBER))
+
 -----
 
 ## 1.0.27 (2026-10-18)

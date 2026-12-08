@@ -513,6 +513,68 @@ class FixTitlesThatExistOfYearNumbers(Rule):
         return to_remove, to_append
 
 
+class FixOtherClassicInTitle(Rule):
+    """Keep 'Classic' as part of the title when it sits between the title and the season/episode.
+
+    e.g.: American.Classic.S01E02.1080p.HEVC.x265-MeGusta
+
+    guessit -t episode "American.Classic.S01E02.1080p.HEVC.x265-MeGusta"
+
+    without this rule:
+        GuessIt found: {
+            "title": "American",
+            "other": "Classic",
+            "season": 1,
+            "episode": 2,
+            ...
+        }
+
+    with this rule:
+        GuessIt found: {
+            "title": "American Classic",
+            "season": 1,
+            "episode": 2,
+            ...
+        }
+    """
+
+    priority = POST_PROCESS
+    consequence = [RemoveMatch, AppendMatch]
+
+    def when(self, matches, context):
+        """Evaluate the rule.
+
+        :param matches:
+        :type matches: rebulk.match.Matches
+        :param context:
+        :type context: dict
+        :return:
+        """
+        to_remove = []
+        to_append = []
+
+        for other in matches.named('other', predicate=lambda match: match.value == 'Classic'):
+            title = matches.previous(other, index=0)
+            if not title or title.name != 'title' or title in to_remove:
+                continue
+
+            next_match = matches.next(other, index=0)
+            if not next_match or next_match.name not in ('season', 'episode'):
+                continue
+
+            if cleanup(matches.input_string[title.end:other.start]):
+                continue
+
+            new_title = copy.copy(title)
+            new_title.end = other.end
+            new_title.value = cleanup(matches.input_string[title.start:other.end])
+
+            to_remove.extend([title, other])
+            to_append.append(new_title)
+
+        return to_remove, to_append
+
+
 class CreateAliasWithCountryOrYear(Rule):
     """Create alias property using country or year information.
 
@@ -2660,6 +2722,7 @@ def rules():
         PartsAsEpisodeNumbers,
         RemoveInvalidEpisodeSeparator,
         SeasonDashEpisodeNumbers,
+        FixOtherClassicInTitle,
         CreateAliasWithAlternativeTitles,
         CreateAliasWithCountryOrYear,
         FixTitlesThatExistOfAbsoluteEpisodeNumbers,

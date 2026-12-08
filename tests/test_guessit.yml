@@ -4738,3 +4738,27 @@
   release_group: Episode Title
   container: mkv
   type: episode
+# FixOtherClassicInTitle: 'Classic' between title and season/episode is part of the title
+? American.Classic.S01E02.1080p.HEVC.x265-MeGusta
+: title: American Classic
+  season: 1
+  episode: 2
+  screen_size: 1080p
+  video_codec: H.265
+  video_profile: High Efficiency Video Coding
+  video_encoder: x265
+  release_group: MeGusta
+  type: episode
+
+# FixOtherClassicInTitle: 'Classic' after season/episode stays as other
+? Show.Name.S01E02.Classic.1080p.HEVC.x265-MeGusta
+: title: Show Name
+  season: 1
+  episode: 2
+  other: Classic
+  screen_size: 1080p
+  video_codec: H.265
+  video_profile: High Efficiency Video Coding
+  video_encoder: x265
+  release_group: MeGusta
+  type: episode
