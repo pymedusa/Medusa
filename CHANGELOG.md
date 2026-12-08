@@ -6,7 +6,7 @@
 
 #### Fixes
 
-- Keep "Classic" in show titles like American Classic when parsing release names ([OSS_PR_NUMBER](https://github.com/pymedusa/Medusa/pull/OSS_PR_NUMBER))
+- Keep "Classic" in show titles like American Classic when parsing release names ([12520](https://github.com/pymedusa/Medusa/pull/12520))
 
 -----
 
