@@ -33,6 +33,7 @@ from medusa.db import DBConnection
 from medusa.helper.common import (
     sanitize_filename,
 )
+from medusa.helper.exceptions import ProviderSearchTimeout
 from medusa.helpers import (
     chmod_as_parent, download_file,
 )
@@ -224,13 +225,25 @@ class GenericProvider(object):
                 for term in self.proper_strings:
                     search_strings = self._get_episode_search_strings(episode_obj, add_string=term)
 
-                    for item in self.search(search_strings[0], ep_obj=episode_obj):
+                    try:
+                        items = self.search(search_strings[0], ep_obj=episode_obj)
+                    except ProviderSearchTimeout as error:
+                        items = error.results
+                        timed_out = True
+                    else:
+                        timed_out = False
+
+                    for item in items:
                         search_result = self.get_result(series=series_obj, item=item)
                         if search_result in results:
                             continue
 
                         search_result.search_type = PROPER_SEARCH
                         results.append(search_result)
+
+                    if timed_out:
+                        # Keep matches from completed queries; stop further PROPER queries.
+                        return results
 
         return results
 
@@ -266,6 +279,7 @@ class GenericProvider(object):
 
         season_search = (len(episodes) > 1 or manual_search_type == 'season') and search_mode == 'sponly'
         results = []
+        search_timed_out = False
 
         for episode in episodes:
             search_strings = []
@@ -276,16 +290,24 @@ class GenericProvider(object):
 
             for search_string in search_strings:
                 # Find results from the provider
-                items = self.search(search_string, ep_obj=episode, manual_search=manual_search)
+                try:
+                    items = self.search(search_string, ep_obj=episode, manual_search=manual_search)
+                except ProviderSearchTimeout as error:
+                    items = error.results
+                    search_timed_out = True
+
                 for item in items:
                     result = self.get_result(series=series, item=item)
                     if result not in results:
                         result.quality = Quality.quality_from_name(result.name, series.is_anime)
                         results.append(result)
 
+                if search_timed_out:
+                    break
+
             # In season search, we can't loop in episodes lists as we
             # only need one episode to get the season string
-            if search_mode == 'sponly':
+            if search_timed_out or search_mode == 'sponly':
                 break
 
         log.debug('Found {0} unique search results', len(results))
@@ -468,6 +490,11 @@ class GenericProvider(object):
             # Access to a protected member of a client class
             db = self.cache._get_db()
             db.mass_action(cl)
+
+        if search_timed_out:
+            raise ProviderSearchTimeout(
+                'Provider search timed out', results=final_results
+            ) from None
 
         return final_results
 
