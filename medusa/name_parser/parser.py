@@ -415,7 +415,7 @@ class NameParser(object):
             return name
         return '{indexer}:{series_id}:{name}'.format(
             indexer=self.series.indexer,
-            series_id=self.series.indexerid,
+            series_id=self.series.series_id,
             name=name,
         )
 
