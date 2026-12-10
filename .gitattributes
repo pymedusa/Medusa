@@ -84,5 +84,5 @@ init.*			text
 *.dll			binary
 *.lib			binary
 
-# Dependency diffs must retain the installed packages' LF line endings.
-*.patch text eol=lf
+# Dependency diffs must retain upstream whitespace and LF line endings exactly.
+*.patch text eol=lf -whitespace
