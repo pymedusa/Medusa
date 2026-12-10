@@ -1,0 +1,8 @@
+{
+  "pytest-tornado+0.8.1.patch": {
+    "pytest_tornado/plugin.py": {
+      "before": "316d5fd697b39e2450aa4ae7418c32e21f906fd0c51b4158031e81e6fbd4048d",
+      "after": "de4ba2cd3a7fd0a16d67299eb5c722a55e7cdf92914f2b70fc8b7bfc1d2e16e8"
+    }
+  }
+}

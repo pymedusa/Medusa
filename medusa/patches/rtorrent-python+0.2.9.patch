@@ -1,0 +1,3768 @@
+--- a/rtorrent/peer.py
++++ b/rtorrent/peer.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,77 +18,80 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+-#from rtorrent.rpc import Method
+ import rtorrent.rpc
++from rtorrent.common import safe_repr
+ 
+ Method = rtorrent.rpc.Method
+ 
+-class Peer:
++
++class Peer(object):
+     """Represents an individual peer within a L{Torrent} instance."""
++
+     def __init__(self, _rt_obj, info_hash, **kwargs):
+         self._rt_obj = _rt_obj
+-        self.info_hash = info_hash #: info hash for the torrent the peer is associated with
+-        for k in kwargs.keys():
++        self.info_hash = info_hash  # : info hash for the torrent the peer is associated with
++        for k in kwargs:
+             setattr(self, k, kwargs.get(k, None))
+ 
+-        self.rpc_id = "{0}:p{1}".format(self.info_hash, self.id) #: unique id to pass to rTorrent
++        self.rpc_id = '{0}:p{1}'.format(
++            self.info_hash, self.id)  # : unique id to pass to rTorrent
+ 
+     def __repr__(self):
+-        return("<Peer id={0}>".format(self.id))
++        return safe_repr('Peer(id={0})', self.id)
+ 
+     def update(self):
+-        """Refresh peer data
+-        
++        """Refresh peer data.
++
+         @note: All fields are stored as attributes to self.
+ 
+         @return: None
+         """
+         multicall = rtorrent.rpc.Multicall(self)
+-        retriever_methods = [m for m in methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
++        retriever_methods = [m for m in methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
+         for method in retriever_methods:
+             multicall.add(method, self.rpc_id)
+ 
+         multicall.call()
++
+ 
+ methods = [
+     # RETRIEVERS
+     Method(Peer, 'is_preferred', 'p.is_preferred',
+            boolean=True,
+            ),
+-    Method(Peer, 'get_down_rate', 'p.get_down_rate'),
++    Method(Peer, 'get_down_rate', 'p.down_rate'),
+     Method(Peer, 'is_unwanted', 'p.is_unwanted',
+            boolean=True,
+            ),
+-    Method(Peer, 'get_peer_total', 'p.get_peer_total'),
+-    Method(Peer, 'get_peer_rate', 'p.get_peer_rate'),
+-    Method(Peer, 'get_port', 'p.get_port'),
++    Method(Peer, 'get_peer_total', 'p.peer_total'),
++    Method(Peer, 'get_peer_rate', 'p.peer_rate'),
++    Method(Peer, 'get_port', 'p.port'),
+     Method(Peer, 'is_snubbed', 'p.is_snubbed',
+            boolean=True,
+            ),
+-    Method(Peer, 'get_id_html', 'p.get_id_html'),
+-    Method(Peer, 'get_up_rate', 'p.get_up_rate'),
++    Method(Peer, 'get_id_html', 'p.id_html'),
++    Method(Peer, 'get_up_rate', 'p.up_rate'),
+     Method(Peer, 'is_banned', 'p.banned',
+            boolean=True,
+            ),
+-    Method(Peer, 'get_completed_percent', 'p.get_completed_percent'),
+-    Method(Peer, 'completed_percent', 'p.completed_percent'),
+-    Method(Peer, 'get_id', 'p.get_id'),
++    Method(Peer, 'get_completed_percent', 'p.completed_percent'),
++    Method(Peer, 'get_id', 'p.id'),
+     Method(Peer, 'is_obfuscated', 'p.is_obfuscated',
+            boolean=True,
+            ),
+-    Method(Peer, 'get_down_total', 'p.get_down_total'),
+-    Method(Peer, 'get_client_version', 'p.get_client_version'),
+-    Method(Peer, 'get_address', 'p.get_address'),
++    Method(Peer, 'get_down_total', 'p.down_total'),
++    Method(Peer, 'get_client_version', 'p.client_version'),
++    Method(Peer, 'get_address', 'p.address'),
+     Method(Peer, 'is_incoming', 'p.is_incoming',
+            boolean=True,
+            ),
+     Method(Peer, 'is_encrypted', 'p.is_encrypted',
+            boolean=True,
+            ),
+-    Method(Peer, 'get_options_str', 'p.get_options_str'),
++    Method(Peer, 'get_options_str', 'p.options_str'),
+     Method(Peer, 'get_client_version', 'p.client_version'),
+-    Method(Peer, 'get_up_total', 'p.get_up_total'),
++    Method(Peer, 'get_up_total', 'p.up_total'),
+ 
+     # MODIFIERS
+ ]
+--- a/rtorrent/file.py
++++ b/rtorrent/file.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,70 +18,73 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+-#from rtorrent.rpc import Method
++# from rtorrent.rpc import Method
+ import rtorrent.rpc
++from rtorrent.common import safe_repr
+ 
+ Method = rtorrent.rpc.Method
+ 
+-class File:
++
++class File(object):
+     """Represents an individual file within a L{Torrent} instance."""
+ 
+     def __init__(self, _rt_obj, info_hash, index, **kwargs):
+         self._rt_obj = _rt_obj
+-        self.info_hash = info_hash #: info hash for the torrent the file is associated with
+-        self.index = index #: The position of the file within the file list
+-        for k in kwargs.keys():
++        self.info_hash = info_hash  # : info hash for the torrent the file is associated with
++        self.index = index  # : The position of the file within the file list
++        for k in kwargs:
+             setattr(self, k, kwargs.get(k, None))
+ 
+-        self.rpc_id = "{0}:f{1}".format(self.info_hash, self.index) #: unique id to pass to rTorrent
++        self.rpc_id = '{0}:f{1}'.format(
++            self.info_hash, self.index)  # : unique id to pass to rTorrent
+ 
+     def update(self):
+-        """Refresh file data
+-        
++        """Refresh file data.
++
+         @note: All fields are stored as attributes to self.
+ 
+         @return: None
+         """
+         multicall = rtorrent.rpc.Multicall(self)
+-        retriever_methods = [m for m in methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
++        retriever_methods = [m for m in methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
+         for method in retriever_methods:
+             multicall.add(method, self.rpc_id)
+ 
+         multicall.call()
+ 
+     def __repr__(self):
+-        return("<File index={0} path=\"{1}\">".format(self.index, self.path))
++        return safe_repr('File(index={0} path="{1}")', self.index, self.path)
++
+ 
+ methods = [
+     # RETRIEVERS
+-    Method(File, 'get_last_touched', 'f.get_last_touched'),
+-    Method(File, 'get_range_second', 'f.get_range_second'),
+-    Method(File, 'get_size_bytes', 'f.get_size_bytes'),
+-    Method(File, 'get_priority', 'f.get_priority'),
+-    Method(File, 'get_match_depth_next', 'f.get_match_depth_next'),
++    Method(File, 'get_last_touched', 'f.last_touched'),
++    Method(File, 'get_range_second', 'f.range_second'),
++    Method(File, 'get_size_bytes', 'f.size_bytes'),
++    Method(File, 'get_priority', 'f.priority'),
++    Method(File, 'get_match_depth_next', 'f.match_depth_next'),
+     Method(File, 'is_resize_queued', 'f.is_resize_queued',
+            boolean=True,
+            ),
+-    Method(File, 'get_range_first', 'f.get_range_first'),
+-    Method(File, 'get_match_depth_prev', 'f.get_match_depth_prev'),
+-    Method(File, 'get_path', 'f.get_path'),
+-    Method(File, 'get_completed_chunks', 'f.get_completed_chunks'),
+-    Method(File, 'get_path_components', 'f.get_path_components'),
++    Method(File, 'get_range_first', 'f.range_first'),
++    Method(File, 'get_match_depth_prev', 'f.match_depth_prev'),
++    Method(File, 'get_path', 'f.path'),
++    Method(File, 'get_completed_chunks', 'f.completed_chunks'),
++    Method(File, 'get_path_components', 'f.path_components'),
+     Method(File, 'is_created', 'f.is_created',
+            boolean=True,
+            ),
+     Method(File, 'is_open', 'f.is_open',
+            boolean=True,
+            ),
+-    Method(File, 'get_size_chunks', 'f.get_size_chunks'),
+-    Method(File, 'get_offset', 'f.get_offset'),
+-    Method(File, 'get_frozen_path', 'f.get_frozen_path'),
+-    Method(File, 'get_path_depth', 'f.get_path_depth'),
++    Method(File, 'get_size_chunks', 'f.size_chunks'),
++    Method(File, 'get_offset', 'f.offset'),
++    Method(File, 'get_frozen_path', 'f.frozen_path'),
++    Method(File, 'get_path_depth', 'f.path_depth'),
+     Method(File, 'is_create_queued', 'f.is_create_queued',
+            boolean=True,
+            ),
+ 
+-
+     # MODIFIERS
+ ]
+--- a/rtorrent/compat.py
++++ b/rtorrent/compat.py
+@@ -0,0 +1,25 @@
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
++# Permission is hereby granted, free of charge, to any person obtaining
++# a copy of this software and associated documentation files (the
++# "Software"), to deal in the Software without restriction, including
++# without limitation the rights to use, copy, modify, merge, publish,
++# distribute, sublicense, and/or sell copies of the Software, and to
++# permit persons to whom the Software is furnished to do so, subject to
++# the following conditions:
++#
++# The above copyright notice and this permission notice shall be
++# included in all copies or substantial portions of the Software.
++#
++# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++# NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
++# LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
++# OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
++# WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++import sys
++
++
++def is_py3():
++    return sys.version_info[0] == 3
+--- a/rtorrent/__init__.py
++++ b/rtorrent/__init__.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,136 +18,191 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+-from rtorrent.common import _py3, cmd_exists, find_torrent, \
+-    is_valid_port, bool_to_int, convert_version_tuple_to_str
++import os.path
++import time
++
++try:
++    import xmlrpc.client as xmlrpc_client
++    from urllib.parse import urlparse
++except ImportError:
++    import xmlrpclib as xmlrpc_client
++    from urlparse import urlparse
++
++import rtorrent.rpc
++from rtorrent import common
++from rtorrent.group import Group
+ from rtorrent.lib.torrentparser import TorrentParser
++from rtorrent.lib.xmlrpc.http import HTTPServerProxy
++from rtorrent.lib.xmlrpc.requests_transport import RequestsTransport
++from rtorrent.lib.xmlrpc.scgi import SCGIServerProxy
+ from rtorrent.rpc import Method
+ from rtorrent.torrent import Torrent
+-import os.path
+-import rtorrent.rpc #@UnresolvedImport
+-import sys
+-import time
+-
+-
+-if _py3:
+-    import xmlrpc.client as xmlrpclib #@UnresolvedImport
+-    from urllib.request import urlopen #@UnresolvedImport
+-else:
+-    import xmlrpclib #@UnresolvedImport @Reimport
+-    from urllib2 import urlopen #@UnresolvedImport @Reimport
+-
+-
+-__version__ = "0.2.9"
+-__author__ = "Chris Lucas"
+-__contact__ = "chris@chrisjlucas.com"
+-__license__ = "MIT"
+-
+-MIN_RTORRENT_VERSION = (0, 8, 1)
+-MIN_RTORRENT_VERSION_STR = convert_version_tuple_to_str(MIN_RTORRENT_VERSION)
+-
+-
+-class RTorrent:
+-    """ Create a new rTorrent connection """
++
++__version__ = '0.2.9'
++__author__ = 'Chris Lucas'
++__contact__ = 'chris@chrisjlucas.com'
++__license__ = 'MIT'
++
++MIN_RTORRENT_VERSION = (0, 9, 0)
++MIN_RTORRENT_VERSION_STR = common.convert_version_tuple_to_str(MIN_RTORRENT_VERSION)
++
++
++class RTorrent(object):
++    """Create a new rTorrent connection."""
++
+     rpc_prefix = None
+ 
+-    def __init__(self, url, _verbose=False):
+-        self.url = url #: From X{__init__(self, url)}
+-        self._verbose = _verbose
+-        self.torrents = [] #: List of L{Torrent} instances
+-        self._rpc_methods = [] #: List of rTorrent RPC methods
++    def __init__(self, uri, username=None, password=None,
++                 verify=False, sp=None, sp_kwargs=None, tp_kwargs=None):
++        self.uri = uri  # : From X{__init__(self, url)}
++
++        self.username = username
++        self.password = password
++
++        self.schema = urlparse(uri).scheme
++
++        if sp:
++            self.sp = sp
++        elif self.schema in ['http', 'https']:
++            self.sp = HTTPServerProxy
++            if self.schema == 'https':
++                self.isHttps = True
++            else:
++                self.isHttps = False
++        elif self.schema == 'scgi':
++            self.sp = SCGIServerProxy
++        else:
++            raise NotImplementedError()
++
++        self.sp_kwargs = sp_kwargs or {}
++
++        self.tp_kwargs = tp_kwargs or {}
++
++        self.torrents = []  # : List of L{Torrent} instances
++        self._rpc_methods = []  # : List of rTorrent RPC methods
+         self._torrent_cache = []
+-
+-        assert self._verify_conn(self._get_xmlrpc_conn()) \
+-            is True, "rTorrent connection failed"
+-
+-        self.client_version_tuple = tuple([int(i) for i in \
+-                    self._get_xmlrpc_conn().system.client_version().split(".")])
+-
+-        assert self._meets_version_requirement() is True, \
+-            "Error: Minimum rTorrent version required is {0}".format(
+-                                                MIN_RTORRENT_VERSION_STR)
+-
+-        self.update()
+-        self.get_torrents()
+-
+-    def _get_xmlrpc_conn(self):
+-        """Get ServerProxy instance"""
+-        return(xmlrpclib.ServerProxy(self.url, verbose=self._verbose))
+-
+-    def _verify_conn(self, conn):
+-        """Verify given ServerProxy connection is to an rTorrent XMLRPC server"""
+-        try:
+-            self._rpc_methods = conn.system.listMethods()
+-        except xmlrpclib.ProtocolError as err:
+-            sys.stderr.write("*** Exception caught: ProtocolError\n")
+-            sys.stderr.write("URL: {0}\n".format(err.url))
+-            sys.stderr.write("Error code: {0}\n".format(err.errcode))
+-            sys.stderr.write("Error message: {0}\n".format(err.errmsg))
+-            return(False)
+-        except xmlrpclib.ResponseError:
+-            sys.stderr.write("*** Exception caught: ResponseError")
+-            return(False)
+-
+-        # simple check, probably sufficient
+-        if "system.client_version" not in self._rpc_methods \
+-        or "system.library_version" not in self._rpc_methods:
+-            return(False)
+-        else:
+-            return(True)
++        self._client_version_tuple = ()
++
++        if verify is True:
++            self._verify_conn()
++
++    def _get_conn(self):
++        """Get ServerProxy instance."""
++        if self.username is not None and self.password is not None:
++            if self.schema == 'scgi':
++                raise NotImplementedError()
++
++            if 'authtype' not in self.tp_kwargs:
++                authtype = None
++            else:
++                authtype = self.tp_kwargs['authtype']
++
++            if 'check_ssl_cert' not in self.tp_kwargs:
++                check_ssl_cert = True
++            else:
++                check_ssl_cert = self.tp_kwargs['check_ssl_cert']
++
++            if 'proxies' not in self.tp_kwargs:
++                proxies = None
++            else:
++                proxies = self.tp_kwargs['proxies']
++
++            return self.sp(
++                self.uri,
++                transport=RequestsTransport(
++                    use_https=self.isHttps,
++                    authtype=authtype,
++                    username=self.username,
++                    password=self.password,
++                    check_ssl_cert=check_ssl_cert,
++                    proxies=proxies),
++                **self.sp_kwargs
++            )
++
++        return self.sp(self.uri, **self.sp_kwargs)
++
++    def _verify_conn(self):
++        # check for rpc methods that should be available
++        assert 'system.client_version' in self._get_rpc_methods(
++        ), 'Required RPC method not available.'
++        assert "system.library_version" in self._get_rpc_methods(
++        ), 'Required RPC method not available.'
++
++        # minimum rTorrent version check
++        assert self._meets_version_requirement() is True,\
++            'Error: Minimum rTorrent version required is {0}'.format(
++            MIN_RTORRENT_VERSION_STR)
+ 
+     def _meets_version_requirement(self):
+-        """Check if rTorrent version is meets requirements"""
+-        if hasattr(self, "client_version_tuple"):
+-            return(self.client_version_tuple >= MIN_RTORRENT_VERSION)
+-        else:
+-            return(False)
+-
+-    def get_rpc_methods(self):
+-        """Get list of raw RPC commands supported by rTorrent
+-        
++        return self._get_client_version_tuple() >= MIN_RTORRENT_VERSION
++
++    def _get_client_version_tuple(self):
++        conn = self._get_conn()
++
++        if not self._client_version_tuple:
++            if not hasattr(self, 'client_version'):
++                setattr(self, 'client_version',
++                        conn.system.client_version())
++
++            rtver = getattr(self, 'client_version')
++            self._client_version_tuple = tuple([int(i) for i in
++                                                rtver.split('.')])
++
++        return self._client_version_tuple
++
++    def _update_rpc_methods(self):
++        self._rpc_methods = self._get_conn().system.listMethods()
++
++        return self._rpc_methods
++
++    def _get_rpc_methods(self):
++        """Get list of raw RPC commands.
++
+         @return: raw RPC commands
+         @rtype: list
+         """
+-        return(self._rpc_methods)
+-
+-    def get_torrents(self, view="main"):
+-        """Get list of all torrents in specified view
++        return(self._rpc_methods or self._update_rpc_methods())
++
++    def get_torrents(self, view='main'):
++        """Get list of all torrents in specified view.
+ 
+         @return: list of L{Torrent} instances
++
+         @rtype: list
+ 
+         @todo: add validity check for specified view
+         """
+         self.torrents = []
+         methods = rtorrent.torrent.methods
+-        retriever_methods = [m for m in methods \
++        retriever_methods = [m for m in methods
+                              if m.is_retriever() and m.is_available(self)]
+ 
+         m = rtorrent.rpc.Multicall(self)
+-        m.add("d.multicall", view, "d.get_hash=",
+-                *[method.rpc_call + "=" for method in retriever_methods])
+-
+-        results = m.call()[0] # only sent one call, only need first result
++        m.add('d.multicall2', '', view, 'd.hash=',
++              *[method.rpc_call + '=' for method in retriever_methods])
++
++        results = m.call()[0]  # only sent one call, only need first result
+ 
+         for result in results:
+             results_dict = {}
+             # build results_dict
+-            for m, r in zip(retriever_methods, result[1:]): # result[0] is the info_hash
++            # result[0] is the info_hash
++            for m, r in list(zip(retriever_methods, result[1:])):
+                 results_dict[m.varname] = rtorrent.rpc.process_result(m, r)
+ 
+             self.torrents.append(
+-                    Torrent(self, info_hash=result[0], **results_dict)
++                Torrent(self, info_hash=result[0], **results_dict)
+             )
+ 
+         self._manage_torrent_cache()
+         return(self.torrents)
+ 
+     def _manage_torrent_cache(self):
+-        """Carry tracker/peer/file lists over to new torrent list"""
++        """Carry tracker/peer/file lists over to new torrent list."""
+         for torrent in self._torrent_cache:
+-            new_torrent = rtorrent.common.find_torrent(torrent.info_hash,
+-                                                       self.torrents)
+-            if new_torrent != -1:
++            new_torrent = common.find_torrent(torrent.info_hash,
++                                              self.torrents)
++            if new_torrent is not None:
+                 new_torrent.files = torrent.files
+                 new_torrent.peers = torrent.peers
+                 new_torrent.trackers = torrent.trackers
+@@ -155,25 +210,60 @@
+         self._torrent_cache = self.torrents
+ 
+     def _get_load_function(self, file_type, start, verbose):
+-        """Determine correct "load torrent" RPC method"""
++        """Determine correct 'load torrent' RPC method."""
+         func_name = None
+-        if file_type == "url":
++        if file_type == 'url':
+             # url strings can be input directly
+-            if start and verbose:   func_name = "load_start_verbose"
+-            elif start:             func_name = "load_start"
+-            elif verbose:           func_name = "load_verbose"
+-            else:                   func_name = "load"
+-        elif file_type in ["file", "raw"]:
+-            if start and verbose:   func_name = "load_raw_start_verbose"
+-            elif start:             func_name = "load_raw_start"
+-            elif verbose:           func_name = "load_raw_verbose"
+-            else:                   func_name = "load_raw"
++            if start and verbose:
++                func_name = 'load.start_verbose'
++            elif start:
++                func_name = 'load.start'
++            elif verbose:
++                func_name = 'load.verbose'
++            else:
++                func_name = 'load.normal'
++        elif file_type in ['file', 'raw']:
++            if start and verbose:
++                func_name = 'load.raw_start_verbose'
++            elif start:
++                func_name = 'load.raw_start'
++            elif verbose:
++                func_name = 'load.raw_verbose'
++            else:
++                func_name = 'load.raw'
+ 
+         return(func_name)
+ 
+-    def load_torrent(self, torrent, start=False, verbose=False, verify_load=True):
+-        """
+-        Loads torrent into rTorrent (with various enhancements)
++    def load_magnet(self, magneturl, info_hash, **kwargs):
++        start = kwargs.pop('start', False)
++        verbose = kwargs.pop('verbose', False)
++        verify_load = kwargs.pop('verify_load', True)
++        max_retries = kwargs.pop('max_retries', 5)
++        params = kwargs.pop('params', [])
++        target = kwargs.pop('target', '')
++
++        p = self._get_conn()
++        info_hash = info_hash.upper()
++
++        func_name = self._get_load_function('url', start, verbose)
++
++        getattr(p, func_name)(target, magneturl, *params)
++
++        if verify_load:
++            i = 0
++            while i < max_retries:
++                for torrent in self.get_torrents():
++                    if torrent.info_hash == info_hash:
++                        return True
++                time.sleep(1)
++                i += 1
++            return False
++
++        return True
++
++    def load_torrent(self, torrent, **kwargs):
++        """
++        Load torrent into rTorrent (with various enhancements).
+ 
+         @param torrent: can be a url, a path to a local file, or the raw data
+         of a torrent file
+@@ -189,7 +279,7 @@
+         @type verify_load: bool
+ 
+         @return: Depends on verify_load:
+-                 - if verify_load is True, (and the torrent was 
++                 - if verify_load is True, (and the torrent was
+                  loaded successfully), it'll return a L{Torrent} instance
+                  - if verify_load is False, it'll return None
+ 
+@@ -205,104 +295,141 @@
+         this function doesn't execute instantaneously. If that's what you're
+         looking for, use load_torrent_simple() instead.
+         """
+-        p = self._get_xmlrpc_conn()
++        start = kwargs.pop('start', False)
++        verbose = kwargs.pop('verbose', False)
++        verify_load = kwargs.pop('verify_load', True)
++        max_retries = kwargs.pop('max_retries', 5)
++        params = kwargs.pop('params', [])
++        target = kwargs.pop('target', '')
++
++        p = self._get_conn()
+         tp = TorrentParser(torrent)
+-        torrent = xmlrpclib.Binary(tp._raw_torrent)
++        torrent = xmlrpc_client.Binary(tp._raw_torrent)
+         info_hash = tp.info_hash
+ 
+-        func_name = self._get_load_function("raw", start, verbose)
+-
+-        # load torrent
+-        getattr(p, func_name)(torrent)
++        func_name = self._get_load_function('raw', start, verbose)
++
++        getattr(p, func_name)(target, torrent, *params)
+ 
+         if verify_load:
+-            MAX_RETRIES = 3
+             i = 0
+-            while i < MAX_RETRIES:
+-                self.get_torrents()
+-                if info_hash in [t.info_hash for t in self.torrents]: break
+-
+-                time.sleep(1) # was still getting AssertionErrors, delay should help
++            while i < max_retries:
++                for torrent in self.get_torrents():
++                    if torrent.info_hash == info_hash:
++                        return True
++                time.sleep(1)
+                 i += 1
+-
+-            assert info_hash in [t.info_hash for t in self.torrents], "Adding torrent was unsuccessful."
+-
+-        return(find_torrent(info_hash, self.torrents))
+-
+-    def load_torrent_simple(self, torrent, file_type,
+-                            start=False, verbose=False):
+-        """Loads torrent into rTorrent
+-        
++            return False
++
++        return True
++
++    def load_torrent_simple(self, torrent, file_type, **kwargs):
++        """Load torrent into rTorrent.
++
+         @param torrent: can be a url, a path to a local file, or the raw data
+         of a torrent file
+         @type torrent: str
+-        
+-        @param file_type: valid options: "url", "file", or "raw"
++
++        @param file_type: valid options: 'url', 'file', or 'raw'
+         @type file_type: str
+-        
++
+         @param start: start torrent when loaded
+         @type start: bool
+-                
++
+         @param verbose: print error messages to rTorrent log
+         @type verbose: bool
+-    
++
+         @return: None
+-        
++
+         @raise AssertionError: if incorrect file_type is specified
+-        
++
+         @note: This function was written for speed, it includes no enhancements.
+-        If you input a url, it won't check if it's valid. You also can't get 
+-        verification that the torrent was successfully added to rTorrent. 
++        If you input a url, it won't check if it's valid. You also can't get
++        verification that the torrent was successfully added to rTorrent.
+         Use load_torrent() if you would like these features.
+         """
+-        p = self._get_xmlrpc_conn()
+-
+-        assert file_type in ["raw", "file", "url"], \
+-            "Invalid file_type, options are: 'url', 'file', 'raw'."
++        start = kwargs.pop('start', False)
++        verbose = kwargs.pop('verbose', False)
++        params = kwargs.pop('params', [])
++        target = kwargs.pop('target', '')
++
++        p = self._get_conn()
++
++        if file_type not in ['raw', 'file', 'url']:
++            print("Invalid file_type, options are: 'url', 'file', 'raw'.")
++            return False
++
+         func_name = self._get_load_function(file_type, start, verbose)
+ 
+-        if file_type == "file":
++        if file_type == 'file':
+             # since we have to assume we're connected to a remote rTorrent
+             # client, we have to read the file and send it to rT as raw
+-            assert os.path.isfile(torrent), \
+-                "Invalid path: \"{0}\"".format(torrent)
+-            torrent = open(torrent, "rb").read()
+-
+-        if file_type in ["raw", "file"]:    finput = xmlrpclib.Binary(torrent)
+-        elif file_type == "url":            finput = torrent
+-
+-        getattr(p, func_name)(finput)
++            if not os.path.isfile(torrent):
++                print('Invalid path: {0}'.format(torrent))
++                return False
++
++            torrent = open(torrent, 'rb').read()
++
++        if file_type in ['raw', 'file']:
++            finput = xmlrpc_client.Binary(torrent)
++        elif file_type == 'url':
++            finput = torrent
++
++        getattr(p, func_name)(target, finput, *params)
++
++        return True
++
++    def get_views(self):
++        p = self._get_conn()
++        return p.view_list()
++
++    def create_group(self, name, persistent=True, view=None):
++        p = self._get_conn()
++
++        if persistent is True:
++            p.group.insert_persistent_view('', name)
++        elif view is not None:
++            p.group.insert('', name, view)
++
++        self._update_rpc_methods()
++
++    def get_group(self, name):
++        assert name is not None, 'group name required'
++
++        group = Group(self, name)
++        group.update()
++        return group
+ 
+     def set_dht_port(self, port):
+-        """Set DHT port
+-        
++        """Set DHT port.
++
+         @param port: port
+         @type port: int
+-        
++
+         @raise AssertionError: if invalid port is given
+         """
+-        assert is_valid_port(port), "Valid port range is 0-65535"
++        assert common.is_valid_port(port), "Valid port range is 0-65535"
+         self.dht_port = self._p.set_dht_port(port)
+ 
+     def enable_check_hash(self):
+-        """Alias for set_check_hash(True)"""
++        """Alias for set_check_hash(True)."""
+         self.set_check_hash(True)
+ 
+     def disable_check_hash(self):
+-        """Alias for set_check_hash(False)"""
++        """Alias for set_check_hash(False)."""
+         self.set_check_hash(False)
+ 
+     def find_torrent(self, info_hash):
+-        """Frontend for rtorrent.common.find_torrent"""
+-        return(rtorrent.common.find_torrent(info_hash, self.get_torrents()))
++        """Frontend for rtorrent.common.find_torrent."""
++        return(common.find_torrent(info_hash, self.get_torrents()))
+ 
+     def poll(self):
+-        """ poll rTorrent to get latest torrent/peer/tracker/file information 
+-        
++        """Poll rTorrent to get latest torrent/peer/tracker/file information.
++
+         @note: This essentially refreshes every aspect of the rTorrent
+-        connection, so it can be very slow if working with a remote 
++        connection, so it can be very slow if working with a remote
+         connection that has a lot of torrents loaded.
+-        
++
+         @return: None
+         """
+         self.update()
+@@ -311,19 +438,20 @@
+             t.poll()
+ 
+     def update(self):
+-        """Refresh rTorrent client info
++        """Refresh rTorrent client info.
+ 
+         @note: All fields are stored as attributes to self.
+ 
+         @return: None
+         """
+         multicall = rtorrent.rpc.Multicall(self)
+-        retriever_methods = [m for m in methods \
+-                        if m.is_retriever() and m.is_available(self)]
++        retriever_methods = [m for m in methods
++                             if m.is_retriever() and m.is_available(self)]
+         for method in retriever_methods:
+             multicall.add(method)
+ 
+         multicall.call()
++
+ 
+ def _build_class_methods(class_obj):
+     # multicall add class
+@@ -332,220 +460,214 @@
+ 
+     caller.__doc__ = """Same as Multicall.add(), but with automatic inclusion
+                         of the rpc_id
+-                        
++
+                         @param multicall: A L{Multicall} instance
+                         @type: multicall: Multicall
+-                        
++
+                         @param method: L{Method} instance or raw rpc method
+                         @type: Method or str
+-                        
++
+                         @param args: optional arguments to pass
+                         """
+-    setattr(class_obj, "multicall_add", caller)
++    setattr(class_obj, 'multicall_add', caller)
++
+ 
+ def __compare_rpc_methods(rt_new, rt_old):
+     from pprint import pprint
+-    rt_new_methods = set(rt_new.get_rpc_methods())
+-    rt_old_methods = set(rt_old.get_rpc_methods())
+-    print("New Methods:")
++    rt_new_methods = set(rt_new._get_rpc_methods())
++    rt_old_methods = set(rt_old._get_rpc_methods())
++    print('New methods:')
+     pprint(rt_new_methods - rt_old_methods)
+-    print("Methods not in new rTorrent:")
++    print('Methods not in new rTorrent:')
+     pprint(rt_old_methods - rt_new_methods)
++
+ 
+ def __check_supported_methods(rt):
+     from pprint import pprint
+     supported_methods = set([m.rpc_call for m in
+-                             methods + \
+-                             rtorrent.file.methods + \
+-                             rtorrent.torrent.methods + \
+-                             rtorrent.tracker.methods + \
++                             methods +
++                             rtorrent.file.methods +
++                             rtorrent.torrent.methods +
++                             rtorrent.tracker.methods +
+                              rtorrent.peer.methods])
+-    all_methods = set(rt.get_rpc_methods())
+-
+-    print("Methods NOT in supported methods")
++    all_methods = set(rt._get_rpc_methods())
++
++    print('Methods NOT in supported methods')
+     pprint(all_methods - supported_methods)
+-    print("Supported methods NOT in all methods")
++    print('Supported methods NOT in all methods')
+     pprint(supported_methods - all_methods)
++
+ 
+ methods = [
+     # RETRIEVERS
+-    Method(RTorrent, 'get_xmlrpc_size_limit', 'get_xmlrpc_size_limit'),
+-    Method(RTorrent, 'get_proxy_address', 'get_proxy_address'),
+-    Method(RTorrent, 'get_split_suffix', 'get_split_suffix'),
+-    Method(RTorrent, 'get_up_limit', 'get_upload_rate'),
+-    Method(RTorrent, 'get_max_memory_usage', 'get_max_memory_usage'),
+-    Method(RTorrent, 'get_max_open_files', 'get_max_open_files'),
+-    Method(RTorrent, 'get_min_peers_seed', 'get_min_peers_seed'),
+-    Method(RTorrent, 'get_use_udp_trackers', 'get_use_udp_trackers'),
+-    Method(RTorrent, 'get_preload_min_size', 'get_preload_min_size'),
+-    Method(RTorrent, 'get_max_uploads', 'get_max_uploads'),
+-    Method(RTorrent, 'get_max_peers', 'get_max_peers'),
+-    Method(RTorrent, 'get_timeout_sync', 'get_timeout_sync'),
+-    Method(RTorrent, 'get_receive_buffer_size', 'get_receive_buffer_size'),
+-    Method(RTorrent, 'get_split_file_size', 'get_split_file_size'),
+-    Method(RTorrent, 'get_dht_throttle', 'get_dht_throttle'),
+-    Method(RTorrent, 'get_max_peers_seed', 'get_max_peers_seed'),
+-    Method(RTorrent, 'get_min_peers', 'get_min_peers'),
+-    Method(RTorrent, 'get_tracker_numwant', 'get_tracker_numwant'),
+-    Method(RTorrent, 'get_max_open_sockets', 'get_max_open_sockets'),
+-    Method(RTorrent, 'get_session', 'get_session'),
+-    Method(RTorrent, 'get_ip', 'get_ip'),
+-    Method(RTorrent, 'get_scgi_dont_route', 'get_scgi_dont_route'),
+-    Method(RTorrent, 'get_hash_read_ahead', 'get_hash_read_ahead'),
+-    Method(RTorrent, 'get_http_cacert', 'get_http_cacert'),
+-    Method(RTorrent, 'get_dht_port', 'get_dht_port'),
+-    Method(RTorrent, 'get_handshake_log', 'get_handshake_log'),
+-    Method(RTorrent, 'get_preload_type', 'get_preload_type'),
+-    Method(RTorrent, 'get_max_open_http', 'get_max_open_http'),
+-    Method(RTorrent, 'get_http_capath', 'get_http_capath'),
+-    Method(RTorrent, 'get_max_downloads_global', 'get_max_downloads_global'),
+-    Method(RTorrent, 'get_name', 'get_name'),
+-    Method(RTorrent, 'get_session_on_completion', 'get_session_on_completion'),
+-    Method(RTorrent, 'get_down_limit', 'get_download_rate'),
+-    Method(RTorrent, 'get_down_total', 'get_down_total'),
+-    Method(RTorrent, 'get_up_rate', 'get_up_rate'),
+-    Method(RTorrent, 'get_hash_max_tries', 'get_hash_max_tries'),
+-    Method(RTorrent, 'get_peer_exchange', 'get_peer_exchange'),
+-    Method(RTorrent, 'get_down_rate', 'get_down_rate'),
+-    Method(RTorrent, 'get_connection_seed', 'get_connection_seed'),
+-    Method(RTorrent, 'get_http_proxy', 'get_http_proxy'),
+-    Method(RTorrent, 'get_stats_preloaded', 'get_stats_preloaded'),
+-    Method(RTorrent, 'get_timeout_safe_sync', 'get_timeout_safe_sync'),
+-    Method(RTorrent, 'get_hash_interval', 'get_hash_interval'),
+-    Method(RTorrent, 'get_port_random', 'get_port_random'),
+-    Method(RTorrent, 'get_directory', 'get_directory'),
+-    Method(RTorrent, 'get_port_open', 'get_port_open'),
+-    Method(RTorrent, 'get_max_file_size', 'get_max_file_size'),
+-    Method(RTorrent, 'get_stats_not_preloaded', 'get_stats_not_preloaded'),
+-    Method(RTorrent, 'get_memory_usage', 'get_memory_usage'),
+-    Method(RTorrent, 'get_connection_leech', 'get_connection_leech'),
+-    Method(RTorrent, 'get_check_hash', 'get_check_hash',
++    Method(RTorrent, 'get_xmlrpc_size_limit', 'network.xmlrpc.size_limit'),
++    Method(RTorrent, 'get_proxy_address', 'network.proxy_address'),
++    Method(RTorrent, 'get_file_split_suffix', 'system.file.split_suffix'),
++    Method(RTorrent, 'get_global_up_limit', 'throttle.global_up.max_rate'),
++    Method(RTorrent, 'get_max_memory_usage', 'pieces.memory.max'),
++    Method(RTorrent, 'get_max_open_files', 'network.max_open_files'),
++    Method(RTorrent, 'get_min_peers_seed', 'throttle.min_peers.seed'),
++    Method(RTorrent, 'get_use_udp_trackers', 'trackers.use_udp'),
++    Method(RTorrent, 'get_preload_min_size', 'pieces.preload.min_size'),
++    Method(RTorrent, 'get_max_uploads', 'throttle.max_uploads'),
++    Method(RTorrent, 'get_max_peers', 'throttle.max_peers.normal'),
++    Method(RTorrent, 'get_timeout_sync', 'pieces.sync.timeout'),
++    Method(RTorrent, 'get_receive_buffer_size', 'network.receive_buffer.size'),
++    Method(RTorrent, 'get_split_file_size', 'system.file.split_size'),
++    Method(RTorrent, 'get_dht_throttle', 'dht.throttle.name'),
++    Method(RTorrent, 'get_max_peers_seed', 'throttle.max_peers.seed'),
++    Method(RTorrent, 'get_min_peers', 'throttle.min_peers.normal'),
++    Method(RTorrent, 'get_tracker_numwant', 'trackers.numwant'),
++    Method(RTorrent, 'get_max_open_sockets', 'network.max_open_sockets'),
++    Method(RTorrent, 'get_session_path', 'session.path'),
++    Method(RTorrent, 'get_local_address', 'network.local_address'),
++    Method(RTorrent, 'get_scgi_dont_route', 'network.scgi.dont_route'),
++    Method(RTorrent, 'get_http_cacert', 'network.http.cacert'),
++    Method(RTorrent, 'get_dht_port', 'dht.port'),
++    Method(RTorrent, 'get_preload_type', 'pieces.preload.type'),
++    Method(RTorrent, 'get_http_max_open', 'network.http.max_open'),
++    Method(RTorrent, 'get_http_capath', 'network.http.capath'),
++    Method(RTorrent, 'get_max_downloads_global', 'throttle.max_downloads.global'),
++    Method(RTorrent, 'get_session_name', 'session.name'),
++    Method(RTorrent, 'get_session_on_completion', 'session.on_completion'),
++    Method(RTorrent, 'get_down_limit', 'throttle.global_down.max_rate'),
++    Method(RTorrent, 'get_down_total', 'throttle.global_down.total'),
++    Method(RTorrent, 'get_up_rate', 'throttle.global_up.rate'),
++    Method(RTorrent, 'get_peer_exchange', 'protocol.pex'),
++    Method(RTorrent, 'get_down_rate', 'throttle.global_down.rate'),
++    Method(RTorrent, 'get_connection_seed', 'protocol.connection.seed'),
++    Method(RTorrent, 'get_http_proxy_address', 'network.http.proxy_address'),
++    Method(RTorrent, 'get_stats_preloaded', 'pieces.stats_preloaded'),
++    Method(RTorrent, 'get_timeout_safe_sync', 'pieces.sync.timeout_safe'),
++    Method(RTorrent, 'get_port_random', 'network.port_random'),
++    Method(RTorrent, 'get_directory', 'directory.default'),
++    Method(RTorrent, 'get_port_open', 'network.port_open'),
++    Method(RTorrent, 'get_max_file_size', 'system.file.max_size'),
++    Method(RTorrent, 'get_stats_not_preloaded', 'pieces.stats_not_preloaded'),
++    Method(RTorrent, 'get_memory_usage', 'pieces.memory.current'),
++    Method(RTorrent, 'get_connection_leech', 'protocol.connection.leech'),
++    Method(RTorrent, 'get_hash_on_completion', 'pieces.hash.on_completion',
+            boolean=True,
+            ),
+-    Method(RTorrent, 'get_session_lock', 'get_session_lock'),
+-    Method(RTorrent, 'get_preload_required_rate', 'get_preload_required_rate'),
+-    Method(RTorrent, 'get_max_uploads_global', 'get_max_uploads_global'),
+-    Method(RTorrent, 'get_send_buffer_size', 'get_send_buffer_size'),
+-    Method(RTorrent, 'get_port_range', 'get_port_range'),
+-    Method(RTorrent, 'get_max_downloads_div', 'get_max_downloads_div'),
+-    Method(RTorrent, 'get_max_uploads_div', 'get_max_uploads_div'),
+-    Method(RTorrent, 'get_safe_sync', 'get_safe_sync'),
+-    Method(RTorrent, 'get_bind', 'get_bind'),
+-    Method(RTorrent, 'get_up_total', 'get_up_total'),
++    Method(RTorrent, 'get_session_lock', 'session.use_lock'),
++    Method(RTorrent, 'get_preload_min_rate', 'pieces.preload.min_rate'),
++    Method(RTorrent, 'get_max_uploads_global', 'throttle.max_uploads.global'),
++    Method(RTorrent, 'get_send_buffer_size', 'network.send_buffer.size'),
++    Method(RTorrent, 'get_port_range', 'network.port_range'),
++    Method(RTorrent, 'get_max_downloads_div', 'throttle.max_downloads.div'),
++    Method(RTorrent, 'get_max_uploads_div', 'throttle.max_uploads.div'),
++    Method(RTorrent, 'get_always_safe_sync', 'pieces.sync.always_safe'),
++    Method(RTorrent, 'get_bind_address', 'network.bind_address'),
++    Method(RTorrent, 'get_up_total', 'throttle.global_up.total'),
+     Method(RTorrent, 'get_client_version', 'system.client_version'),
+     Method(RTorrent, 'get_library_version', 'system.library_version'),
+     Method(RTorrent, 'get_api_version', 'system.api_version',
+            min_version=(0, 9, 1)
+            ),
+-    Method(RTorrent, "get_system_time", "system.time",
++    Method(RTorrent, 'get_system_time', 'system.time',
+            docstring="""Get the current time of the system rTorrent is running on
+-           
++
+            @return: time (posix)
+            @rtype: int""",
+            ),
+ 
+     # MODIFIERS
+-    Method(RTorrent, 'set_http_proxy', 'set_http_proxy'),
+-    Method(RTorrent, 'set_max_memory_usage', 'set_max_memory_usage'),
+-    Method(RTorrent, 'set_max_file_size', 'set_max_file_size'),
+-    Method(RTorrent, 'set_bind', 'set_bind',
++    Method(RTorrent, 'set_http_proxy_address', 'network.http.proxy_address.set'),
++    Method(RTorrent, 'set_max_memory_usage', 'pieces.memory.max.set'),
++    Method(RTorrent, 'set_max_file_size', 'system.file.max_size.set'),
++    Method(RTorrent, 'set_bind_address', 'network.bind_address.set',
+            docstring="""Set address bind
+-           
++
+            @param arg: ip address
+            @type arg: str
+            """,
+            ),
+-    Method(RTorrent, 'set_up_limit', 'set_upload_rate',
++    Method(RTorrent, 'set_up_limit', 'throttle.global_up.max_rate.set',
+            docstring="""Set global upload limit (in bytes)
+-           
++
+            @param arg: speed limit
+            @type arg: int
+            """,
+            ),
+-    Method(RTorrent, 'set_port_random', 'set_port_random'),
+-    Method(RTorrent, 'set_connection_leech', 'set_connection_leech'),
+-    Method(RTorrent, 'set_tracker_numwant', 'set_tracker_numwant'),
+-    Method(RTorrent, 'set_max_peers', 'set_max_peers'),
+-    Method(RTorrent, 'set_min_peers', 'set_min_peers'),
+-    Method(RTorrent, 'set_max_uploads_div', 'set_max_uploads_div'),
+-    Method(RTorrent, 'set_max_open_files', 'set_max_open_files'),
+-    Method(RTorrent, 'set_max_downloads_global', 'set_max_downloads_global'),
+-    Method(RTorrent, 'set_session_lock', 'set_session_lock'),
+-    Method(RTorrent, 'set_session', 'set_session'),
+-    Method(RTorrent, 'set_split_suffix', 'set_split_suffix'),
+-    Method(RTorrent, 'set_hash_interval', 'set_hash_interval'),
+-    Method(RTorrent, 'set_handshake_log', 'set_handshake_log'),
+-    Method(RTorrent, 'set_port_range', 'set_port_range'),
+-    Method(RTorrent, 'set_min_peers_seed', 'set_min_peers_seed'),
+-    Method(RTorrent, 'set_scgi_dont_route', 'set_scgi_dont_route'),
+-    Method(RTorrent, 'set_preload_min_size', 'set_preload_min_size'),
+-    Method(RTorrent, 'set_log.tracker', 'set_log.tracker'),
+-    Method(RTorrent, 'set_max_uploads_global', 'set_max_uploads_global'),
+-    Method(RTorrent, 'set_down_limit', 'set_download_rate',
++    Method(RTorrent, 'set_port_random', 'network.port_random.set'),
++    Method(RTorrent, 'set_connection_leech', 'protocol.connection.leech.set'),
++    Method(RTorrent, 'set_tracker_numwant', 'trackers.numwant.set'),
++    Method(RTorrent, 'set_max_peers', 'throttle.max_peers.normal.set'),
++    Method(RTorrent, 'set_min_peers', 'throttle.min_peers.normal.set'),
++    Method(RTorrent, 'set_max_uploads_div', 'throttle.max_uploads.div.set'),
++    Method(RTorrent, 'set_max_open_files', 'network.max_open_files.set'),
++    Method(RTorrent, 'set_max_downloads_global', 'throttle.max_downloads.global.set'),
++    Method(RTorrent, 'set_session_lock', 'session.use_lock.set'),
++    Method(RTorrent, 'set_session_path', 'session.path.set'),
++    Method(RTorrent, 'set_file_split_suffix', 'system.file.split_suffix.set'),
++    Method(RTorrent, 'set_port_range', 'network.port_range.set'),
++    Method(RTorrent, 'set_min_peers_seed', 'throttle.min_peers.seed.set'),
++    Method(RTorrent, 'set_scgi_dont_route', 'network.scgi.dont_route.set'),
++    Method(RTorrent, 'set_preload_min_size', 'pieces.preload.min_size.set'),
++    Method(RTorrent, 'set_max_uploads_global', 'throttle.max_uploads.global.set'),
++    Method(RTorrent, 'set_down_limit', 'throttle.global_down.max_rate.set',
+            docstring="""Set global download limit (in bytes)
+-           
++
+            @param arg: speed limit
+            @type arg: int
+            """,
+            ),
+-    Method(RTorrent, 'set_preload_required_rate', 'set_preload_required_rate'),
+-    Method(RTorrent, 'set_hash_read_ahead', 'set_hash_read_ahead'),
+-    Method(RTorrent, 'set_max_peers_seed', 'set_max_peers_seed'),
+-    Method(RTorrent, 'set_max_uploads', 'set_max_uploads'),
+-    Method(RTorrent, 'set_session_on_completion', 'set_session_on_completion'),
+-    Method(RTorrent, 'set_max_open_http', 'set_max_open_http'),
+-    Method(RTorrent, 'set_directory', 'set_directory'),
+-    Method(RTorrent, 'set_http_cacert', 'set_http_cacert'),
+-    Method(RTorrent, 'set_dht_throttle', 'set_dht_throttle'),
+-    Method(RTorrent, 'set_hash_max_tries', 'set_hash_max_tries'),
+-    Method(RTorrent, 'set_proxy_address', 'set_proxy_address'),
+-    Method(RTorrent, 'set_split_file_size', 'set_split_file_size'),
+-    Method(RTorrent, 'set_receive_buffer_size', 'set_receive_buffer_size'),
+-    Method(RTorrent, 'set_use_udp_trackers', 'set_use_udp_trackers'),
+-    Method(RTorrent, 'set_connection_seed', 'set_connection_seed'),
+-    Method(RTorrent, 'set_xmlrpc_size_limit', 'set_xmlrpc_size_limit'),
+-    Method(RTorrent, 'set_xmlrpc_dialect', 'set_xmlrpc_dialect'),
+-    Method(RTorrent, 'set_safe_sync', 'set_safe_sync'),
+-    Method(RTorrent, 'set_http_capath', 'set_http_capath'),
+-    Method(RTorrent, 'set_send_buffer_size', 'set_send_buffer_size'),
+-    Method(RTorrent, 'set_max_downloads_div', 'set_max_downloads_div'),
+-    Method(RTorrent, 'set_name', 'set_name'),
+-    Method(RTorrent, 'set_port_open', 'set_port_open'),
+-    Method(RTorrent, 'set_timeout_sync', 'set_timeout_sync'),
+-    Method(RTorrent, 'set_peer_exchange', 'set_peer_exchange'),
+-    Method(RTorrent, 'set_ip', 'set_ip',
++    Method(RTorrent, 'set_preload_min_rate', 'pieces.preload.min_rate.set'),
++    Method(RTorrent, 'set_max_peers_seed', 'throttle.max_peers.seed.set'),
++    Method(RTorrent, 'set_max_uploads', 'throttle.max_uploads.set'),
++    Method(RTorrent, 'set_session_on_completion', 'session.on_completion.set'),
++    Method(RTorrent, 'set_max_open_http', 'network.http.max_open.set'),
++    Method(RTorrent, 'set_directory', 'directory.default.set'),
++    Method(RTorrent, 'set_http_cacert', 'network.http.cacert.set'),
++    Method(RTorrent, 'set_dht_throttle', 'dht.throttle.name.set'),
++    Method(RTorrent, 'set_proxy_address', 'network.proxy_address.set'),
++    Method(RTorrent, 'set_split_file_size', 'system.file.split_size.set'),
++    Method(RTorrent, 'set_receive_buffer_size', 'network.receive_buffer.size.set'),
++    Method(RTorrent, 'set_use_udp_trackers', 'trackers.use_udp.set'),
++    Method(RTorrent, 'set_connection_seed', 'protocol.connection.seed.set'),
++    Method(RTorrent, 'set_xmlrpc_size_limit', 'network.xmlrpc.size_limit.set'),
++    Method(RTorrent, 'set_xmlrpc_dialect', 'network.xmlrpc.dialect.set'),
++    Method(RTorrent, 'set_always_safe_sync', 'pieces.sync.always_safe.set'),
++    Method(RTorrent, 'set_http_capath', 'network.http.capath.set'),
++    Method(RTorrent, 'set_send_buffer_size', 'network.send_buffer.size.set'),
++    Method(RTorrent, 'set_max_downloads_div', 'throttle.max_downloads.div.set'),
++    Method(RTorrent, 'set_session_name', 'session.name.set'),
++    Method(RTorrent, 'set_port_open', 'network.port_open.set'),
++    Method(RTorrent, 'set_timeout_sync', 'pieces.sync.timeout.set'),
++    Method(RTorrent, 'set_peer_exchange', 'protocol.pex.set'),
++    Method(RTorrent, 'set_local_address', 'network.local_address.set',
+            docstring="""Set IP
+-           
++
+            @param arg: ip address
+            @type arg: str
+            """,
+            ),
+-    Method(RTorrent, 'set_timeout_safe_sync', 'set_timeout_safe_sync'),
+-    Method(RTorrent, 'set_preload_type', 'set_preload_type'),
+-    Method(RTorrent, 'set_check_hash', 'set_check_hash',
++    Method(RTorrent, 'set_timeout_safe_sync', 'pieces.sync.timeout_safe.set'),
++    Method(RTorrent, 'set_preload_type', 'pieces.preload.type.set'),
++    Method(RTorrent, 'set_hash_on_completion', 'pieces.hash.on_completion.set',
+            docstring="""Enable/Disable hash checking on finished torrents
+-        
++
+             @param arg: True to enable, False to disable
+             @type arg: bool
+             """,
+-            boolean=True,
+-            ),
++           boolean=True,
++           ),
+ ]
+ 
+ _all_methods_list = [methods,
+-                    rtorrent.file.methods,
+-                    rtorrent.torrent.methods,
+-                    rtorrent.tracker.methods,
+-                    rtorrent.peer.methods,
+-]
++                     rtorrent.file.methods,
++                     rtorrent.torrent.methods,
++                     rtorrent.tracker.methods,
++                     rtorrent.peer.methods,
++                     ]
+ 
+ class_methods_pair = {
+-    RTorrent : methods,
+-    rtorrent.file.File : rtorrent.file.methods,
+-    rtorrent.torrent.Torrent : rtorrent.torrent.methods,
+-    rtorrent.tracker.Tracker : rtorrent.tracker.methods,
+-    rtorrent.peer.Peer : rtorrent.peer.methods,
++    RTorrent: methods,
++    rtorrent.file.File: rtorrent.file.methods,
++    rtorrent.torrent.Torrent: rtorrent.torrent.methods,
++    rtorrent.tracker.Tracker: rtorrent.tracker.methods,
++    rtorrent.peer.Peer: rtorrent.peer.methods,
+ }
+-for c in class_methods_pair.keys():
++for c in class_methods_pair:
+     rtorrent.rpc._build_rpc_methods(c, class_methods_pair[c])
+     _build_class_methods(c)
+--- a/rtorrent/tracker.py
++++ b/rtorrent/tracker.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,63 +18,68 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+-#from rtorrent.rpc import Method
+ import rtorrent.rpc
++from rtorrent.common import safe_repr
+ 
+ Method = rtorrent.rpc.Method
+ 
+-class Tracker:
++
++class Tracker(object):
+     """Represents an individual tracker within a L{Torrent} instance."""
+ 
+     def __init__(self, _rt_obj, info_hash, **kwargs):
+         self._rt_obj = _rt_obj
+-        self.info_hash = info_hash #: info hash for the torrent using this tracker
+-        for k in kwargs.keys():
++        self.info_hash = info_hash  # : info hash for the torrent using this tracker
++        for k in kwargs:
+             setattr(self, k, kwargs.get(k, None))
+ 
+         # for clarity's sake...
+-        self.index = self.group #: position of tracker within the torrent's tracker list
+-        self.rpc_id = "{0}:t{1}".format(self.info_hash, self.index) #: unique id to pass to rTorrent
++        self.index = self.group  # : position of tracker within the torrent's tracker list
++        self.rpc_id = '{0}:t{1}'.format(
++            self.info_hash, self.index)  # : unique id to pass to rTorrent
+ 
+     def __repr__(self):
+-        return("<Tracker index={0}, url=\"{1}\">".format(self.index, self.url))
++        return safe_repr('Tracker(index={0}, url="{1}")',
++                         self.index, self.url)
+ 
+     def enable(self):
+-        """Alias for set_enabled("yes")"""
+-        self.set_enabled("yes")
++        """Alias for set_enabled('yes')."""
++        self.set_enabled('yes')
++
+     def disable(self):
+-        """Alias for set_enabled("no")"""
+-        self.set_enabled("no")
++        """Alias for set_enabled('no')."""
++        self.set_enabled('no')
+ 
+     def update(self):
+-        """Refresh tracker data
+-        
++        """Refresh tracker data.
++
+         @note: All fields are stored as attributes to self.
+ 
+         @return: None
+         """
+         multicall = rtorrent.rpc.Multicall(self)
+-        retriever_methods = [m for m in methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
++        retriever_methods = [m for m in methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
+         for method in retriever_methods:
+             multicall.add(method, self.rpc_id)
+ 
+         multicall.call()
+ 
++
+ methods = [
+     # RETRIEVERS
+     Method(Tracker, 'is_enabled', 't.is_enabled', boolean=True),
+-    Method(Tracker, 'get_id', 't.get_id'),
+-    Method(Tracker, 'get_scrape_incomplete', 't.get_scrape_incomplete'),
++    Method(Tracker, 'get_id', 't.id'),
++    Method(Tracker, 'get_scrape_incomplete', 't.scrape_incomplete'),
+     Method(Tracker, 'is_open', 't.is_open', boolean=True),
+-    Method(Tracker, 'get_min_interval', 't.get_min_interval'),
+-    Method(Tracker, 'get_scrape_downloaded', 't.get_scrape_downloaded'),
+-    Method(Tracker, 'get_group', 't.get_group'),
+-    Method(Tracker, 'get_scrape_time_last', 't.get_scrape_time_last'),
+-    Method(Tracker, 'get_type', 't.get_type'),
+-    Method(Tracker, 'get_normal_interval', 't.get_normal_interval'),
+-    Method(Tracker, 'get_url', 't.get_url'),
+-    Method(Tracker, 'get_scrape_complete', 't.get_scrape_complete',
++    Method(Tracker, 'get_min_interval', 't.min_interval'),
++    Method(Tracker, 'get_scrape_downloaded', 't.scrape_downloaded'),
++    Method(Tracker, 'get_group', 't.group'),
++    Method(Tracker, 'get_scrape_time_last', 't.scrape_time_last'),
++    Method(Tracker, 'get_type', 't.type'),
++    Method(Tracker, 'get_normal_interval', 't.normal_interval'),
++    Method(Tracker, 'get_url', 't.url'),
++    Method(Tracker, 'get_scrape_complete', 't.scrape_complete',
+            min_version=(0, 8, 9),
+            ),
+     Method(Tracker, 'get_activity_time_last', 't.activity_time_last',
+@@ -120,13 +125,13 @@
+            min_version=(0, 9, 1),
+            boolean=True,
+            ),
+-    Method(Tracker, "get_latest_sum_peers", "t.latest_sum_peers",
++    Method(Tracker, 'get_latest_sum_peers', 't.latest_sum_peers',
+            min_version=(0, 9, 0)
+            ),
+-    Method(Tracker, "get_latest_new_peers", "t.latest_new_peers",
++    Method(Tracker, 'get_latest_new_peers', 't.latest_new_peers',
+            min_version=(0, 9, 0)
+            ),
+ 
+     # MODIFIERS
+-    Method(Tracker, 'set_enabled', 't.set_enabled'),
++    Method(Tracker, 'set_enabled', 't.is_enabled.set'),
+ ]
+--- a/rtorrent/torrent.py
++++ b/rtorrent/torrent.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,25 +18,26 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
++import rtorrent.file
++import rtorrent.peer
+ import rtorrent.rpc
+-#from rtorrent.rpc import Method
+-import rtorrent.peer
+ import rtorrent.tracker
+-import rtorrent.file
++from rtorrent.common import safe_repr
+ 
+ Peer = rtorrent.peer.Peer
+ Tracker = rtorrent.tracker.Tracker
+ File = rtorrent.file.File
+ Method = rtorrent.rpc.Method
+ 
+-class Torrent:
++
++class Torrent(object):
+     """Represents an individual torrent within a L{RTorrent} instance."""
+ 
+     def __init__(self, _rt_obj, info_hash, **kwargs):
+         self._rt_obj = _rt_obj
+-        self.info_hash = info_hash #: info hash for the torrent
+-        self.rpc_id = self.info_hash #: unique id to pass to rTorrent
+-        for k in kwargs.keys():
++        self.info_hash = info_hash  # : info hash for the torrent
++        self.rpc_id = self.info_hash  # : unique id to pass to rTorrent
++        for k in kwargs:
+             setattr(self, k, kwargs.get(k, None))
+ 
+         self.peers = []
+@@ -46,12 +47,11 @@
+         self._call_custom_methods()
+ 
+     def __repr__(self):
+-        return("<Torrent info_hash=\"{0}\" name=\"{1}\">".format(
+-                                                            self.info_hash,
+-                                                            self.name))
++        return safe_repr('Torrent(info_hash="{0}" name="{1}")',
++                         self.info_hash, self.name)
+ 
+     def _call_custom_methods(self):
+-        """only calls methods that check instance variables."""
++        """Only calls methods that check instance variables."""
+         self._is_hash_checking_queued()
+         self._is_started()
+         self._is_paused()
+@@ -65,14 +65,14 @@
+         @note: also assigns return value to self.peers
+         """
+         self.peers = []
+-        retriever_methods = [m for m in rtorrent.peer.methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
++        retriever_methods = [m for m in rtorrent.peer.methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
+         # need to leave 2nd arg empty (dunno why)
+         m = rtorrent.rpc.Multicall(self)
+-        m.add("p.multicall", self.info_hash, "",
+-                *[method.rpc_call + "=" for method in retriever_methods])
+-
+-        results = m.call()[0] # only sent one call, only need first result
++        m.add('p.multicall', self.info_hash, '',
++              *[method.rpc_call + '=' for method in retriever_methods])
++
++        results = m.call()[0]  # only sent one call, only need first result
+ 
+         for result in results:
+             results_dict = {}
+@@ -80,7 +80,8 @@
+             for m, r in zip(retriever_methods, result):
+                 results_dict[m.varname] = rtorrent.rpc.process_result(m, r)
+ 
+-            self.peers.append(Peer(self._rt_obj, self.info_hash, **results_dict))
++            self.peers.append(Peer(
++                self._rt_obj, self.info_hash, **results_dict))
+ 
+         return(self.peers)
+ 
+@@ -89,19 +90,19 @@
+ 
+         @return: L{Tracker} instances
+         @rtype: list
+-        
++
+         @note: also assigns return value to self.trackers
+         """
+         self.trackers = []
+-        retriever_methods = [m for m in rtorrent.tracker.methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
+-
+-        # need to leave 2nd arg empty (dunno why)
+-        m = rtorrent.rpc.Multicall(self)
+-        m.add("t.multicall", self.info_hash, "",
+-                *[method.rpc_call + "=" for method in retriever_methods])
+-
+-        results = m.call()[0] # only sent one call, only need first result
++        retriever_methods = [m for m in rtorrent.tracker.methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
++
++        # need to leave 2nd arg empty
++        m = rtorrent.rpc.Multicall(self)
++        m.add('t.multicall', self.info_hash, '',
++              *[method.rpc_call + '=' for method in retriever_methods])
++
++        results = m.call()[0]  # only sent one call, only need first result
+ 
+         for result in results:
+             results_dict = {}
+@@ -109,7 +110,8 @@
+             for m, r in zip(retriever_methods, result):
+                 results_dict[m.varname] = rtorrent.rpc.process_result(m, r)
+ 
+-            self.trackers.append(Tracker(self._rt_obj, self.info_hash, **results_dict))
++            self.trackers.append(Tracker(
++                self._rt_obj, self.info_hash, **results_dict))
+ 
+         return(self.trackers)
+ 
+@@ -121,19 +123,19 @@
+ 
+         @note: also assigns return value to self.files
+         """
+-
+         self.files = []
+-        retriever_methods = [m for m in rtorrent.file.methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
+-        # 2nd arg can be anything, but it'll return all files in torrent regardless
+-        m = rtorrent.rpc.Multicall(self)
+-        m.add("f.multicall", self.info_hash, "",
+-                *[method.rpc_call + "=" for method in retriever_methods])
+-
+-        results = m.call()[0] # only sent one call, only need first result
++        retriever_methods = [m for m in rtorrent.file.methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
++        # 2nd arg can be anything, but it'll return all files in torrent
++        # regardless
++        m = rtorrent.rpc.Multicall(self)
++        m.add('f.multicall', self.info_hash, '',
++              *[method.rpc_call + '=' for method in retriever_methods])
++
++        results = m.call()[0]  # only sent one call, only need first result
+ 
+         offset_method_index = retriever_methods.index(
+-                                    rtorrent.rpc.find_method("f.get_offset"))
++            rtorrent.rpc.find_method('f.offset'))
+ 
+         # make a list of the offsets of all the files, sort appropriately
+         offset_list = sorted([r[offset_method_index] for r in results])
+@@ -144,84 +146,117 @@
+             for m, r in zip(retriever_methods, result):
+                 results_dict[m.varname] = rtorrent.rpc.process_result(m, r)
+ 
+-            # get proper index positions for each file (based on the file offset)
+-            f_index = offset_list.index(results_dict["offset"])
+-
+-            self.files.append(File(self._rt_obj, self.info_hash, \
++            # get proper index positions for each file (based on the file
++            # offset)
++            f_index = offset_list.index(results_dict['offset'])
++
++            self.files.append(File(self._rt_obj, self.info_hash,
+                                    f_index, **results_dict))
+ 
+         return(self.files)
+ 
++    def get_state(self):
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.state')
++
++        return(m.call()[-1])
++
+     def set_directory(self, d):
+-        """Modify download directory
+-        
++        """Modify download directory.
++
+         @note: Needs to stop torrent in order to change the directory.
+         Also doesn't restart after directory is set, that must be called
+         separately.
+         """
+         m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.try_stop")
+-        self.multicall_add(m, "d.set_directory", d)
++        self.multicall_add(m, 'd.try_stop')
++        self.multicall_add(m, 'd.directory.set', d)
+ 
+         self.directory = m.call()[-1]
+ 
++    def set_directory_base(self, d):
++        """Modify base download directory.
++
++        @note: Needs to stop torrent in order to change the directory.
++        Also doesn't restart after directory is set, that must be called
++        separately.
++        """
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.try_stop')
++        self.multicall_add(m, 'd.directory_base.set', d)
++
+     def start(self):
+-        """Start the torrent"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.try_start")
+-        self.multicall_add(m, "d.is_active")
++        """Start the torrent."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.try_start')
++        self.multicall_add(m, 'd.is_active')
+ 
+         self.active = m.call()[-1]
+         return(self.active)
+ 
+     def stop(self):
+-        """"Stop the torrent"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.try_stop")
+-        self.multicall_add(m, "d.is_active")
++        """Stop the torrent."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.try_stop')
++        self.multicall_add(m, 'd.is_active')
+ 
+         self.active = m.call()[-1]
+         return(self.active)
+ 
++    def pause(self):
++        """Pause the torrent."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.pause')
++
++        return(m.call()[-1])
++
++    def resume(self):
++        """Resume the torrent."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.resume')
++
++        return(m.call()[-1])
++
+     def close(self):
+-        """Close the torrent and it's files"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.close")
++        """Close the torrent and it's files."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.close')
+ 
+         return(m.call()[-1])
+ 
+     def erase(self):
+-        """Delete the torrent
+-        
+-        @note: doesn't delete the downloaded files"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.erase")
++        """Delete the torrent.
++
++        @note: doesn't delete the downloaded files
++        """
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.erase')
+ 
+         return(m.call()[-1])
+ 
+     def check_hash(self):
+-        """(Re)hash check the torrent"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.check_hash")
++        """(Re)hash check the torrent."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.check_hash')
+ 
+         return(m.call()[-1])
+ 
+     def poll(self):
+-        """poll rTorrent to get latest peer/tracker/file information"""
++        """Poll rTorrent to get latest peer/tracker/file information."""
+         self.get_peers()
+         self.get_trackers()
+         self.get_files()
+ 
+     def update(self):
+-        """Refresh torrent data
+-        
++        """Refresh torrent data.
++
+         @note: All fields are stored as attributes to self.
+ 
+         @return: None
+         """
+         multicall = rtorrent.rpc.Multicall(self)
+-        retriever_methods = [m for m in methods \
+-                        if m.is_retriever() and m.is_available(self._rt_obj)]
++        retriever_methods = [m for m in methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
+         for method in retriever_methods:
+             multicall.add(method, self.rpc_id)
+ 
+@@ -232,12 +267,15 @@
+         self._call_custom_methods()
+ 
+     def accept_seeders(self, accept_seeds):
+-        """Enable/disable whether the torrent connects to seeders
+-        
+-        @param accept_seeds: enable/disable accepting seeders 
+-        @type accept_seeds: bool"""
+-        if accept_seeds: call = "d.accepting_seeders.enable"
+-        else: call = "d.accepting_seeders.disable"
++        """Enable/disable whether the torrent connects to seeders.
++
++        @param accept_seeds: enable/disable accepting seeders
++        @type accept_seeds: bool
++        """
++        if accept_seeds:
++            call = 'd.accepting_seeders.enable'
++        else:
++            call = 'd.accepting_seeders.disable'
+ 
+         m = rtorrent.rpc.Multicall(self)
+         self.multicall_add(m, call)
+@@ -245,61 +283,119 @@
+         return(m.call()[-1])
+ 
+     def announce(self):
+-        """Announce torrent info to tracker(s)"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.tracker_announce")
+-
+-        return(m.call()[-1])
++        """Announce torrent info to tracker(s)."""
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.tracker_announce')
++
++        return(m.call()[-1])
++
++    @staticmethod
++    def _assert_custom_key_valid(key):
++        assert type(key) == int and key > 0 and key < 6, \
++            'key must be an integer between 1-5'
++
++    def get_custom(self, key):
++        """Get custom value.
++
++        @param key: the index for the custom field (between 1-5)
++        @type key: int
++
++        @rtype: str
++        """
++        self._assert_custom_key_valid(key)
++        m = rtorrent.rpc.Multicall(self)
++
++        field = 'custom{0}'.format(key)
++        self.multicall_add(m, 'd.{0}'.format(field))
++        setattr(self, field, m.call()[-1])
++
++        return (getattr(self, field))
++
++    def set_custom(self, key, value):
++        """Set custom value.
++
++        @param key: the index for the custom field (between 1-5)
++        @type key: int
++
++        @param value: the value to be stored
++        @type value: str
++
++        @return: if successful, value will be returned
++        @rtype: str
++        """
++        self._assert_custom_key_valid(key)
++        m = rtorrent.rpc.Multicall(self)
++
++        self.multicall_add(m, 'd.custom{0}.set'.format(key), value)
++
++        return(m.call()[-1])
++
++    def set_visible(self, view, visible=True):
++        p = self._rt_obj._get_conn()
++
++        if visible:
++            return p.view.set_visible(self.info_hash, view)
++        else:
++            return p.view.set_not_visible(self.info_hash, view)
+ 
+     ############################################################################
+     # CUSTOM METHODS (Not part of the official rTorrent API)
+-    ############################################################################
++    ##########################################################################
+     def _is_hash_checking_queued(self):
+-        """Only checks instance variables, shouldn't be called directly"""
++        """Only checks instance variables, shouldn't be called directly."""
+         # if hashing == 3, then torrent is marked for hash checking
+         # if hash_checking == False, then torrent is waiting to be checked
+-        self.hash_checking_queued = (self.hashing == 3 and \
+-                                     self.hash_checking == False)
++        self.hash_checking_queued = (self.hashing == 3 and
++                                     self.is_hash_checking is False)
+ 
+         return(self.hash_checking_queued)
+ 
+     def is_hash_checking_queued(self):
+-        """Check if torrent is waiting to be hash checked
+-        
+-        @note: Variable where the result for this method is stored Torrent.hash_checking_queued"""
+-        m = rtorrent.rpc.Multicall(self)
+-        self.multicall_add(m, "d.get_hashing")
+-        self.multicall_add(m, "d.is_hash_checking")
++        """Check if torrent is waiting to be hash checked.
++
++        @note: Variable where the result for this method is stored Torrent.hash_checking_queued
++        """
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(m, 'd.hashing')
++        self.multicall_add(m, 'd.is_hash_checking')
+         results = m.call()
+ 
+-        setattr(self, "hashing", results[0])
+-        setattr(self, "hash_checking", results[1])
++        setattr(self, 'hashing', results[0])
++        setattr(self, 'is_hash_checking', results[1])
+ 
+         return(self._is_hash_checking_queued())
+ 
+     def _is_paused(self):
+-        """Only checks instance variables, shouldn't be called directly"""
+-        self.paused = (self.state == 0)
++        """Only checks instance variables, shouldn't be called directly."""
++        self.paused = self.state == 0
++
+         return(self.paused)
+ 
+     def is_paused(self):
+-        """Check if torrent is paused
+-        
+-        @note: Variable where the result for this method is stored: Torrent.paused"""
+-        self.get_state()
+-        return(self._is_paused())
++        """Check if torrent is paused.
++
++        @note: Variable where the result for this method is stored: Torrent.paused
++        """
++        state = self.get_state()
++        self.paused = state == 0
++
++        return(self.paused)
+ 
+     def _is_started(self):
+-        """Only checks instance variables, shouldn't be called directly"""
+-        self.started = (self.state == 1)
++        """Only checks instance variables, shouldn't be called directly."""
++        self.started = self.state == 1
++
+         return(self.started)
+ 
+     def is_started(self):
+-        """Check if torrent is started
+-        
+-        @note: Variable where the result for this method is stored: Torrent.started"""
+-        self.get_state()
+-        return(self._is_started())
++        """Check if torrent is started.
++
++        @note: Variable where the result for this method is stored: Torrent.started
++        """
++        state = self.get_state()
++        self.started = state == 1
++
++        return(self.started)
+ 
+ 
+ methods = [
+@@ -310,117 +406,121 @@
+     Method(Torrent, 'is_hash_checking', 'd.is_hash_checking',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_peers_max', 'd.get_peers_max'),
+-    Method(Torrent, 'get_tracker_focus', 'd.get_tracker_focus'),
+-    Method(Torrent, 'get_skip_total', 'd.get_skip_total'),
+-    Method(Torrent, 'get_state', 'd.get_state'),
+-    Method(Torrent, 'get_peer_exchange', 'd.get_peer_exchange'),
+-    Method(Torrent, 'get_down_rate', 'd.get_down_rate'),
+-    Method(Torrent, 'get_connection_seed', 'd.get_connection_seed'),
+-    Method(Torrent, 'get_uploads_max', 'd.get_uploads_max'),
+-    Method(Torrent, 'get_priority_str', 'd.get_priority_str'),
++    Method(Torrent, 'get_peers_max', 'd.peers_max'),
++    Method(Torrent, 'get_tracker_focus', 'd.tracker_focus'),
++    Method(Torrent, 'get_skip_total', 'd.skip.total'),
++    Method(Torrent, 'get_state', 'd.state'),
++    Method(Torrent, 'get_peer_exchange', 'd.peer_exchange'),
++    Method(Torrent, 'get_down_rate', 'd.down.rate'),
++    Method(Torrent, 'get_connection_seed', 'd.connection_seed'),
++    Method(Torrent, 'get_uploads_max', 'd.uploads_max'),
++    Method(Torrent, 'get_priority_str', 'd.priority_str'),
+     Method(Torrent, 'is_open', 'd.is_open',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_peers_min', 'd.get_peers_min'),
+-    Method(Torrent, 'get_peers_complete', 'd.get_peers_complete'),
+-    Method(Torrent, 'get_tracker_numwant', 'd.get_tracker_numwant'),
+-    Method(Torrent, 'get_connection_current', 'd.get_connection_current'),
+-    Method(Torrent, 'is_complete', 'd.get_complete',
+-           boolean=True,
+-           ),
+-    Method(Torrent, 'get_peers_connected', 'd.get_peers_connected'),
+-    Method(Torrent, 'get_chunk_size', 'd.get_chunk_size'),
+-    Method(Torrent, 'get_state_counter', 'd.get_state_counter'),
+-    Method(Torrent, 'get_base_filename', 'd.get_base_filename'),
+-    Method(Torrent, 'get_state_changed', 'd.get_state_changed'),
+-    Method(Torrent, 'get_peers_not_connected', 'd.get_peers_not_connected'),
+-    Method(Torrent, 'get_directory', 'd.get_directory'),
++    Method(Torrent, 'get_peers_min', 'd.peers_min'),
++    Method(Torrent, 'get_peers_complete', 'd.peers_complete'),
++    Method(Torrent, 'get_tracker_numwant', 'd.tracker_numwant'),
++    Method(Torrent, 'get_connection_current', 'd.connection_current'),
++    Method(Torrent, 'is_complete', 'd.complete',
++           boolean=True,
++           ),
++    Method(Torrent, 'get_peers_connected', 'd.peers_connected'),
++    Method(Torrent, 'get_chunk_size', 'd.chunk_size'),
++    Method(Torrent, 'get_state_counter', 'd.state_counter'),
++    Method(Torrent, 'get_base_filename', 'd.base_filename'),
++    Method(Torrent, 'get_state_changed', 'd.state_changed'),
++    Method(Torrent, 'get_peers_not_connected', 'd.peers_not_connected'),
++    Method(Torrent, 'get_directory', 'd.directory'),
+     Method(Torrent, 'is_incomplete', 'd.incomplete',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_tracker_size', 'd.get_tracker_size'),
++    Method(Torrent, 'get_tracker_size', 'd.tracker_size'),
+     Method(Torrent, 'is_multi_file', 'd.is_multi_file',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_local_id', 'd.get_local_id'),
+-    Method(Torrent, 'get_ratio', 'd.get_ratio',
++    Method(Torrent, 'get_local_id', 'd.local_id'),
++    Method(Torrent, 'get_ratio', 'd.ratio',
+            post_process_func=lambda x: x / 1000.0,
+            ),
+-    Method(Torrent, 'get_loaded_file', 'd.get_loaded_file'),
+-    Method(Torrent, 'get_max_file_size', 'd.get_max_file_size'),
+-    Method(Torrent, 'get_size_chunks', 'd.get_size_chunks'),
++    Method(Torrent, 'get_loaded_file', 'd.loaded_file'),
++    Method(Torrent, 'get_max_file_size', 'd.max_file_size'),
++    Method(Torrent, 'get_size_chunks', 'd.size_chunks'),
+     Method(Torrent, 'is_pex_active', 'd.is_pex_active',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_hashing', 'd.get_hashing'),
+-    Method(Torrent, 'get_bitfield', 'd.get_bitfield'),
+-    Method(Torrent, 'get_local_id_html', 'd.get_local_id_html'),
+-    Method(Torrent, 'get_connection_leech', 'd.get_connection_leech'),
+-    Method(Torrent, 'get_peers_accounted', 'd.get_peers_accounted'),
+-    Method(Torrent, 'get_message', 'd.get_message'),
++    Method(Torrent, 'get_hashing', 'd.hashing'),
++    Method(Torrent, 'get_bitfield', 'd.bitfield'),
++    Method(Torrent, 'get_local_id_html', 'd.local_id_html'),
++    Method(Torrent, 'get_connection_leech', 'd.connection_leech'),
++    Method(Torrent, 'get_peers_accounted', 'd.peers_accounted'),
++    Method(Torrent, 'get_message', 'd.message'),
+     Method(Torrent, 'is_active', 'd.is_active',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_size_bytes', 'd.get_size_bytes'),
+-    Method(Torrent, 'get_ignore_commands', 'd.get_ignore_commands'),
+-    Method(Torrent, 'get_creation_date', 'd.get_creation_date'),
+-    Method(Torrent, 'get_base_path', 'd.get_base_path'),
+-    Method(Torrent, 'get_left_bytes', 'd.get_left_bytes'),
+-    Method(Torrent, 'get_size_files', 'd.get_size_files'),
+-    Method(Torrent, 'get_size_pex', 'd.get_size_pex'),
++    Method(Torrent, 'get_size_bytes', 'd.size_bytes'),
++    Method(Torrent, 'get_ignore_commands', 'd.ignore_commands'),
++    Method(Torrent, 'get_creation_date', 'd.creation_date'),
++    Method(Torrent, 'get_base_path', 'd.base_path'),
++    Method(Torrent, 'get_left_bytes', 'd.left_bytes'),
++    Method(Torrent, 'get_size_files', 'd.size_files'),
++    Method(Torrent, 'get_size_pex', 'd.size_pex'),
+     Method(Torrent, 'is_private', 'd.is_private',
+            boolean=True,
+            ),
+-    Method(Torrent, 'get_max_size_pex', 'd.get_max_size_pex'),
+-    Method(Torrent, 'get_num_chunks_hashed', 'd.get_chunks_hashed',
+-           aliases=("get_chunks_hashed",)),
++    Method(Torrent, 'get_max_size_pex', 'd.max_size_pex'),
++    Method(Torrent, 'get_num_chunks_hashed', 'd.chunks_hashed',
++           aliases=('get_chunks_hashed',)),
+     Method(Torrent, 'get_num_chunks_wanted', 'd.wanted_chunks'),
+-    Method(Torrent, 'get_priority', 'd.get_priority'),
+-    Method(Torrent, 'get_skip_rate', 'd.get_skip_rate'),
+-    Method(Torrent, 'get_completed_bytes', 'd.get_completed_bytes'),
+-    Method(Torrent, 'get_name', 'd.get_name'),
+-    Method(Torrent, 'get_completed_chunks', 'd.get_completed_chunks'),
+-    Method(Torrent, 'get_throttle_name', 'd.get_throttle_name'),
+-    Method(Torrent, 'get_free_diskspace', 'd.get_free_diskspace'),
+-    Method(Torrent, 'get_directory_base', 'd.get_directory_base'),
+-    Method(Torrent, 'get_hashing_failed', 'd.get_hashing_failed'),
+-    Method(Torrent, 'get_tied_to_file', 'd.get_tied_to_file'),
+-    Method(Torrent, 'get_down_total', 'd.get_down_total'),
+-    Method(Torrent, 'get_bytes_done', 'd.get_bytes_done'),
+-    Method(Torrent, 'get_up_rate', 'd.get_up_rate'),
+-    Method(Torrent, 'get_up_total', 'd.get_up_total'),
++    Method(Torrent, 'get_priority', 'd.priority'),
++    Method(Torrent, 'get_skip_rate', 'd.skip.rate'),
++    Method(Torrent, 'get_completed_bytes', 'd.completed_bytes'),
++    Method(Torrent, 'get_name', 'd.name'),
++    Method(Torrent, 'get_completed_chunks', 'd.completed_chunks'),
++    Method(Torrent, 'get_throttle_name', 'd.throttle_name'),
++    Method(Torrent, 'get_free_diskspace', 'd.free_diskspace'),
++    Method(Torrent, 'get_directory_base', 'd.directory_base'),
++    Method(Torrent, 'get_hashing_failed', 'd.hashing_failed'),
++    Method(Torrent, 'get_tied_to_file', 'd.tied_to_file'),
++    Method(Torrent, 'get_down_total', 'd.down.total'),
++    Method(Torrent, 'get_bytes_done', 'd.bytes_done'),
++    Method(Torrent, 'get_up_rate', 'd.up.rate'),
++    Method(Torrent, 'get_up_total', 'd.up.total'),
+     Method(Torrent, 'is_accepting_seeders', 'd.accepting_seeders',
+            boolean=True,
+            ),
+-    Method(Torrent, "get_chunks_seen", "d.chunks_seen",
++    Method(Torrent, 'get_chunks_seen', 'd.chunks_seen',
+            min_version=(0, 9, 1),
+            ),
+-    Method(Torrent, "is_partially_done", "d.is_partially_done",
+-           boolean=True,
+-           ),
+-    Method(Torrent, "is_not_partially_done", "d.is_not_partially_done",
+-           boolean=True,
+-           ),
+-    Method(Torrent, "get_time_started", "d.timestamp.started"),
++    Method(Torrent, 'is_partially_done', 'd.is_partially_done',
++           boolean=True,
++           ),
++    Method(Torrent, 'is_not_partially_done', 'd.is_not_partially_done',
++           boolean=True,
++           ),
++    Method(Torrent, 'get_time_started', 'd.timestamp.started'),
++    Method(Torrent, 'get_custom1', 'd.custom1'),
++    Method(Torrent, 'get_custom2', 'd.custom2'),
++    Method(Torrent, 'get_custom3', 'd.custom3'),
++    Method(Torrent, 'get_custom4', 'd.custom4'),
++    Method(Torrent, 'get_custom5', 'd.custom5'),
+ 
+     # MODIFIERS
+-    Method(Torrent, 'set_uploads_max', 'd.set_uploads_max'),
+-    Method(Torrent, 'set_tied_to_file', 'd.set_tied_to_file'),
+-    Method(Torrent, 'set_tracker_numwant', 'd.set_tracker_numwant'),
+-    Method(Torrent, 'set_custom', 'd.set_custom'),
+-    Method(Torrent, 'set_priority', 'd.set_priority'),
+-    Method(Torrent, 'set_peers_max', 'd.set_peers_max'),
+-    Method(Torrent, 'set_hashing_failed', 'd.set_hashing_failed'),
+-    Method(Torrent, 'set_message', 'd.set_message'),
+-    Method(Torrent, 'set_throttle_name', 'd.set_throttle_name'),
+-    Method(Torrent, 'set_peers_min', 'd.set_peers_min'),
+-    Method(Torrent, 'set_ignore_commands', 'd.set_ignore_commands'),
+-    Method(Torrent, 'set_max_file_size', 'd.set_max_file_size'),
+-    Method(Torrent, 'set_custom5', 'd.set_custom5'),
+-    Method(Torrent, 'set_custom4', 'd.set_custom4'),
+-    Method(Torrent, 'set_custom2', 'd.set_custom2'),
+-    Method(Torrent, 'set_custom1', 'd.set_custom1'),
+-    Method(Torrent, 'set_custom3', 'd.set_custom3'),
+-    Method(Torrent, 'set_connection_current', 'd.set_connection_current'),
++    Method(Torrent, 'set_uploads_max', 'd.uploads_max.set'),
++    Method(Torrent, 'set_tied_to_file', 'd.tied_to_file.set'),
++    Method(Torrent, 'set_tracker_numwant', 'd.tracker_numwant.set'),
++    Method(Torrent, 'set_priority', 'd.priority.set'),
++    Method(Torrent, 'set_peers_max', 'd.peers_max.set'),
++    Method(Torrent, 'set_hashing_failed', 'd.hashing_failed.set'),
++    Method(Torrent, 'set_message', 'd.message.set'),
++    Method(Torrent, 'set_throttle_name', 'd.throttle_name.set'),
++    Method(Torrent, 'set_peers_min', 'd.peers_min.set'),
++    Method(Torrent, 'set_ignore_commands', 'd.ignore_commands.set'),
++    Method(Torrent, 'set_max_file_size', 'd.max_file_size.set'),
++    Method(Torrent, 'set_custom5', 'd.custom5.set'),
++    Method(Torrent, 'set_custom4', 'd.custom4.set'),
++    Method(Torrent, 'set_custom2', 'd.custom2.set'),
++    Method(Torrent, 'set_custom1', 'd.custom1.set'),
++    Method(Torrent, 'set_custom3', 'd.custom3.set'),
++    Method(Torrent, 'set_connection_current', 'd.connection_current.set'),
+ ]
+--- a/rtorrent/common.py
++++ b/rtorrent/common.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,49 +18,67 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+-import sys
+ 
+-_py3 = sys.version_info > (3,)
++from rtorrent.compat import is_py3
++
+ 
+ def bool_to_int(value):
+-    """Translates python booleans to RPC-safe integers"""
+-    if value == True: return("1")
+-    elif value == False: return("0")
+-    else: return(value)
++    """Translate Python booleans to RPC-safe integers."""
++    if value is True:
++        return("1")
++    elif value is False:
++        return("0")
++    else:
++        return(value)
++
+ 
+ def cmd_exists(cmds_list, cmd):
+-    """Check if given command is in list of available commands
+-    
++    """Check if given command is in list of available commands.
++
+     @param cmds_list: see L{RTorrent._rpc_methods}
+     @type cmds_list: list
+-    
++
+     @param cmd: name of command to be checked
+     @type cmd: str
+-    
++
+     @return: bool
+     """
+-
+     return(cmd in cmds_list)
+ 
++
+ def find_torrent(info_hash, torrent_list):
+-    """Find torrent file in given list of Torrent classes
+-    
++    """Find torrent file in given list of Torrent classes.
++
+     @param info_hash: info hash of torrent
+     @type info_hash: str
+-    
++
+     @param torrent_list: list of L{Torrent} instances (see L{RTorrent.get_torrents})
+     @type torrent_list: list
+-    
++
+     @return: L{Torrent} instance, or -1 if not found
+     """
+     for t in torrent_list:
+-        if t.info_hash == info_hash: return(t)
++        if t.info_hash == info_hash:
++            return t
+ 
+-    return(-1)
++    return None
++
+ 
+ def is_valid_port(port):
+-    """Check if given port is valid"""
++    """Check if given port is valid."""
+     return(0 <= int(port) <= 65535)
++
+ 
+ def convert_version_tuple_to_str(t):
+     return(".".join([str(n) for n in t]))
++
++
++def safe_repr(fmt, *args, **kwargs):
++    """Formatter that handles unicode arguments."""
++    if not is_py3():
++        # unicode fmt can take str args, str fmt cannot take unicode args
++        fmt = fmt.decode("utf-8")
++        out = fmt.format(*args, **kwargs)
++        return out.encode("utf-8")
++    else:
++        return fmt.format(*args, **kwargs)
+--- a/rtorrent/group.py
++++ b/rtorrent/group.py
+@@ -0,0 +1,84 @@
++# Copyright (c) 2013 Dean Gardiner, <gardiner91@gmail.com>
++# Permission is hereby granted, free of charge, to any person obtaining
++# a copy of this software and associated documentation files (the
++# "Software"), to deal in the Software without restriction, including
++# without limitation the rights to use, copy, modify, merge, publish,
++# distribute, sublicense, and/or sell copies of the Software, and to
++# permit persons to whom the Software is furnished to do so, subject to
++# the following conditions:
++#
++# The above copyright notice and this permission notice shall be
++# included in all copies or substantial portions of the Software.
++#
++# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++# NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
++# LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
++# OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
++# WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++import rtorrent.rpc
++
++Method = rtorrent.rpc.Method
++
++
++class Group(object):
++    __name__ = 'Group'
++
++    def __init__(self, _rt_obj, name):
++        self._rt_obj = _rt_obj
++        self.name = name
++
++        self.methods = [
++            # RETRIEVERS
++            Method(Group, 'get_max', 'group.' + self.name + '.ratio.max', varname='max'),
++            Method(Group, 'get_min', 'group.' + self.name + '.ratio.min', varname='min'),
++            Method(Group, 'get_upload', 'group.' + self.name + '.ratio.upload', varname='upload'),
++
++            # MODIFIERS
++            Method(Group, 'set_max', 'group.' + self.name + '.ratio.max.set', varname='max'),
++            Method(Group, 'set_min', 'group.' + self.name + '.ratio.min.set', varname='min'),
++            Method(Group, 'set_upload', 'group.' + self.name + '.ratio.upload.set', varname='upload')
++        ]
++
++        rtorrent.rpc._build_rpc_methods(self, self.methods)
++
++        # Setup multicall_add method
++        caller = lambda multicall, method, *args: \
++            multicall.add(method, *args)
++        setattr(self, 'multicall_add', caller)
++
++    def _get_prefix(self):
++        return 'group.' + self.name + '.ratio.'
++
++    def update(self):
++        multicall = rtorrent.rpc.Multicall(self)
++
++        retriever_methods = [m for m in self.methods
++                             if m.is_retriever() and m.is_available(self._rt_obj)]
++
++        for method in retriever_methods:
++            multicall.add(method)
++
++        multicall.call()
++
++    def enable(self):
++        p = self._rt_obj._get_conn()
++        return getattr(p, self._get_prefix() + 'enable')()
++
++    def disable(self):
++        p = self._rt_obj._get_conn()
++        return getattr(p, self._get_prefix() + 'disable')()
++
++    def set_command(self, *methods):
++        methods = [m + '=' for m in methods]
++
++        m = rtorrent.rpc.Multicall(self)
++        self.multicall_add(
++            m, 'method.set', '',
++            self._get_prefix() + 'command',
++            *methods
++        )
++
++        return(m.call()[-1])
+--- a/rtorrent/rpc/__init__.py
++++ b/rtorrent/rpc/__init__.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,100 +18,122 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
++import inspect
++import re
++
+ import rtorrent
+-import re
+-from rtorrent.common import _py3, bool_to_int, convert_version_tuple_to_str
+-from rtorrent.err import RTorrentVersionError, MethodError
+-
+-if _py3: import xmlrpc.client as xmlrpclib #@UnresolvedImport
+-else: import xmlrpclib #@UnresolvedImport @Reimport
++from rtorrent.common import (bool_to_int, convert_version_tuple_to_str,
++                             safe_repr)
++from rtorrent.err import MethodError
++
++try:
++    import xmlrpc.client as xmlrpc_client
++except ImportError:
++    import xmlrpclib as xmlrpc_client
++
+ 
+ def get_varname(rpc_call):
+     """Transform rpc method into variable name.
+-    
++
+     @newfield example: Example
+-    @example: if the name of the rpc method is 'p.get_down_rate', the variable
++    @example: if the name of the rpc method is 'p.down_rate', the variable
+     name will be 'down_rate'
+     """
+     # extract variable name from xmlrpc func name
+-    r = re.search("([ptdf]\.|system\.|get\_|is\_|set\_)+([^=]*)", rpc_call, re.I)
+-    if r: return(r.groups()[-1])
+-    else: return(None)
++    r = re.match(r'(?:[ptdf]\.)?(.+?)(?:\.set)?$', rpc_call)
++    if r:
++        return(r.group(1))
++
++    return(None)
++
+ 
+ def _handle_unavailable_rpc_method(method, rt_obj):
+     msg = "Method isn't available."
+-    if rt_obj.client_version_tuple < method.min_version:
+-        msg = "This method is only available in " \
+-                "RTorrent version v{0} or later".format(
+-                            convert_version_tuple_to_str(method.min_version))
++    if rt_obj._get_client_version_tuple() < method.min_version:
++        msg = 'This method is only available in ' \
++            'RTorrent version v{0} or later'.format(
++                convert_version_tuple_to_str(method.min_version))
+ 
+     raise MethodError(msg)
+ 
+ 
+-class DummyClass:
++class DummyClass(object):
+     def __init__(self):
+         pass
+ 
+-class Method:
+-    """Represents an individual RPC method"""
++
++class Method(object):
++    """Represents an individual RPC method."""
+ 
+     def __init__(self, _class, method_name,
+                  rpc_call, docstring=None, varname=None, **kwargs):
+-        self._class = _class #: Class this method is associated with
++        self._class = _class  # : Class this method is associated with
+         self.class_name = _class.__name__
+-        self.method_name = method_name #: name of public-facing method
+-        self.rpc_call = rpc_call #: name of rpc method
+-        self.docstring = docstring #: docstring for rpc method (optional)
+-        self.varname = varname #: variable for the result of the method call, usually set to self.varname
+-        self.min_version = kwargs.get("min_version", (0, 0, 0)) #: Minimum version of rTorrent required
+-        self.boolean = kwargs.get("boolean", False) #: returns boolean value?
+-        self.post_process_func = kwargs.get("post_process_func", None) #: custom post process function
+-        self.aliases = kwargs.get("aliases", []) #: aliases for method (optional)
+-        self.required_args = [] #: Arguments required when calling the method (not utilized)
++        self.method_name = method_name  # : name of public-facing method
++        self.rpc_call = rpc_call  # : name of rpc method
++        self.docstring = docstring  # : docstring for rpc method (optional)
++        self.varname = varname  # : variable for the result of the method call, usually set to self.varname
++        self.min_version = kwargs.get('min_version', (
++            0, 0, 0))  # : Minimum version of rTorrent required
++        self.boolean = kwargs.get('boolean', False)  # : returns boolean value?
++        self.post_process_func = kwargs.get(
++            'post_process_func', None)  # : custom post process function
++        self.aliases = kwargs.get(
++            'aliases', [])  # : aliases for method (optional)
++        self.required_args = []  #: Arguments required when calling the method (not utilized)
+ 
+         self.method_type = self._get_method_type()
+ 
+-        if self.varname is None: self.varname = get_varname(self.rpc_call)
++        if self.varname is None:
++            self.varname = get_varname(self.rpc_call)
+         assert self.varname is not None, "Couldn't get variable name."
+ 
+     def __repr__(self):
+-        return("<Method method_name='{0}', rpc_call='{1}'>".format(
+-                                                            self.method_name,
+-                                                            self.rpc_call))
++        return safe_repr("Method(method_name='{0}', rpc_call='{1}')",
++                         self.method_name, self.rpc_call)
+ 
+     def _get_method_type(self):
+-        """Determine whether method is a modifier or a retriever"""
+-        if self.method_name[:4] == "set_": return('m') # modifier
+-        else: return('r') # retriever
++        """Determine whether method is a modifier or a retriever."""
++        if self.method_name[:4] == 'set_':
++            return('m')  # modifier
++        else:
++            return('r')  # retriever
+ 
+     def is_modifier(self):
+-        if self.method_type == 'm': return(True)
+-        else: return(False)
++        if self.method_type == 'm':
++            return(True)
++        else:
++            return(False)
+ 
+     def is_retriever(self):
+-        if self.method_type == 'r': return(True)
+-        else: return(False)
++        if self.method_type == 'r':
++            return(True)
++        else:
++            return(False)
+ 
+     def is_available(self, rt_obj):
+-        if rt_obj.client_version_tuple < self.min_version or \
+-                self.rpc_call not in rt_obj._rpc_methods:
++        if rt_obj._get_client_version_tuple() < self.min_version or \
++                self.rpc_call not in rt_obj._get_rpc_methods():
+             return(False)
+         else:
+             return(True)
+ 
+-class Multicall:
++
++class Multicall(object):
+     def __init__(self, class_obj, **kwargs):
+         self.class_obj = class_obj
+-        if class_obj.__class__.__name__ == "RTorrent": self.rt_obj = class_obj
+-        else: self.rt_obj = class_obj._rt_obj
++        if class_obj.__class__.__name__ == 'RTorrent':
++            self.rt_obj = class_obj
++        else:
++            self.rt_obj = class_obj._rt_obj
+         self.calls = []
+ 
+     def add(self, method, *args):
+-        """Add call to multicall
+-        
++        """Add call to multicall.
++
+         @param method: L{Method} instance or name of raw RPC method
+         @type method: Method or str
+-        
++
+         @param args: call arguments
+         """
+         # if a raw rpc method was given instead of a Method instance,
+@@ -132,50 +154,55 @@
+         self.calls.append((method, args))
+ 
+     def list_calls(self):
+-        for c in self.calls: print(c)
++        for c in self.calls:
++            print(c)
+ 
+     def call(self):
+-        """Execute added multicall calls
+-        
++        """Execute added multicall calls.
++
+         @return: the results (post-processed), in the order they were added
+         @rtype: tuple
+         """
+-        m = xmlrpclib.MultiCall(self.rt_obj._get_xmlrpc_conn())
++        m = xmlrpc_client.MultiCall(self.rt_obj._get_conn())
+         for call in self.calls:
+             method, args = call
+-            rpc_call = getattr(method, "rpc_call")
++            rpc_call = getattr(method, 'rpc_call')
+             getattr(m, rpc_call)(*args)
+ 
+         results = m()
+         results = tuple(results)
+         results_processed = []
+ 
+-        for r, c in zip(results, self.calls):
+-            method = c[0] # Method instance
++        for r, c in list(zip(results, self.calls)):
++            method = c[0]  # Method instance
+             result = process_result(method, r)
+             results_processed.append(result)
+             # assign result to class_obj
+-            setattr(self.class_obj, method.varname, result)
++            exists = hasattr(self.class_obj, method.varname)
++            if not exists or not inspect.ismethod(getattr(self.class_obj, method.varname)):
++                setattr(self.class_obj, method.varname, result)
+ 
+         return(tuple(results_processed))
+ 
++
+ def call_method(class_obj, method, *args):
+-    """Handles single RPC calls
+-    
++    """Handle single RPC calls.
++
+     @param class_obj: Peer/File/Torrent/Tracker/RTorrent instance
+     @type class_obj: object
+-    
++
+     @param method: L{Method} instance or name of raw RPC method
+     @type method: Method or str
+     """
+-    if method.is_retriever(): args = args[:-1]
+-    else: assert args[-1] is not None, "No argument given."
+-
+-    if class_obj.__class__.__name__ == "RTorrent":
++    if method.is_retriever():
++        args = args[:-1]
++    else:
++        assert args[-1] is not None, 'No argument given.'
++
++    if class_obj.__class__.__name__ == 'RTorrent':
+         rt_obj = class_obj
+     else:
+         rt_obj = class_obj._rt_obj
+-
+ 
+     # check if rpc method is even available
+     if not method.is_available(rt_obj):
+@@ -186,45 +213,37 @@
+     # only added one method, only getting one result back
+     ret_value = m.call()[0]
+ 
+-    ####### OBSOLETE ##########################################################
+-    # if method.is_retriever():
+-    #    #value = process_result(method, ret_value)
+-    #    value = ret_value #MultiCall already processed the result
+-    # else:
+-    #    # we're setting the user's input to method.varname
+-    #    # but we'll return the value that xmlrpc gives us
+-    #    value = process_result(method, args[-1])
+-    ############################################################################
+-
+     return(ret_value)
+ 
+ 
+ def find_method(rpc_call):
+-    """Return L{Method} instance associated with given RPC call"""
++    """Return L{Method} instance associated with given RPC call."""
+     method_lists = [
+-                    rtorrent.methods,
+-                    rtorrent.file.methods,
+-                    rtorrent.tracker.methods,
+-                    rtorrent.peer.methods,
+-                    rtorrent.torrent.methods,
++        rtorrent.methods,
++        rtorrent.file.methods,
++        rtorrent.tracker.methods,
++        rtorrent.peer.methods,
++        rtorrent.torrent.methods,
+     ]
+ 
+     for l in method_lists:
+         for m in l:
+-            if m.rpc_call.lower() == rpc_call.lower(): return(m)
++            if m.rpc_call.lower() == rpc_call.lower():
++                return(m)
+ 
+     return(-1)
+ 
++
+ def process_result(method, result):
+-    """Process given C{B{result}} based on flags set in C{B{method}}
+-    
++    """Process given C{B{result}} based on flags set in C{B{method}}.
++
+     @param method: L{Method} instance
+     @type method: Method
+-    
++
+     @param result: result to be processed (the result of given L{Method} instance)
+-    
++
+     @note: Supported Processing:
+-        - boolean - convert ones and zeros returned by rTorrent and 
++        - boolean - convert ones and zeros returned by rTorrent and
+         convert to python boolean values
+     """
+     # handle custom post processing function
+@@ -233,46 +252,62 @@
+ 
+     # is boolean?
+     if method.boolean:
+-        if result in [1, '1']: result = True
+-        elif result in [0, '0']: result = False
++        if result in [1, '1']:
++            result = True
++        elif result in [0, '0']:
++            result = False
+ 
+     return(result)
+ 
++
+ def _build_rpc_methods(class_, method_list):
+-    """Build glorified aliases to raw RPC methods"""
++    """Build glorified aliases to raw RPC methods."""
++    instance = None
++    if not inspect.isclass(class_):
++        instance = class_
++        class_ = instance.__class__
++
+     for m in method_list:
+         class_name = m.class_name
+-        if class_name != class_.__name__: continue
+-
+-        if class_name == "RTorrent":
++        if class_name != class_.__name__:
++            continue
++
++        if class_name == 'RTorrent':
+             caller = lambda self, arg = None, method = m:\
+                 call_method(self, method, bool_to_int(arg))
+-        elif class_name == "Torrent":
++        elif class_name == 'Torrent':
+             caller = lambda self, arg = None, method = m:\
+                 call_method(self, method, self.rpc_id,
+-                                         bool_to_int(arg))
+-        elif class_name in ["Tracker", "File"]:
++                            bool_to_int(arg))
++        elif class_name in ['Tracker', 'File']:
+             caller = lambda self, arg = None, method = m:\
+                 call_method(self, method, self.rpc_id,
+-                                         bool_to_int(arg))
+-
+-        elif class_name == "Peer":
++                            bool_to_int(arg))
++
++        elif class_name == 'Peer':
+             caller = lambda self, arg = None, method = m:\
+                 call_method(self, method, self.rpc_id,
+-                                         bool_to_int(arg))
+-
+-        if m.docstring is None: m.docstring = ""
+-
+-        #print(m)
++                            bool_to_int(arg))
++
++        elif class_name == 'Group':
++            caller = lambda arg = None, method = m: \
++                call_method(instance, method, bool_to_int(arg))
++
++        if m.docstring is None:
++            m.docstring = ''
++
++        # print(m)
+         docstring = """{0}
+-        
++
+         @note: Variable where the result for this method is stored: {1}.{2}""".format(
+-                                                                    m.docstring,
+-                                                                    class_name,
+-                                                                    m.varname)
++            m.docstring,
++            class_name,
++            m.varname)
+ 
+         caller.__doc__ = docstring
+ 
+         for method_name in [m.method_name] + list(m.aliases):
+-            setattr(class_, method_name, caller)
+-
++            if instance is None:
++                setattr(class_, method_name, caller)
++            else:
++                setattr(instance, method_name, caller)
+--- a/rtorrent/lib/bencode.py
++++ b/rtorrent/lib/bencode.py
+@@ -40,35 +40,42 @@
+ 
+ _py3 = sys.version_info[0] == 3
+ 
+-if _py3: _VALID_STRING_TYPES = (str,)
+-else: _VALID_STRING_TYPES = (str, unicode) #@UndefinedVariable
+-
+-_TYPE_INT		 = 1
+-_TYPE_STRING	 = 2
+-_TYPE_LIST	 = 3
++if _py3:
++    _VALID_STRING_TYPES = (str,)
++    _VALID_INT_TYPES = (int,)
++else:
++    _VALID_STRING_TYPES = (str, unicode)  # @UndefinedVariable
++    _VALID_INT_TYPES = (int, long)  # @UndefinedVariable
++
++_TYPE_INT = 1
++_TYPE_STRING = 2
++_TYPE_LIST = 3
+ _TYPE_DICTIONARY = 4
+-_TYPE_END		 = 5
+-_TYPE_INVALID	 = 6
++_TYPE_END = 5
++_TYPE_INVALID = 6
+ 
+ # Function to determine the type of he next value/item
+ #   Arguments:
+ #	   char		First character of the string that is to be decoded
+ #   Return value:
+ #	   Returns an integer that describes what type the next value/item is
++
++
+ def _gettype(char):
+-	if not isinstance(char, int): char = ord(char)
+-	if char == 0x6C:						# 'l'
+-		return _TYPE_LIST
+-	elif char == 0x64:					  # 'd'
+-		return _TYPE_DICTIONARY
+-	elif char == 0x69:					  # 'i'
+-		return _TYPE_INT
+-	elif char == 0x65:					  # 'e'
+-		return _TYPE_END
+-	elif char >= 0x30 and char <= 0x39:	 # '0' '9'
+-		return _TYPE_STRING
+-	else:
+-		return _TYPE_INVALID
++    if not isinstance(char, int):
++        char = ord(char)
++    if char == 0x6C:						# 'l'
++        return _TYPE_LIST
++    elif char == 0x64:					  # 'd'
++        return _TYPE_DICTIONARY
++    elif char == 0x69:					  # 'i'
++        return _TYPE_INT
++    elif char == 0x65:					  # 'e'
++        return _TYPE_END
++    elif char >= 0x30 and char <= 0x39:	 # '0' '9'
++        return _TYPE_STRING
++    else:
++        return _TYPE_INVALID
+ 
+ # Function to parse a string from the bendcoded data
+ #   Arguments:
+@@ -77,17 +84,21 @@
+ #	   Returns a tuple, the first member of the tuple is the parsed string
+ #	   The second member is whatever remains of the bencoded data so it can
+ #	   be used to parse the next part of the data
++
++
+ def _decode_string(data):
+-	end = 1
+-	# if py3, data[end] is going to be an int
+-	# if py2, data[end] will be a string
+-	if _py3: char = 0x3A
+-	else: char = chr(0x3A)
+-
+-	while data[end] != char:	# ':'
+-		end = end + 1
+-	strlen = int(data[:end])
+-	return (data[end + 1:strlen + end + 1], data[strlen + end + 1:])
++    end = 1
++    # if py3, data[end] is going to be an int
++    # if py2, data[end] will be a string
++    if _py3:
++        char = 0x3A
++    else:
++        char = chr(0x3A)
++
++    while data[end] != char:  # ':'
++        end = end + 1
++    strlen = int(data[:end])
++    return (data[end + 1:strlen + end + 1], data[strlen + end + 1:])
+ 
+ # Function to parse an integer from the bencoded data
+ #   Arguments:
+@@ -96,16 +107,20 @@
+ #	   Returns a tuple, the first member of the tuple is the parsed string
+ #	   The second member is whatever remains of the bencoded data so it can
+ #	   be used to parse the next part of the data
++
++
+ def _decode_int(data):
+-	end = 1
+-	# if py3, data[end] is going to be an int
+-	# if py2, data[end] will be a string
+-	if _py3: char = 0x65
+-	else: char = chr(0x65)
+-
+-	while data[end] != char:	 # 'e'
+-		end = end + 1
+-	return (int(data[1:end]), data[end + 1:])
++    end = 1
++    # if py3, data[end] is going to be an int
++    # if py2, data[end] will be a string
++    if _py3:
++        char = 0x65
++    else:
++        char = chr(0x65)
++
++    while data[end] != char:	 # 'e'
++        end = end + 1
++    return (int(data[1:end]), data[end + 1:])
+ 
+ # Function to parse a bencoded list
+ #   Arguments:
+@@ -114,18 +129,20 @@
+ #	   Returns a tuple, the first member of the tuple is the parsed list
+ #	   The second member is whatever remains of the bencoded data so it can
+ #	   be used to parse the next part of the data
++
++
+ def _decode_list(data):
+-	x = []
+-	overflow = data[1:]
+-	while True:										 # Loop over the data
+-		if _gettype(overflow[0]) == _TYPE_END:		  # - Break if we reach the end of the list
+-			return (x, overflow[1:])					#	 and return the list and overflow
+-
+-		value, overflow = _decode(overflow)			 #
+-		if isinstance(value, bool) or overflow == '':   # - if we have a parse error
+-			return (False, False)					   #	 Die with error
+-		else:										   # - Otherwise
+-			x.append(value)							 #	 add the value to the list
++    x = []
++    overflow = data[1:]
++    while True:										 # Loop over the data
++        if _gettype(overflow[0]) == _TYPE_END:		  # - Break if we reach the end of the list
++            return (x, overflow[1:])  # and return the list and overflow
++
++        value, overflow = _decode(overflow)			 #
++        if isinstance(value, bool) or overflow == '':   # - if we have a parse error
++            return (False, False)  # Die with error
++        else:										   # - Otherwise
++            x.append(value)  # add the value to the list
+ 
+ 
+ # Function to parse a bencoded list
+@@ -136,26 +153,26 @@
+ #	   The second member is whatever remains of the bencoded data so it can
+ #	   be used to parse the next part of the data
+ def _decode_dict(data):
+-	x = {}
+-	overflow = data[1:]
+-	while True:										 # Loop over the data
+-		if _gettype(overflow[0]) != _TYPE_STRING:	   # - If the key is not a string
+-			return (False, False)					   #	 Die with error
+-		key, overflow = _decode(overflow)			   #
+-		if key == False or overflow == '':			  # - If parse error
+-			return (False, False)					   #	 Die with error
+-		value, overflow = _decode(overflow)			 #
+-		if isinstance(value, bool) or overflow == '':   # - If parse error
+-			print("Error parsing value")
+-			print(value)
+-			print(overflow)
+-			return (False, False)					   #	 Die with error
+-		else:
+-			# don't use bytes for the key
+-			key = key.decode()
+-			x[key] = value
+-		if _gettype(overflow[0]) == _TYPE_END:
+-			return (x, overflow[1:])
++    x = {}
++    overflow = data[1:]
++    while True:										 # Loop over the data
++        if _gettype(overflow[0]) != _TYPE_STRING:	   # - If the key is not a string
++            return (False, False)  # Die with error
++        key, overflow = _decode(overflow)			   #
++        if key == False or overflow == '':			  # - If parse error
++            return (False, False)  # Die with error
++        value, overflow = _decode(overflow)			 #
++        if isinstance(value, bool) or overflow == '':   # - If parse error
++            print("Error parsing value")
++            print(value)
++            print(overflow)
++            return (False, False)  # Die with error
++        else:
++            # don't use bytes for the key
++            key = key.decode()
++            x[key] = value
++        if _gettype(overflow[0]) == _TYPE_END:
++            return (x, overflow[1:])
+ 
+ #   Arguments:
+ #	   data		bencoded data in bytes format
+@@ -164,18 +181,20 @@
+ #	   an integer, a list or a dictionary, or a combination of those
+ #	   The second member is the leftover of parsing, if everything parses correctly this
+ #	   should be an empty byte string
++
++
+ def _decode(data):
+-	btype = _gettype(data[0])
+-	if btype == _TYPE_INT:
+-		return _decode_int(data)
+-	elif btype == _TYPE_STRING:
+-		return _decode_string(data)
+-	elif btype == _TYPE_LIST:
+-		return _decode_list(data)
+-	elif btype == _TYPE_DICTIONARY:
+-		return _decode_dict(data)
+-	else:
+-		return (False, False)
++    btype = _gettype(data[0])
++    if btype == _TYPE_INT:
++        return _decode_int(data)
++    elif btype == _TYPE_STRING:
++        return _decode_string(data)
++    elif btype == _TYPE_LIST:
++        return _decode_list(data)
++    elif btype == _TYPE_DICTIONARY:
++        return _decode_dict(data)
++    else:
++        return (False, False)
+ 
+ # Function to decode bencoded data
+ #   Arguments:
+@@ -184,50 +203,60 @@
+ #	   Returns the decoded data on success, this coud be bytes, int, dict or list
+ #	   or a combinatin of those
+ #	   If an error occurs the return value is False
++
++
+ def decode(data):
+-	#if isinstance(data, str):
+-	#	data = data.encode()
+-	decoded, overflow = _decode(data)
+-	return decoded
++    # if isinstance(data, str):
++    #	data = data.encode()
++    decoded, overflow = _decode(data)
++    return decoded
+ 
+ #   Args: data as integer
+ # return: encoded byte string
++
++
+ def _encode_int(data):
+-	return b'i' + str(data).encode() + b'e'
++    return b'i' + str(data).encode() + b'e'
+ 
+ #   Args: data as string or bytes
+ # Return: encoded byte string
++
++
+ def _encode_string(data):
+-	return str(len(data)).encode() + b':' + data
++    return str(len(data)).encode() + b':' + data
+ 
+ #   Args: data as list
+ # Return: Encoded byte string, false on error
++
++
+ def _encode_list(data):
+-	elist = b'l'
+-	for item in data:
+-		eitem = encode(item)
+-		if eitem == False:
+-			return False
+-		elist += eitem
+-	return elist + b'e'
++    elist = b'l'
++    for item in data:
++        eitem = encode(item)
++        if eitem == False:
++            return False
++        elist += eitem
++    return elist + b'e'
+ 
+ #   Args: data as dict
+ # Return: encoded byte string, false on error
++
++
+ def _encode_dict(data):
+-	edict = b'd'
+-	keys = []
+-	for key in data:
+-		if not isinstance(key, _VALID_STRING_TYPES) and not isinstance(key, bytes):
+-			return False
+-		keys.append(key)
+-	keys.sort()
+-	for key in keys:
+-		ekey = encode(key)
+-		eitem = encode(data[key])
+-		if ekey == False or eitem == False:
+-			return False
+-		edict += ekey + eitem
+-	return edict + b'e'
++    edict = b'd'
++    keys = []
++    for key in data:
++        if not isinstance(key, _VALID_STRING_TYPES) and not isinstance(key, bytes):
++            return False
++        keys.append(key)
++    keys.sort()
++    for key in keys:
++        ekey = encode(key)
++        eitem = encode(data[key])
++        if ekey == False or eitem == False:
++            return False
++        edict += ekey + eitem
++    return edict + b'e'
+ 
+ # Function to encode a variable in bencoding
+ #   Arguments:
+@@ -235,18 +264,20 @@
+ #   Return Values:
+ #	   Returns the encoded data as a byte string when successful
+ #	   If an error occurs the return value is False
++
++
+ def encode(data):
+-	if isinstance(data, bool):
+-		return False;
+-	elif isinstance(data, int):
+-		return _encode_int(data)
+-	elif isinstance(data, bytes):
+-		return _encode_string(data)
+-	elif isinstance(data, _VALID_STRING_TYPES):
+-		return _encode_string(data.encode())
+-	elif isinstance(data, list):
+-		return _encode_list(data)
+-	elif isinstance(data, dict):
+-		return _encode_dict(data)
+-	else:
+-		return False
++    if isinstance(data, bool):
++        return False
++    elif isinstance(data, _VALID_INT_TYPES):
++        return _encode_int(data)
++    elif isinstance(data, bytes):
++        return _encode_string(data)
++    elif isinstance(data, _VALID_STRING_TYPES):
++        return _encode_string(data.encode())
++    elif isinstance(data, list):
++        return _encode_list(data)
++    elif isinstance(data, dict):
++        return _encode_dict(data)
++    else:
++        return False
+--- a/rtorrent/lib/torrentparser.py
++++ b/rtorrent/lib/torrentparser.py
+@@ -1,4 +1,4 @@
+-# Copyright (c) 2012 Chris Lucas, <chris@chrisjlucas.com>
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
+ # Permission is hereby granted, free of charge, to any person obtaining
+ # a copy of this software and associated documentation files (the
+ # "Software"), to deal in the Software without restriction, including
+@@ -6,10 +6,10 @@
+ # distribute, sublicense, and/or sell copies of the Software, and to
+ # permit persons to whom the Software is furnished to do so, subject to
+ # the following conditions:
+-# 
++#
+ # The above copyright notice and this permission notice shall be
+ # included in all copies or substantial portions of the Software.
+-# 
++#
+ # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ # EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+@@ -18,35 +18,39 @@
+ # OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ # WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+-from rtorrent.common import _py3
++import hashlib
+ import os.path
+ import re
++
+ import rtorrent.lib.bencode as bencode
+-import hashlib
+ 
+-if _py3: from urllib.request import urlopen #@UnresolvedImport @UnusedImport
+-else: from urllib2 import urlopen #@UnresolvedImport @Reimport
++try:
++    from urllib.request import urlopen
++except ImportError:
++    from urllib2 import urlopen
+ 
+-class TorrentParser():
++
++class TorrentParser(object):
+     def __init__(self, torrent):
+-        """Decode and parse given torrent
+-        
++        """Decode and parse given torrent.
++
+         @param torrent: handles: urls, file paths, string of torrent data
+         @type torrent: str
+-                
++
+         @raise AssertionError: Can be raised for a couple reasons:
+-                               - If _get_raw_torrent() couldn't figure out 
++                               - If _get_raw_torrent() couldn't figure out
+                                what X{torrent} is
+                                - if X{torrent} isn't a valid bencoded torrent file
+         """
+         self.torrent = torrent
+-        self._raw_torrent = None #: testing yo
+-        self._torrent_decoded = None #: what up
++        self._raw_torrent = None  # : testing yo
++        self._torrent_decoded = None  # : what up
+         self.file_type = None
+ 
+         self._get_raw_torrent()
+         assert self._raw_torrent is not None, "Couldn't get raw_torrent."
+-        if self._torrent_decoded is None: self._decode_torrent()
++        if self._torrent_decoded is None:
++            self._decode_torrent()
+         assert isinstance(self._torrent_decoded, dict), "Invalid torrent file."
+         self._parse_torrent()
+ 
+@@ -62,7 +66,7 @@
+         return(raw)
+ 
+     def _get_raw_torrent(self):
+-        """Get raw torrent data by determining what self.torrent is"""
++        """Get raw torrent data by determining what self.torrent is."""
+         # already raw?
+         if self._is_raw():
+             self.file_type = "raw"
+@@ -73,20 +77,23 @@
+             self.file_type = "file"
+             self._raw_torrent = open(self.torrent, "rb").read()
+         # url?
+-        elif re.search("^(http|ftp):\/\/", self.torrent, re.I):
++        elif re.search(r"^(http|ftp):\/\/", self.torrent, re.I):
+             self.file_type = "url"
+             self._raw_torrent = urlopen(self.torrent).read()
+ 
+     def _decode_torrent(self, raw_torrent=None):
+-        if raw_torrent is None: raw_torrent = self._raw_torrent
++        if raw_torrent is None:
++            raw_torrent = self._raw_torrent
+         self._torrent_decoded = bencode.decode(raw_torrent)
+         return(self._torrent_decoded)
+ 
+     def _calc_info_hash(self):
+         self.info_hash = None
+-        if "info" in self._torrent_decoded.keys():
+-                info_dict = self._torrent_decoded["info"]
+-                self.info_hash = hashlib.sha1(bencode.encode(info_dict)).hexdigest().upper()
++        if "info" in self._torrent_decoded:
++                info_encoded = bencode.encode(self._torrent_decoded["info"])
++
++                if info_encoded:
++                    self.info_hash = hashlib.sha1(info_encoded).hexdigest().upper()
+ 
+         return(self.info_hash)
+ 
+@@ -96,3 +103,58 @@
+             setattr(self, key, self._torrent_decoded[k])
+ 
+         self._calc_info_hash()
++
++
++class NewTorrentParser(object):
++    @staticmethod
++    def _read_file(fp):
++        return fp.read()
++
++    @staticmethod
++    def _write_file(fp):
++        fp.write()
++        return fp
++
++    @staticmethod
++    def _decode_torrent(data):
++        return bencode.decode(data)
++
++    def __init__(self, input):
++        self.input = input
++        self._raw_torrent = None
++        self._decoded_torrent = None
++        self._hash_outdated = False
++
++        if isinstance(self.input, (str, bytes)):
++            # path to file?
++            if os.path.isfile(self.input):
++                self._raw_torrent = self._read_file(open(self.input, "rb"))
++            else:
++                # assume input was the raw torrent data (do we really want
++                # this?)
++                self._raw_torrent = self.input
++
++        # file-like object?
++        elif self.input.hasattr("read"):
++            self._raw_torrent = self._read_file(self.input)
++
++        assert self._raw_torrent is not None, "Invalid input: input must be a path or a file-like object"
++
++        self._decoded_torrent = self._decode_torrent(self._raw_torrent)
++
++        assert isinstance(
++            self._decoded_torrent, dict), "File could not be decoded"
++
++    def _calc_info_hash(self):
++        self.info_hash = None
++        info_dict = self._torrent_decoded["info"]
++        self.info_hash = hashlib.sha1(bencode.encode(
++            info_dict)).hexdigest().upper()
++
++        return(self.info_hash)
++
++    def set_tracker(self, tracker):
++        self._decoded_torrent["announce"] = tracker
++
++    def get_tracker(self):
++        return self._decoded_torrent.get("announce")
+--- a/rtorrent/lib/xmlrpc/requests_transport.py
++++ b/rtorrent/lib/xmlrpc/requests_transport.py
+@@ -0,0 +1,191 @@
++# Copyright (c) 2013-2015 Alexandre Beloin, <alexandre.beloin@gmail.com>
++#
++# This program is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# This program is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++
++# You should have received a copy of the GNU General Public License
++# along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++"""A transport for Python2/3 xmlrpc library using requests
++
++Support:
++-SSL with Basic and Digest authentication
++-Proxies
++"""
++try:
++    import xmlrpc.client as xmlrpc_client
++except ImportError:
++    import xmlrpclib as xmlrpc_client
++
++import traceback
++
++import requests
++from requests.exceptions import RequestException
++from requests.auth import HTTPBasicAuth
++from requests.auth import HTTPDigestAuth
++from requests.packages.urllib3 import disable_warnings  # @UnresolvedImport
++
++
++class RequestsTransport(xmlrpc_client.Transport):
++
++    """Transport class for xmlrpc using requests"""
++
++    def __init__(self, use_https=True, authtype=None, username=None,
++                 password=None, check_ssl_cert=True, proxies=None):
++        """Inits RequestsTransport.
++
++        Args:
++            use_https: If true, https else http
++            authtype: None, basic or digest
++            username: Username
++            password: Password
++            check_ssl_cert: Check SSL certificate
++            proxies: A dict of proxies(
++                     Ex: {"http": "http://10.10.1.10:3128",
++                          "https": "http://10.10.1.10:1080",})
++
++        Raises:
++            ValueError: Invalid info
++        """
++        # Python 2 can't use super on old style class.
++        if issubclass(xmlrpc_client.Transport, object):
++            super(RequestsTransport, self).__init__()
++        else:
++            xmlrpc_client.Transport.__init__(self)
++
++        self.user_agent = "Python Requests/" + requests.__version__
++
++        self._use_https = use_https
++        self._check_ssl_cert = check_ssl_cert
++
++        if authtype == "basic" or authtype == "digest":
++            self._authtype = authtype
++        else:
++            raise ValueError(
++                "Supported authentication are: basic and digest")
++        if authtype and (not username or not password):
++            raise ValueError(
++                "Username and password required when using authentication")
++
++        self._username = username
++        self._password = password
++        if proxies is None:
++            self._proxies = {}
++        else:
++            self._proxies = proxies
++
++    def request(self, host, handler, request_body, verbose=0):
++        """Replace the xmlrpc request function.
++
++        Process xmlrpc request via requests library.
++
++        Args:
++            host: Target host
++            handler: Target PRC handler.
++            request_body: XML-RPC request body.
++            verbose: Debugging flag.
++
++        Returns:
++            Parsed response.
++
++        Raises:
++            RequestException: Error in requests
++        """
++        if verbose:
++            self._debug()
++
++        if not self._check_ssl_cert:
++            disable_warnings()
++
++        headers = {'User-Agent': self.user_agent, 'Content-Type': 'text/xml', }
++
++        # Need to be done because the schema(http or https) is lost in
++        # xmlrpc.Transport's init.
++        if self._use_https:
++            url = "https://{host}{handler}".format(host=host, handler=handler)
++        else:
++            url = "http://{host}{handler}".format(host=host, handler=handler)
++
++        # TODO Construct kwargs query instead
++        try:
++            if self._authtype == "basic":
++                response = requests.post(
++                    url,
++                    data=request_body,
++                    headers=headers,
++                    verify=self._check_ssl_cert,
++                    auth=HTTPBasicAuth(
++                        self._username, self._password),
++                    proxies=self._proxies)
++            elif self._authtype == "digest":
++                response = requests.post(
++                    url,
++                    data=request_body,
++                    headers=headers,
++                    verify=self._check_ssl_cert,
++                    auth=HTTPDigestAuth(
++                        self._username, self._password),
++                    proxies=self._proxies)
++            else:
++                response = requests.post(
++                    url,
++                    data=request_body,
++                    headers=headers,
++                    verify=self._check_ssl_cert,
++                    proxies=self._proxies)
++
++            response.raise_for_status()
++        except RequestException as error:
++            response = error.response
++            if response is None:
++                # Connection failures have no HTTP status or headers to report.
++                raise
++            raise xmlrpc_client.ProtocolError(url,
++                                              response.status_code,
++                                              traceback.format_exc(),
++                                              response.headers)
++
++        return self.parse_response(response)
++
++    def parse_response(self, response):
++        """Replace the xmlrpc parse_response function.
++
++        Parse response.
++
++        Args:
++            response: Requests return data
++
++        Returns:
++            Response tuple and target method.
++        """
++        p, u = self.getparser()
++        p.feed(response.text.encode('utf-8'))
++        p.close()
++        return u.close()
++
++    def _debug(self):
++        """Debug requests module.
++
++        Enable verbose logging from requests
++        """
++        # TODO Ugly
++        import logging
++        try:
++            import http.client as http_client
++        except ImportError:
++            import httplib as http_client
++
++        http_client.HTTPConnection.debuglevel = 1
++
++        logging.basicConfig()
++        logging.getLogger().setLevel(logging.DEBUG)
++        requests_log = logging.getLogger("requests.packages.urllib3")
++        requests_log.setLevel(logging.DEBUG)
++        requests_log.propagate = True
+--- a/rtorrent/lib/xmlrpc/basic_auth.py
++++ b/rtorrent/lib/xmlrpc/basic_auth.py
+@@ -0,0 +1,77 @@
++#
++# Copyright (c) 2013 Dean Gardiner, <gardiner91@gmail.com>
++#
++# Permission is hereby granted, free of charge, to any person obtaining
++# a copy of this software and associated documentation files (the
++# "Software"), to deal in the Software without restriction, including
++# without limitation the rights to use, copy, modify, merge, publish,
++# distribute, sublicense, and/or sell copies of the Software, and to
++# permit persons to whom the Software is furnished to do so, subject to
++# the following conditions:
++#
++# The above copyright notice and this permission notice shall be
++# included in all copies or substantial portions of the Software.
++#
++# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++# NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
++# LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
++# OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
++# WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++from base64 import encodebytes
++import string
++
++try:
++    import xmlrpc.client as xmlrpc_client
++except ImportError:
++    import xmlrpclib as xmlrpc_client
++
++
++class BasicAuthTransport(xmlrpc_client.Transport):
++    def __init__(self, username=None, password=None):
++        xmlrpc_client.Transport.__init__(self)
++
++        self.username = username
++        self.password = password
++
++    def send_auth(self, h):
++        if self.username is not None and self.password is not None:
++            h.putheader('AUTHORIZATION', "Basic %s" % string.replace(
++                encodebytes("%s:%s" % (self.username, self.password)),
++                "\012", ""
++            ))
++
++    def single_request(self, host, handler, request_body, verbose=0):
++        # issue XML-RPC request
++
++        h = self.make_connection(host)
++        if verbose:
++            h.set_debuglevel(1)
++
++        try:
++            self.send_request(h, handler, request_body)
++            self.send_host(h, host)
++            self.send_user_agent(h)
++            self.send_auth(h)
++            self.send_content(h, request_body)
++
++            response = h.getresponse(buffering=True)
++            if response.status == 200:
++                self.verbose = verbose
++                return self.parse_response(response)
++        except xmlrpc_client.Fault:
++            raise
++        except Exception:
++            self.close()
++            raise
++
++        #discard any response data and raise exception
++        if response.getheader("content-length", 0):
++            response.read()
++        raise xmlrpc_client.ProtocolError(
++            host + handler,
++            response.status, response.reason,
++            response.msg,
++        )
+--- a/rtorrent/lib/xmlrpc/scgi.py
++++ b/rtorrent/lib/xmlrpc/scgi.py
+@@ -0,0 +1,240 @@
++#!/usr/bin/python
++
++# rtorrent_xmlrpc
++# (c) 2011 Roger Que <alerante@bellsouth.net>
++#
++# Modified portions:
++# (c) 2013 Dean Gardiner <gardiner91@gmail.com>
++#
++# Python module for interacting with rtorrent's XML-RPC interface
++# directly over SCGI, instead of through an HTTP server intermediary.
++# Inspired by Glenn Washburn's xmlrpc2scgi.py [1], but subclasses the
++# built-in xmlrpclib classes so that it is compatible with features
++# such as MultiCall objects.
++#
++# [1] <http://libtorrent.rakshasa.no/wiki/UtilsXmlrpc2scgi>
++#
++# Usage: server = SCGIServerProxy('scgi://localhost:7000/')
++#        server = SCGIServerProxy('scgi:///path/to/scgi.sock')
++#        print server.system.listMethods()
++#        mc = xmlrpclib.MultiCall(server)
++#        mc.get_up_rate()
++#        mc.get_down_rate()
++#        print mc()
++#
++#
++#
++# This program is free software; you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation; either version 2 of the License, or
++# (at your option) any later version.
++#
++# This program is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with this program; if not, write to the Free Software
++# Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
++#
++# In addition, as a special exception, the copyright holders give
++# permission to link the code of portions of this program with the
++# OpenSSL library under certain conditions as described in each
++# individual source file, and distribute linked combinations
++# including the two.
++#
++# You must obey the GNU General Public License in all respects for
++# all of the code used other than OpenSSL.  If you modify file(s)
++# with this exception, you may extend this exception to your version
++# of the file(s), but you are not obligated to do so.  If you do not
++# wish to do so, delete this exception statement from your version.
++# If you delete this exception statement from all source files in the
++# program, then also delete it here.
++#
++#
++#
++# Portions based on Python's xmlrpclib:
++#
++# Copyright (c) 1999-2002 by Secret Labs AB
++# Copyright (c) 1999-2002 by Fredrik Lundh
++#
++# By obtaining, using, and/or copying this software and/or its
++# associated documentation, you agree that you have read, understood,
++# and will comply with the following terms and conditions:
++#
++# Permission to use, copy, modify, and distribute this software and
++# its associated documentation for any purpose and without fee is
++# hereby granted, provided that the above copyright notice appears in
++# all copies, and that both that copyright notice and this permission
++# notice appear in supporting documentation, and that the name of
++# Secret Labs AB or the author not be used in advertising or publicity
++# pertaining to distribution of the software without specific, written
++# prior permission.
++#
++# SECRET LABS AB AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD
++# TO THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANT-
++# ABILITY AND FITNESS.  IN NO EVENT SHALL SECRET LABS AB OR THE AUTHOR
++# BE LIABLE FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY
++# DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
++# WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS
++# ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
++# OF THIS SOFTWARE.
++
++try:
++    import xmlrpc.client as xmlrpc_client
++    import http.client as http_client
++    from urllib.parse import urlparse
++except ImportError:
++    import xmlrpclib as xmlrpc_client
++    import httplib as http_client
++    from urlparse import urlparse
++
++import re
++import socket
++import errno
++
++
++class SCGITransport(xmlrpc_client.Transport):
++    # Added request() from Python 2.7 xmlrpclib here to backport to Python 2.6
++    def request(self, host, handler, request_body, verbose=0):
++        # retry request once if cached connection has gone cold
++        for i in (0, 1):
++            try:
++                return self.single_request(host, handler, request_body, verbose)
++            except socket.error as e:
++                if i or e.errno not in (errno.ECONNRESET, errno.ECONNABORTED, errno.EPIPE):
++                    raise
++            except http_client.BadStatusLine:  # close after we sent request
++                if i:
++                    raise
++
++    @staticmethod
++    def encode_netstring(input):
++        return str(len(input)).encode() + b':' + input + b','
++
++    @staticmethod
++    def encode_header(key, value):
++        return key + b'\x00' + value + b'\x00'
++
++    def single_request(self, host, handler, request_body, verbose=0):
++        """
++        Parts of this file are public domain SCGITransport implementation from:
++        https://github.com/JohnDoee/autotorrent/blob/develop/autotorrent/scgitransport.py
++        """
++        # Add SCGI headers to the request.
++        request = self.encode_header(b'CONTENT_LENGTH', str(len(request_body)).encode())
++        request += self.encode_header(b'SCGI', b'1')
++        request += self.encode_header(b'REQUEST_METHOD', b'POST')
++
++        sock = None
++
++        try:
++            if host:
++                parsed_host = urlparse('//' + host)
++                host, port = parsed_host.hostname, parsed_host.port
++                addrinfo = socket.getaddrinfo(host, int(port), socket.AF_INET,
++                                              socket.SOCK_STREAM)
++                sock = socket.socket(*addrinfo[0][:3])
++                sock.connect(addrinfo[0][4])
++            else:
++                request += self.encode_header(b'REQUEST_URI', handler.encode())
++                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
++                sock.connect(handler)
++
++            request = self.encode_netstring(request)
++            request += request_body.encode()
++
++            self.verbose = verbose
++
++            sock.send(request)
++            return self.parse_response(sock.makefile())
++        finally:
++            if sock:
++                sock.close()
++
++    def parse_response(self, response):
++        p, u = self.getparser()
++
++        r = b''
++        while True:
++            data = response.read(1024)
++            if not data:
++                break
++            r += data.encode()
++
++        # Remove SCGI headers from the response.
++        response_header, response_body = re.split(r'\n\s*?\n', r.decode(), maxsplit=1)
++
++        if self.verbose:
++            print('body: {0!r}'.format(response_body))
++
++        p.feed(response_body)
++        p.close()
++
++        return u.close()
++
++
++class SCGIServerProxy(xmlrpc_client.ServerProxy):
++    def __init__(self, uri, transport=None, encoding=None, verbose=False,
++                 allow_none=False, use_datetime=False):
++        parsed_url = urlparse(uri)
++        if parsed_url.scheme != 'scgi':
++            raise IOError('unsupported XML-RPC protocol')
++        self.__host, self.__handler = parsed_url.netloc, parsed_url.path
++        if not self.__handler:
++            self.__handler = '/'
++
++        if transport is None:
++            transport = SCGITransport(use_datetime=use_datetime)
++        self.__transport = transport
++
++        self.__encoding = encoding
++        self.__verbose = verbose
++        self.__allow_none = allow_none
++
++    def __close(self):
++        self.__transport.close()
++
++    def __request(self, methodname, params):
++        # call a method on the remote server
++
++        request = xmlrpc_client.dumps(params, methodname, encoding=self.__encoding,
++                                      allow_none=self.__allow_none)
++
++        response = self.__transport.request(
++            self.__host,
++            self.__handler,
++            request,
++            verbose=self.__verbose
++        )
++
++        if len(response) == 1:
++            response = response[0]
++
++        return response
++
++    def __repr__(self):
++        return (
++            "<SCGIServerProxy for %s%s>" %
++            (self.__host, self.__handler)
++        )
++
++    __str__ = __repr__
++
++    def __getattr__(self, name):
++        # magic method dispatcher
++        return xmlrpc_client._Method(self.__request, name)
++
++    # note: to call a remote object with an non-standard name, use
++    # result getattr(server, "strange-python-name")(args)
++
++    def __call__(self, attr):
++        """A workaround to get special attributes on the ServerProxy
++           without interfering with the magic __getattr__
++        """
++        if attr == "close":
++            return self.__close
++        elif attr == "transport":
++            return self.__transport
++        raise AttributeError("Attribute %r not found" % (attr,))
+--- a/rtorrent/lib/xmlrpc/http.py
++++ b/rtorrent/lib/xmlrpc/http.py
+@@ -0,0 +1,26 @@
++# Copyright (c) 2013 Chris Lucas, <chris@chrisjlucas.com>
++# Permission is hereby granted, free of charge, to any person obtaining
++# a copy of this software and associated documentation files (the
++# "Software"), to deal in the Software without restriction, including
++# without limitation the rights to use, copy, modify, merge, publish,
++# distribute, sublicense, and/or sell copies of the Software, and to
++# permit persons to whom the Software is furnished to do so, subject to
++# the following conditions:
++#
++# The above copyright notice and this permission notice shall be
++# included in all copies or substantial portions of the Software.
++#
++# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++# NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
++# LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
++# OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
++# WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++try:
++    import xmlrpc.client as xmlrpc_client
++except ImportError:
++    import xmlrpclib as xmlrpc_client
++
++HTTPServerProxy = xmlrpc_client.ServerProxy

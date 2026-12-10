@@ -2,8 +2,9 @@
 
 The flake provides `packages.<system>.medusa` (also `default`), a default app,
 configuration checks, and `nixosModules.default` for x86_64 and aarch64 Linux.
-It uses Medusa's bundled Python dependencies and built frontend, just like the
-Docker image. FFmpeg, MediaInfo and 7-Zip are on the application's PATH.
+It builds the Python environment from `uv.lock`, generated from `requirements.txt`,
+and applies the downstream diffs in `medusa/patches` to the installed packages.
+The built frontend is included, just like the Docker image. FFmpeg, MediaInfo and 7-Zip are on the application's PATH.
 
 ```sh
 nix build

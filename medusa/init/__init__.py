@@ -6,38 +6,23 @@ from __future__ import unicode_literals
 import codecs
 import datetime
 import mimetypes
-import os
-import shutil
-import site
 import sys
-
-from medusa import app
 
 
 def initialize():
     """Initialize all fixes and workarounds."""
     _check_python_version()
-    _configure_syspath()
-    # Not working in python3, maybe it's not necessary anymore
-    if sys.version_info[0] == 2:
-        _monkey_patch_fs_functions()
     _monkey_patch_logging_functions()
     _early_basic_logging()
     _register_utf8_codec()
     _ssl_configuration()
     _configure_mimetypes()
-    _handle_old_tornado()
-    _unload_system_dogpile()
-    # Not working in python3, maybe it's not necessary anymore
-    if sys.version_info[0] == 2:
-        _use_shutil_custom()
     _urllib3_disable_warnings()
     _strptime_workaround()
     _monkey_patch_bdecode()
     _configure_guessit()
     _configure_subliminal()
     _configure_knowit()
-    _configure_unrar()
 
 
 def _check_python_version():
@@ -46,53 +31,8 @@ def _check_python_version():
         sys.exit(1)
 
 
-def _get_lib_location(relative_path):
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', relative_path))
-
-
-def _configure_syspath():
-    """Add the vendored libraries into `sys.path`."""
-    # Note: These paths will be inserted into `sys.path` in reverse order (LIFO)
-    # So the last path on this list will be inserted as the first path on `sys.path`
-    # right after the current working dir.
-    # For example: [ cwd, pathN, ..., path1, path0, <rest_of_sys.path> ]
-
-    paths_to_insert = [
-        _get_lib_location(app.LIB_FOLDER),
-        _get_lib_location(app.EXT_FOLDER)
-    ]
-
-    if sys.version_info[0] == 2:
-        # Add Python 2-only vendored libraries
-        paths_to_insert.extend([
-            _get_lib_location(app.LIB2_FOLDER),
-            _get_lib_location(app.EXT2_FOLDER)
-        ])
-    elif sys.version_info[0] == 3:
-        # Add Python 3-only vendored libraries
-        paths_to_insert.extend([
-            _get_lib_location(app.LIB3_FOLDER),
-            _get_lib_location(app.EXT3_FOLDER)
-        ])
-
-    # Insert paths into `sys.path` and handle `.pth` files
-    # Inspired by: https://bugs.python.org/issue7744
-    for dirpath in paths_to_insert:
-        # Clear `sys.path`
-        sys.path, remainder = sys.path[:1], sys.path[1:]
-        # Add directory as a site-packages directory and handle `.pth` files
-        site.addsitedir(dirpath)
-        # Restore rest of `sys.path`
-        sys.path.extend(remainder)
-
-
 def _register_utf8_codec():
     codecs.register(lambda name: codecs.lookup('utf-8') if name == 'cp65001' else None)
-
-
-def _monkey_patch_fs_functions():
-    from medusa.init import filesystem
-    filesystem.initialize()
 
 
 def _monkey_patch_logging_functions():
@@ -121,30 +61,6 @@ def _configure_mimetypes():
     mimetypes.add_type('application/font-woff', '.woff')
     # Not sure about this one, but we also have halflings in .woff so I think it wont matter
     # mimetypes.add_type('application/font-woff2', '.woff2')
-
-
-def _handle_old_tornado():
-    # Do this before application imports, to prevent locked files and incorrect import
-    old_tornado = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'tornado'))
-    if os.path.isdir(old_tornado):
-        shutil.move(old_tornado, old_tornado + '_kill')
-        shutil.rmtree(old_tornado + '_kill')
-
-
-def _unload_system_dogpile():
-    # An issue found on synology DSM makes the dogpile module from the system to be always loaded before
-    # sys.path is changed. # That causes the application to fail to start because that version is old and some submodules are not found.
-    # http://stackoverflow.com/questions/2918898/prevent-python-from-caching-the-imported-modules
-    try:
-        if 'dogpile' in sys.modules:
-            del sys.modules['dogpile']
-    except AttributeError:
-        pass
-
-
-def _use_shutil_custom():
-    import shutil_custom
-    shutil.copyfile = shutil_custom.copyfile_custom
 
 
 def _urllib3_disable_warnings():
@@ -228,24 +144,6 @@ def _configure_subliminal():
 
 
 def _configure_knowit():
+    """Discover installed media tools using the platform's standard search paths."""
     from knowit import api
-    from knowit.utils import detect_os
-
-    os_family = detect_os()
-    suggested_path = os.path.join(_get_lib_location(app.LIB_FOLDER), 'native', os_family)
-    if os_family == 'windows':
-        subfolder = 'x86_64' if sys.maxsize > 2 ** 32 else 'i386'
-        suggested_path = os.path.join(suggested_path, subfolder)
-
-    api.initialize({'mediainfo': suggested_path})
-
-
-def _configure_unrar():
-    from knowit.utils import detect_os
-    import rarfile
-
-    os_family = detect_os()
-    suggested_path = os.path.join(_get_lib_location(app.LIB_FOLDER), 'native', os_family)
-    if os_family == 'windows':
-        unrar_path = os.path.join(suggested_path, 'UnRAR.exe')
-        rarfile.UNRAR_TOOL = unrar_path
+    api.initialize({})

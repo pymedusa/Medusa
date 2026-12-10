@@ -5,7 +5,6 @@ from __future__ import unicode_literals
 import os
 import sys
 
-sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '../ext')))
 sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from guessit import __version__ as guessit_version

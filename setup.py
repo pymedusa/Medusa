@@ -3,9 +3,8 @@
 import io
 import os
 import re
-import sys
 
-from setuptools import setup
+from setuptools import find_packages, setup
 
 here = os.path.abspath(os.path.dirname(__file__))
 
@@ -27,20 +26,6 @@ with open(os.path.join(here, 'README.md'), encoding='utf-8') as readme_file:
     long_description = readme_file.read()
 
 
-def packages():
-    result = []
-
-    for folder in ('medusa', 'ext', 'lib', 'themes'):
-        if os.path.isdir(os.path.join(here, folder)):
-            result.append(folder)
-
-    for folder in ('ext2', 'ext3', 'lib2', 'lib3'):
-        if os.path.isdir(os.path.join(here, folder)) and sys.version_info.major == int(folder[-1]):
-            result.append(folder)
-
-    return result
-
-
 setup(
     name='pymedusa',
     description='Automatic Video Library Manager for TV Shows',
@@ -52,9 +37,8 @@ setup(
     url='https://github.com/pymedusa/Medusa',
     license='GPLv3',
     python_requires='>=3.10',
-    packages=packages(),
+    packages=find_packages(include=['medusa', 'medusa.*']) + ['themes'],
     include_package_data=True,
-    # install_requires=install_requires(),
     extras_require={
         'system-stats': ['psutil'],
     },

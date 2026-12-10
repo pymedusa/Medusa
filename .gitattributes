@@ -83,3 +83,6 @@ init.*			text
 *.rar			binary
 *.dll			binary
 *.lib			binary
+
+# Dependency diffs must retain upstream whitespace and LF line endings exactly.
+*.patch text eol=lf -whitespace

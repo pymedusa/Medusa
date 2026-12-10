@@ -28,12 +28,6 @@ class MedusaApp(object):
         # Fixed values
         self.SRC_FOLDER = os.path.basename(os.path.dirname(os.path.realpath(__file__)))
         self.LEGACY_SRC_FOLDERS = ('sickbeard', 'sickrage', 'gui')
-        self.LIB_FOLDER = 'lib'
-        self.LIB2_FOLDER = 'lib2'
-        self.LIB3_FOLDER = 'lib3'
-        self.EXT_FOLDER = 'ext'
-        self.EXT2_FOLDER = 'ext2'
-        self.EXT3_FOLDER = 'ext3'
         self.STATIC_FOLDER = 'static'
         self.UNKNOWN_RELEASE_GROUP = 'Medusa'
 

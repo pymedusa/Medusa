@@ -1,0 +1,81 @@
+--- a/boto/compat.py
++++ b/boto/compat.py
+@@ -46,16 +46,16 @@
+     # This is probably running on App Engine.
+     expanduser = (lambda x: x)
+ 
+-from boto.vendored import six
++import six
+ 
+-from boto.vendored.six import BytesIO, StringIO
+-from boto.vendored.six.moves import filter, http_client, map, _thread, \
+-                                    urllib, zip
+-from boto.vendored.six.moves.queue import Queue
+-from boto.vendored.six.moves.urllib.parse import parse_qs, quote, unquote, \
++from six import BytesIO, StringIO
++from six.moves import filter, http_client, map, _thread, urllib, zip
++from six.moves.queue import Queue
++from six.moves.urllib.parse import parse_qs, quote, unquote, \
+                                                  urlparse, urlsplit
+-from boto.vendored.six.moves.urllib.parse import unquote_plus
+-from boto.vendored.six.moves.urllib.request import urlopen
++from six.moves.urllib.parse import unquote_plus
++from six.moves.urllib.request import urlopen
++
+ 
+ if six.PY3:
+     # StandardError was removed, so use the base exception type instead
+--- a/boto/plugin.py
++++ b/boto/plugin.py
+@@ -37,7 +37,7 @@
+ """
+ 
+ import glob
+-import imp
++import importlib.util
+ import os.path
+ 
+ 
+@@ -67,15 +67,13 @@
+ 
+ 
+ def _import_module(filename):
+-    (path, name) = os.path.split(filename)
+-    (name, ext) = os.path.splitext(name)
+-
+-    (file, filename, data) = imp.find_module(name, [path])
+-    try:
+-        return imp.load_module(name, file, filename, data)
+-    finally:
+-        if file:
+-            file.close()
++    name = os.path.splitext(os.path.basename(filename))[0]
++    spec = importlib.util.spec_from_file_location(name, filename)
++    if spec is None or spec.loader is None:
++        raise ImportError("Cannot load plugin: %s" % filename)
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module
+ 
+ _plugin_loaded = False
+ 
+--- a/boto/ecs/item.py
++++ b/boto/ecs/item.py
+@@ -21,7 +21,7 @@
+ 
+ 
+ import xml.sax
+-import cgi
++import html
+ from boto.compat import six, StringIO
+ 
+ class ResponseGroup(xml.sax.ContentHandler):
+@@ -67,7 +67,7 @@
+         return None
+ 
+     def endElement(self, name, value, connection):
+-        self._xml.write("%s</%s>" % (cgi.escape(value).replace("&amp;amp;", "&amp;"), name))
++        self._xml.write("%s</%s>" % (html.escape(value).replace("&amp;amp;", "&amp;"), name))
+         if len(self._nodepath) == 0:
+             return
+         obj = None

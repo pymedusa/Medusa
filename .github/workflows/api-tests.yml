@@ -11,11 +11,8 @@ on:
     paths:
       - '.github/workflows/api-tests.yml'
       - 'dredd/**'
+      - 'runscripts/apply_dependency_patches.py'
       - 'medusa/**'
-      - 'ext/**'
-      - 'ext3/**'
-      - 'lib/**'
-      - 'lib3/**'
       - '*.py'
       - 'requirements.txt'
       - 'pyproject.toml'
@@ -52,9 +49,10 @@ jobs:
         cache-dependency-path: .github/workflows/api-tests.yml
     - name: Install Python dependencies
       run: |
-        pip install dredd_hooks
-        pip install 'PyYAML>=5.1'
-        pip install 'six>=1.13.0'
+        pip install -r requirements.txt dredd_hooks
+        python runscripts/apply_dependency_patches.py
+      env:
+        PBR_VERSION: "0.1.0"
     - name: Install Node.js dependencies
       run: yarn install --ignore-scripts
     - name: Test with Dredd

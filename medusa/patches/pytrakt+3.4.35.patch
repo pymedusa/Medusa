@@ -1,0 +1,34 @@
+--- a/trakt/mixins.py
++++ b/trakt/mixins.py
+@@ -49,6 +49,8 @@
+         as well as the trakt.tv slug
+         """
+         ids = {k: getattr(self, k, None) for k in self.__ids}
++        if self.tvdb is not None:
++            ids['tvdb'] = self.tvdb
+         return {
+             'ids': ids
+         }
+--- a/trakt/sync.py
++++ b/trakt/sync.py
+@@ -423,9 +423,9 @@
+     for d in data:
+         if 'episode' in d:
+             from trakt.tv import TVEpisode
+-            show = d.pop('show')
++            show = d['show']
+             results.append(TVEpisode(show.get('title', None),
+-                                     show_id=show.get('trakt', None),
++                                     show_ids=show['ids'], show_id=show['ids'].get('trakt'),
+                                      **d['episode']))
+         elif 'movie' in d:
+             from trakt.movies import Movie
+@@ -504,7 +504,7 @@
+             results.append(Movie(**d.pop('movie')))
+         elif 'show' in d:
+             from trakt.tv import TVShow
+-            results.append(TVShow(**d.pop('show')))
++            results.append(TVShow(collected_seasons=d.get('seasons', []), **d['show']))
+ 
+     yield results
+ 
