@@ -1853,16 +1853,11 @@ class CMD_Update(ApiCall):
 
     def run(self):
         check_version = CheckVersion()
-
-        if check_version.check_for_new_version():
-            if check_version.run_backup_if_safe():
-                check_version.update()
-
-                return _responds(RESULT_SUCCESS, msg='Medusa is updating ...')
-
-            return _responds(RESULT_FAILURE, msg='Medusa could not backup config ...')
-
-        return _responds(RESULT_FAILURE, msg='Medusa is already up to date')
+        if check_version.runs_in_docker():
+            return _responds(RESULT_FAILURE, msg='Updates are disabled in Docker. Pull a new image and recreate the container.')
+        if check_version.update():
+            return _responds(RESULT_SUCCESS, msg='Medusa updated. Restart to use the new version.')
+        return _responds(RESULT_FAILURE, msg='Medusa could not update. Check the logs for details.')
 
 
 class CMD_Show(ApiCall):

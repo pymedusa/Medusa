@@ -1,0 +1,186 @@
+# Release packages
+
+The **Release packages** workflow builds production frontend assets and packages
+them with the Python source, vendored libraries, templates, fonts, images and
+license files from the same commit. It produces:
+
+- `medusa-vVERSION.tar.gz`
+- `medusa-vVERSION.zip`
+- `SHA256SUMS`
+- `attestation.jsonl` (published stable/develop builds)
+
+Both archives contain a single `medusa/` directory. Its `release.json`
+records the channel, package version, application version, full source commit,
+Python/database compatibility and a checksum inventory of managed files. These
+are source distributions with prebuilt frontend assets, not standalone Python
+executables. Python 3.10 or later and the normal runtime dependencies are still
+required; Node and Yarn are not needed to run a package.
+
+## Creating a release
+
+1. Merge and test the release changes, including the version bump in
+   `medusa/common.py` and the other existing version files.
+2. Push a `vVERSION` tag pointing at that commit. The tag must match
+   `medusa.common.VERSION`, for example `v1.0.28` for `1.0.28`.
+3. Wait for **Release packages** to finish. It rebuilds both themes from scratch,
+   creates the archives, generates GitHub artifact attestations and attaches all
+   four files to a **draft** GitHub Release for that tag.
+4. Review the draft, verify and test the downloads, edit the release notes, mark
+   it as a prerelease if appropriate, and publish it.
+
+Create the tag before publishing the release. This allows all assets to be
+attached before publication, including when GitHub release immutability is
+enabled. A failed workflow can be rerun while the release is still a draft;
+uploads replace assets in that draft. The workflow refuses to change a published
+release. Do not move published version tags.
+
+Signing uses GitHub Actions OIDC and artifact attestations; no private signing
+key or personal access token needs to be configured. Only the release job for
+version tags and nightly dispatches on `develop` has permission to attest and
+upload. PR and ordinary manual preview runs do not create attestations or releases.
+
+## Stable and development channels
+
+Packaged installations support `master` (stable) and `develop` (nightly), exposed
+through the existing branch selector in General settings. The API also accepts
+`stable` and `latest` as aliases. Stable follows GitHub's latest published,
+non-prerelease version. Development follows the newest complete development
+prerelease, so a new commit is an update even without an application version bump.
+
+At 02:17 UTC each day, the scheduler dispatches a packaging run on `develop`.
+It resolves the previous nightly tag to its full source commit and skips the
+build when `develop` is unchanged, even on a later date. A published nightly
+for the selected version/date is never overwritten; further changes wait for
+the next night.
+New commits produce a dated prerelease such as `v1.0.29-nightly.20261210`,
+with matching archive names (`medusa-v1.0.29-nightly.20261210.tar.gz` and `.zip`).
+The date is the UTC date when the run selects its build, and is passed unchanged
+through packaging and publication even if the run crosses midnight. Failed drafts are retried;
+API errors fail the check instead of triggering a duplicate build.
+It uploads and attests all files before publishing. These prereleases do not
+replace the stable release marked Latest on GitHub. Existing published release
+assets are never overwritten.
+
+GitHub schedules run from the default branch: the workflow must also reach
+`master` before the nightly schedule starts. It dispatches the build on `develop`
+so the artifact attestation identifies the actual source branch and commit.
+Maintainers can retry a nightly with
+`gh workflow run release-packages.yml --ref develop -f nightly=true`.
+Normal manual runs remain unsigned previews. GitHub may delay scheduled runs.
+
+A normal update retains the installed package's channel even if a saved Git
+branch setting differs. Only an explicit channel switch selects the other channel.
+
+Switching channels installs the selected channel's package in place. Returning
+to stable may install an older application version, but it is blocked if that
+release cannot read or migrate the current database. Backups do not make a
+database downgrade safe automatically.
+
+## Version naming
+
+Stable tags and release titles are `vX.Y.Z`. Nightly tags and titles are
+`vX.Y.Z-nightly.YYYYMMDD`; both kinds of archive use the `medusa-` prefix.
+The package manifest retains the full source commit. Nightly verification resolves
+the release tag to its commit, verifies that exact commit's attestation, and
+checks the manifest agrees. It does not rely on GitHub's `target_commitish`
+field, which can contain a branch name.
+
+`X.Y.Z` is the upcoming stable version. After publishing a stable release,
+advance the development version in `medusa/common.py` and `pyproject.toml`
+(and refresh the project version in `uv.lock`) before the next nightly.
+For example, after `v1.0.28`, development toward `1.0.29` produces
+`v1.0.29-nightly.20261210`, followed eventually by stable `v1.0.29`.
+The release workflow does not choose or increment the next version itself.
+Before enabling the first nightly schedule, set the intended upcoming version.
+
+## Verifying a download
+
+Use a recent GitHub CLI to verify the actual archive before extracting it:
+
+```bash
+gh attestation verify medusa-vVERSION.tar.gz \
+  --repo pymedusa/Medusa \
+  --signer-workflow pymedusa/Medusa/.github/workflows/release-packages.yml \
+  --source-ref refs/tags/vVERSION
+```
+
+Replace `vVERSION` with the release tag. Use the `.zip` filename to verify that
+archive instead. Verification checks the archive digest and the signed build
+provenance, including the expected repository, workflow and tag. A Verified
+badge on a Git commit or tag does not verify a downloaded archive.
+
+For development builds, use `--source-ref refs/heads/develop` and
+`--source-digest FULL_COMMIT_SHA` with the development archive filename.
+
+`SHA256SUMS` is also attested. Checksums alone detect corruption; they do not
+establish who built a download. The attached `attestation.jsonl` preserves the
+attestation bundle for verification with `gh attestation verify --bundle`;
+see GitHub's [offline verification instructions](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline)
+for the additional trust material needed offline.
+
+## Testing packages before a release
+
+PRs that change frontend sources or packaging run a clean build and upload
+`release-packages` as a workflow artifact. Maintainers can also run the workflow
+manually on a selected branch once it is available on the default branch. These
+archives use `preview-COMMIT` names and are unsigned test builds.
+
+For a local build, use a clean disposable checkout with Python 3.12, Node 24 and
+Yarn 1.22.22:
+
+```bash
+yarn --cwd themes-default/slim install --frozen-lockfile --ignore-scripts --non-interactive
+rm -rf themes themes-default/slim/dist
+yarn --cwd themes-default/slim build
+python3 .github/scripts/package-release.py --version preview-local
+```
+
+The packager exports committed source with `git archive`, replaces the exported
+themes with the fresh build, and copies original static images without running
+optional native image optimizers. Untracked local configuration, dependencies
+and Git metadata are not included. Results are written to `dist/release/`.
+
+## Installation and updates
+
+Extract a verified archive into a new directory, create a Python virtual
+environment, install `requirements-release.txt`, and run `python start.py`, as described
+in the [source installation instructions](../README.md#from-source). Git is not
+needed for these extracted packages. Use a separate data directory with
+`python start.py --datadir=/path/to/medusa-data` when testing an installation.
+
+`requirements-release.txt` adds Sigstore verification to the ordinary runtime
+dependencies. It is also available as the `release` extra in `pyproject.toml`.
+Medusa runs this verifier in an isolated Python subprocess to avoid conflicts
+with vendored modules. Users do not need Git, Node, the GitHub CLI or a GitHub
+login. GitHub rate limits still apply; a configured GitHub token is used for
+release-discovery API requests when available.
+
+Use the existing Check for Updates and Update controls, or enable automatic
+updates. A package installation is identified by `release.json`. The updater:
+
+1. Finds a complete release on the selected channel.
+2. Downloads and verifies the GitHub attestation against the expected repository,
+   workflow, ref and trigger. Development builds are also pinned to their exact
+   commit. Verification failures never fall back to unsigned source downloads.
+3. Validates archive paths, file checksums, Python requirements and database
+   compatibility, and creates the normal configuration/database backup.
+4. Replaces only files owned by the package, removes obsolete owned files, and
+   restores replaced files if installation fails. Configuration, databases,
+   logs, caches and unowned files are preserved. File collisions and symlinks
+   abort the update instead of overwriting unrelated data.
+5. Prompts for restart after a manual update, or restarts after an automatic one.
+
+Only one update can run at a time. An incomplete rollback retains its recovery
+files under `.medusa-update-*` and blocks further updates until recovery. A
+process or power interruption during replacement also requires inspecting that
+recovery directory; the entire directory tree is not switched atomically.
+External Python dependencies and system tools are not installed automatically.
+
+Docker installs can check for available versions, but in-place updates and
+branch switches are rejected in the backend, including direct API calls. Pull
+the desired Docker image and recreate the container to update or change channels.
+
+Generated assets remain committed for existing Git installations. Git checkouts
+continue to use their existing Git updater; unpacked legacy source archives
+without `release.json` retain their existing updater. This does not migrate
+those installations to release packages automatically.

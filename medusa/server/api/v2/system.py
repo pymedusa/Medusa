@@ -39,6 +39,9 @@ class SystemHandler(BaseRequestHandler):
 
         data = json_decode(self.request.body)
 
+        if data['type'] in ('UPDATE', 'CHECKOUT_BRANCH') and CheckVersion.runs_in_docker():
+            return self._bad_request('Updates are disabled in Docker. Pull a new image and recreate the container.')
+
         if data['type'] == 'RESTART' and data['pid']:
             if not Restart.restart(data['pid']):
                 self._not_found('Pid does not match running pid')
@@ -51,16 +54,15 @@ class SystemHandler(BaseRequestHandler):
 
         if data['type'] == 'CHECKOUT_BRANCH' and data['branch']:
             if app.BRANCH != data['branch']:
+                previous_branch = app.BRANCH
                 app.BRANCH = data['branch']
                 ui.notifications.message('Checking out branch: ', data['branch'])
 
-                if self._backup():
-                    if self._update(data['branch']):
-                        return self._created()
-                    else:
-                        return self._bad_request('Update failed')
+                if self._update(data['branch']):
+                    return self._created()
                 else:
-                    return self._bad_request('Backup failed')
+                    app.BRANCH = previous_branch
+                    return self._bad_request('Update failed')
             else:
                 ui.notifications.message('Already on branch: ', data['branch'])
                 return self._bad_request('Already on branch')
@@ -85,7 +87,7 @@ class SystemHandler(BaseRequestHandler):
 
         if data['type'] == 'CHECKFORUPDATE':
             check_version = CheckVersion()
-            if check_version.check_for_new_version():
+            if check_version.check_for_new_version(force=True) or app.NEWEST_VERSION_STRING:
                 return self._created()
             else:
                 return self._bad_request('Version already up to date')
@@ -122,7 +124,7 @@ class SystemHandler(BaseRequestHandler):
         checkversion = CheckVersion()
         if branch:
             checkversion.updater.branch = branch
-        if checkversion.updater.need_update():
+        if checkversion.updater.need_update() and checkversion.updater.can_update():
             return True
         else:
             ui.notifications.message('No updated needed{branch}'.format(
@@ -134,7 +136,7 @@ class SystemHandler(BaseRequestHandler):
         if branch:
             checkversion.updater.branch = branch
 
-        if checkversion.updater.update():
+        if checkversion.update(branch=branch):
             return True
         else:
             ui.notifications.message('Update failed{branch}'.format(

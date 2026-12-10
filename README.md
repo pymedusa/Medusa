@@ -212,6 +212,12 @@ python start.py
 
 A systemd service template is available in [`runscripts/init.systemd`](runscripts/init.systemd) for Linux installations.
 
+### Release archives
+
+Release archives with prebuilt frontend assets and GitHub artifact attestations
+are documented in [Release packages](docs/release-packages.md), including
+verification instructions, in-place updates and stable/development channels.
+
 ### Other platforms and community packages
 
 Platform-specific installers and NAS packages may be maintained by community projects. Check their documentation and maintenance status before installing.
