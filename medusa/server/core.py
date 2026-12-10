@@ -302,7 +302,6 @@ class AppWebServer(threading.Thread):
             debug=True,
             autoreload=False,
             gzip=app.WEB_USE_GZIP,
-            xheaders=app.HANDLE_REVERSE_PROXY,
             cookie_secret=app.WEB_COOKIE_SECRET,
             login_url=r'{root}/login/'.format(root=self.options['theme_path']),
             log_function=self.log_request,
@@ -403,10 +402,11 @@ class AppWebServer(threading.Thread):
 
         if self.enable_https:
             protocol = 'https'
-            self.server = HTTPServer(self.app, ssl_options={'certfile': self.https_cert, 'keyfile': self.https_key})
+            self.server = HTTPServer(self.app, xheaders=app.HANDLE_REVERSE_PROXY,
+                                     ssl_options={'certfile': self.https_cert, 'keyfile': self.https_key})
         else:
             protocol = 'http'
-            self.server = HTTPServer(self.app)
+            self.server = HTTPServer(self.app, xheaders=app.HANDLE_REVERSE_PROXY)
 
         unix_socket = self.options.get('unix_socket')
         tcp_enabled = self.options['port'] != 0

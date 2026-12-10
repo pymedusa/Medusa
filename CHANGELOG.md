@@ -1,3 +1,34 @@
+## 1.0.28 (2026-12-09)
+
+Special thanks to @ImLunaHey, @daniellockyer, @RasmusLauritsen, @sinanboecker and @XxUnkn0wnxX for the great contributions to this release!
+
+#### New Features
+
+- Track completed downloads and apply seed settings with Synology Download Station ([12415](https://github.com/pymedusa/Medusa/pull/12415))
+- Install Medusa with a Nix flake or configure it as a NixOS service, including settings and runtime secrets ([12499](https://github.com/pymedusa/Medusa/pull/12499))
+
+#### Improvements
+
+- Reduce nightly disk access by caching folder inventories and checking paused or ended shows in weekly batches; recheck local media when a mount changes ([12355](https://github.com/pymedusa/Medusa/pull/12355), [12367](https://github.com/pymedusa/Medusa/pull/12367))
+- Avoid unnecessary provider checks when browsing shows, and refresh episode counters after updates and post-processing ([12338](https://github.com/pymedusa/Medusa/pull/12338), [12341](https://github.com/pymedusa/Medusa/pull/12341), [12343](https://github.com/pymedusa/Medusa/pull/12343))
+- Reuse cached Docker build layers when only application files change ([12451](https://github.com/pymedusa/Medusa/pull/12451))
+
+#### Fixes
+
+- Prevent overlapping post-processing runs and preserve source files when a move fails, a filename cannot be decoded, or a download contains hidden directories ([12392](https://github.com/pymedusa/Medusa/pull/12392), [12430](https://github.com/pymedusa/Medusa/pull/12430), [12439](https://github.com/pymedusa/Medusa/pull/12439))
+- Keep file timestamps when episode airdates are unknown and notify the Synology indexer after renaming episodes ([12446](https://github.com/pymedusa/Medusa/pull/12446), [12428](https://github.com/pymedusa/Medusa/pull/12428))
+- Keep shows with matching IDs on different indexers distinct in the web interface, and keep manual search results on the page that requested them ([12352](https://github.com/pymedusa/Medusa/pull/12352), [12340](https://github.com/pymedusa/Medusa/pull/12340))
+- Honor the selected language when adding shows, the configured indexer language in API searches, and the episode status requested when adding a series via API v2 ([12350](https://github.com/pymedusa/Medusa/pull/12350), [12431](https://github.com/pymedusa/Medusa/pull/12431), [12348](https://github.com/pymedusa/Medusa/pull/12348))
+- Respect custom absolute episode numbers for anime and use network airtimes when identifying the previous episode on release day ([12420](https://github.com/pymedusa/Medusa/pull/12420), [12398](https://github.com/pymedusa/Medusa/pull/12398))
+- Keep scheduled tasks running after failures and correctly sync collected episodes and watchlisted shows with Trakt ([12448](https://github.com/pymedusa/Medusa/pull/12448), [12477](https://github.com/pymedusa/Medusa/pull/12477))
+- Preserve torrent client defaults when provider seed ratios are disabled, create missing Deluge labels, and distinguish unconfirmed SABnzbd submissions from connection failures ([12432](https://github.com/pymedusa/Medusa/pull/12432), [12394](https://github.com/pymedusa/Medusa/pull/12394), [12387](https://github.com/pymedusa/Medusa/pull/12387), [12450](https://github.com/pymedusa/Medusa/pull/12450))
+- Honor reverse proxy headers, generate working calendar subscription URLs behind proxies, and use the new web root after restart ([12380](https://github.com/pymedusa/Medusa/pull/12380), [12378](https://github.com/pymedusa/Medusa/pull/12378), [12383](https://github.com/pymedusa/Medusa/pull/12383))
+- Recover from corrupt AniDB caches and retry SQLite errors without repeating successful writes ([12382](https://github.com/pymedusa/Medusa/pull/12382), [12421](https://github.com/pymedusa/Medusa/pull/12421))
+- Restore FreeBSD service startup and shutdown ([12377](https://github.com/pymedusa/Medusa/pull/12377))
+- Show in-page notifications when desktop notifications are unavailable over HTTP ([12457](https://github.com/pymedusa/Medusa/pull/12457))
+
+-----
+
 ## 1.0.27 (2026-10-18)
 
 Special thanks to @DavidHunterJS, @XxUnkn0wnxX, @Mika3578 and @fffe for the great contributions to this release!

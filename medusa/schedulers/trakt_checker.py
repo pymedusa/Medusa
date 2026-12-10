@@ -76,43 +76,42 @@ class TraktChecker(object):
 
     def run(self, force=False):
         """Run Trakt Checker."""
+        if not app.USE_TRAKT:
+            return
+
         self.amActive = True
-
-        # add shows from Trakt watchlist
-        if app.TRAKT_SYNC_WATCHLIST:
-            self.todo_wanted = []  # its about to all get re-added
-            if len(app.ROOT_DIRS) < 2:
-                log.warning('No default root directory')
-                ui.notifications.error('Unable to add show',
-                                       'You do not have any default root directory. '
-                                       'Please configure in general settings!')
-                return
-
-            try:
-                self.sync_watchlist()
+        try:
+            if app.TRAKT_SYNC_WATCHLIST:
+                self.todo_wanted = []
+                if len(app.ROOT_DIRS) < 2:
+                    log.warning('No default root directory')
+                    ui.notifications.error('Unable to add show',
+                                           'You do not have any default root directory. '
+                                           'Please configure in general settings!')
+                else:
+                    self.sync_watchlist()
+            if app.TRAKT_SYNC:
                 self.sync_library()
-            except (TraktException, RequestException, JSONDecodeError) as error:
-                log.exception('Trakt exception while running trakt_checker.\nError: {error}', {'error': error})
-
-        self.amActive = False
+        except (TraktException, RequestException, JSONDecodeError) as error:
+            log.exception('Trakt exception while running trakt_checker.\nError: {error}', {'error': error})
+        finally:
+            self.amActive = False
 
     def find_show(self, indexerid, indexer):
         """Find show in Trakt library."""
-        trakt_library = []
+        trakt_indexer = get_trakt_indexer(indexer)
+        if not trakt_indexer or not indexerid:
+            return
         try:
             trakt_library = sync.get_collection('shows')
         except (TraktException, RequestException, JSONDecodeError) as error:
             log.info('Unable to retrieve shows from Trakt collection. Error: {error!r}', {'error': error})
+            return
 
         if not trakt_library:
             log.info('No shows found in your Trakt library. Nothing to sync')
             return
-        trakt_show = [show for show in trakt_library if
-                      get_trakt_indexer(indexer)
-                      and show.ids['ids'].get(get_trakt_indexer(indexer))
-                      and indexerid in [show.ids['ids'].get(get_trakt_indexer(indexer))]]
-
-        return trakt_show if trakt_show else None
+        return [show for show in trakt_library if show.ids['ids'].get(trakt_indexer) == indexerid] or None
 
     def remove_show_trakt_library(self, show_obj):
         """Remove show from trakt library."""
@@ -177,6 +176,35 @@ class TraktChecker(object):
                     self.remove_episode_trakt_collection()
                 log.debug('Synced Trakt collection')
 
+    def _episode_sync_payload(self, rows, list_type, *, adding):
+        """Group local episodes that need to be added to or removed from the given Trakt list."""
+        shows = {}
+        for row in rows:
+            if get_trakt_indexer(row['indexer']):
+                key = row['indexer'], row['indexer_id']
+                shows.setdefault(key, []).append((row['season'], row['episode']))
+
+        action = 'Adding' if adding else 'Removing'
+        trakt_list = 'collection' if list_type == 'Collection' else 'watchlist'
+        payload = []
+        for (indexer, series_id), numbers in shows.items():
+            show = Show.find_by_id(app.showList, indexer, series_id)
+            if show is None:
+                continue
+            episodes = []
+            for season, episode in numbers:
+                present = self._check_list(indexer=indexer, indexer_id=series_id,
+                                           season=season, episode=episode, list_type=list_type)
+                if present == adding:
+                    continue
+                log.info('Trakt {list}: {action} episode {show} {ep}', {
+                    'list': trakt_list, 'action': action, 'show': show.name, 'ep': episode_num(season, episode),
+                })
+                episodes.append(show.get_episode(season, episode))
+            if episodes:
+                payload.append(create_episode_structure(show, episodes))
+        return payload
+
     def remove_episode_trakt_collection(self, filter_show=None):
         """Remove episode from trakt collection.
 
@@ -200,42 +228,9 @@ class TraktChecker(object):
 
         sql_result = main_db_con.select(sql_selection, statuses + params)
 
-        if not sql_result:
+        media_object_shows = self._episode_sync_payload(sql_result, 'Collection', adding=False)
+        if not media_object_shows:
             return
-
-        episodes = []
-        shows = {}
-        for cur_episode in sql_result:
-            # Check if TRAKT supports that indexer
-            if not get_trakt_indexer(cur_episode['indexer']):
-                continue
-
-            show_id = cur_episode['indexer'], cur_episode['indexer_id']
-            episode = cur_episode['season'], cur_episode['episode']
-
-            if show_id not in shows:
-                shows[show_id] = []
-
-            shows[show_id].append(episode)
-
-        media_object_shows = []
-        for show_id in shows:
-            episodes = []
-            show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
-            for season, episode in shows[show_id]:
-                if not self._check_list(
-                    indexer=show_obj.indexer, indexer_id=show_obj.series_id,
-                    season=season, episode=episode,
-                    list_type='Collection'
-                ):
-                    continue
-
-                log.info("Removing episode '{show}' {ep} from Trakt collection", {
-                    'show': show_obj.name,
-                    'ep': episode_num(season, episode)
-                })
-                episodes.append(show_obj.get_episode(season, episode))
-            media_object_shows.append(create_episode_structure(show_obj, episodes))
 
         try:
             sync.remove_from_collection({'shows': media_object_shows})
@@ -250,7 +245,7 @@ class TraktChecker(object):
 
         For episodes that have a media file (location)
         """
-        if not(app.TRAKT_SYNC and app.USE_TRAKT):
+        if not (app.TRAKT_SYNC and app.USE_TRAKT):
             return
 
         main_db_con = db.DBConnection()
@@ -261,42 +256,9 @@ class TraktChecker(object):
                         "AND e.status in ({0}) AND e.location <> ''".format(','.join(['?'] * len(statuses)))
 
         sql_result = main_db_con.select(sql_selection, statuses)
-        if not sql_result:
+        media_object_shows = self._episode_sync_payload(sql_result, 'Collection', adding=True)
+        if not media_object_shows:
             return
-
-        episodes = []
-        shows = {}
-        for cur_episode in sql_result:
-            # Check if TRAKT supports that indexer
-            if not get_trakt_indexer(cur_episode['indexer']):
-                continue
-
-            show_id = cur_episode['indexer'], cur_episode['indexer_id']
-            episode = cur_episode['season'], cur_episode['episode']
-
-            if show_id not in shows:
-                shows[show_id] = []
-
-            shows[show_id].append(episode)
-
-        media_object_shows = []
-        for show_id in shows:
-            episodes = []
-            show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
-            for season, episode in shows[show_id]:
-                if not self._check_list(
-                    indexer=show_obj.indexer, indexer_id=show_obj.series_id,
-                    season=season, episode=episode,
-                    list_type='Collection'
-                ):
-                    continue
-
-                log.info("Adding episode '{show}' {ep} to Trakt collection", {
-                    'show': show_obj.name,
-                    'ep': episode_num(season, episode)
-                })
-                episodes.append(show_obj.get_episode(season, episode))
-            media_object_shows.append(create_episode_structure(show_obj, episodes))
 
         try:
             sync.add_to_collection({'shows': media_object_shows})
@@ -324,14 +286,14 @@ class TraktChecker(object):
                 self.remove_episode_watchlist()
                 self.sync_trakt_episodes()
 
-            log.debug('Syncing episodes from library to trakt watchlist')
-            self.add_episode_watchlist()
+                log.debug('Syncing episodes from library to Trakt watchlist')
+                self.add_episode_watchlist()
 
             log.debug('Synced Trakt watchlist')
 
     def remove_episode_watchlist(self):
         """Remove episode from Trakt watchlist."""
-        if not (app.TRAKT_SYNC_WATCHLIST and app.USE_TRAKT):
+        if not (app.TRAKT_SYNC_WATCHLIST and app.USE_TRAKT and app.TRAKT_REMOVE_WATCHLIST):
             return
 
         main_db_con = db.DBConnection()
@@ -343,45 +305,12 @@ class TraktChecker(object):
 
         sql_result = main_db_con.select(sql_selection, statuses)
 
-        if not sql_result:
+        media_object_shows = self._episode_sync_payload(sql_result, 'Episode', adding=False)
+        if not media_object_shows:
             return
 
-        episodes = []
-        shows = {}
-        for cur_episode in sql_result:
-            # Check if TRAKT supports that indexer
-            if not get_trakt_indexer(cur_episode['indexer']):
-                continue
-
-            show_id = cur_episode['indexer'], cur_episode['indexer_id']
-            episode = cur_episode['season'], cur_episode['episode']
-
-            if show_id not in shows:
-                shows[show_id] = []
-
-            shows[show_id].append(episode)
-
-        media_object_shows = []
-        for show_id in shows:
-            episodes = []
-            show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
-            for season, episode in shows[show_id]:
-                if not self._check_list(
-                    indexer=show_obj.indexer, indexer_id=show_obj.series_id,
-                    season=season, episode=episode,
-                    list_type='Collection'
-                ):
-                    continue
-
-                log.info("Removing episode '{show}' {ep} from Trakt watchlist", {
-                    'show': show_obj.name,
-                    'ep': episode_num(season, episode)
-                })
-                episodes.append(show_obj.get_episode(season, episode))
-            media_object_shows.append(create_episode_structure(show_obj, episodes))
-
         try:
-            sync.remove_from_collection({'shows': media_object_shows})
+            sync.remove_from_watchlist({'shows': media_object_shows})
             self._get_episode_watchlist()
         except (TraktException, RequestException, JSONDecodeError) as error:
             log.info('Unable to remove episodes from Trakt watchlist. Error: {error!r}', {
@@ -389,8 +318,8 @@ class TraktChecker(object):
             })
 
     def add_episode_watchlist(self):
-        """Add episode to Tratk watchlist."""
-        if not(app.TRAKT_SYNC_WATCHLIST and app.USE_TRAKT):
+        """Add episodes to the Trakt watchlist."""
+        if not (app.TRAKT_SYNC_WATCHLIST and app.USE_TRAKT):
             return
 
         main_db_con = db.DBConnection()
@@ -402,42 +331,9 @@ class TraktChecker(object):
 
         sql_result = main_db_con.select(sql_selection, statuses)
 
-        if not sql_result:
+        media_object_shows = self._episode_sync_payload(sql_result, 'Episode', adding=True)
+        if not media_object_shows:
             return
-
-        episodes = []
-        shows = {}
-        for cur_episode in sql_result:
-            # Check if TRAKT supports that indexer
-            if not get_trakt_indexer(cur_episode['indexer']):
-                continue
-
-            show_id = cur_episode['indexer'], cur_episode['indexer_id']
-            episode = cur_episode['season'], cur_episode['episode']
-
-            if show_id not in shows:
-                shows[show_id] = []
-
-            shows[show_id].append(episode)
-
-        media_object_shows = []
-        for show_id in shows:
-            episodes = []
-            show_obj = Show.find_by_id(app.showList, show_id[0], show_id[1])
-            for season, episode in shows[show_id]:
-                if not self._check_list(
-                    indexer=show_obj.indexer, indexer_id=show_obj.series_id,
-                    season=season, episode=episode,
-                    list_type='Collection'
-                ):
-                    continue
-
-                log.info("Adding episode '{show}' {ep} to Trakt watchlist", {
-                    'show': show_obj.name,
-                    'ep': episode_num(season, episode)
-                })
-                episodes.append(show_obj.get_episode(season, episode))
-            media_object_shows.append(create_episode_structure(show_obj, episodes))
 
         try:
             sync.add_to_watchlist({'shows': media_object_shows})
@@ -581,7 +477,6 @@ class TraktChecker(object):
         trakt_default_indexer = int(app.TRAKT_DEFAULT_INDEXER)
 
         for watchlist_item in self.episode_watchlist:
-            trakt_show = watchlist_item.show
             trakt_episode = watchlist_item.episode
             trakt_season = watchlist_item.season
 
@@ -592,7 +487,7 @@ class TraktChecker(object):
                 if not trakt_indexer:
                     continue
 
-                indexer_id = watchlist_item['ids'].get(trakt_indexer)
+                indexer_id = watchlist_item.show_ids.get(trakt_indexer)
                 indexer = indexerConfig[i]['id']
                 show = Show.find_by_id(app.showList, indexer, indexer_id)
                 if show:
@@ -601,21 +496,21 @@ class TraktChecker(object):
             if not show:
                 # If can't find with available indexers try IMDB
                 trakt_indexer = get_trakt_indexer(EXTERNAL_IMDB)
-                indexer_id = watchlist_item['ids'].get(trakt_indexer)
+                indexer_id = watchlist_item.show_ids.get(trakt_indexer)
                 show = Show.find_by_id(app.showList, EXTERNAL_IMDB, indexer_id)
             if not show:
                 # If can't find with available indexers try TRAKT
                 trakt_indexer = get_trakt_indexer(EXTERNAL_TRAKT)
-                indexer_id = watchlist_item['ids'].get(trakt_indexer)
+                indexer_id = watchlist_item.show_ids.get(trakt_indexer)
                 show = Show.find_by_id(app.showList, EXTERNAL_TRAKT, indexer_id)
 
             # If can't find show add with default trakt indexer
             if not show:
                 trakt_indexer = get_trakt_indexer(trakt_default_indexer)
-                indexer_id = watchlist_item['ids'].get(trakt_indexer)
+                indexer_id = watchlist_item.show_ids.get(trakt_indexer)
                 # Only add show if we didn't added it before
-                if indexer_id not in added_shows:
-                    self.add_show(trakt_default_indexer, indexer_id, trakt_show['title'], SKIPPED)
+                if indexer_id and indexer_id not in added_shows:
+                    self.add_show(trakt_default_indexer, indexer_id, watchlist_item.show, SKIPPED)
                     added_shows.append(indexer_id)
 
             elif not trakt_season == 0 and not show.paused:
@@ -693,17 +588,13 @@ class TraktChecker(object):
         if 'Collection' == list_type:
             trakt_indexer = get_trakt_indexer(indexer)
             for collected_show in self.collection_list:
-                if not getattr(collected_show, trakt_indexer) == indexer_id:
-                    continue
-                if hasattr(collected_show, 'seasons'):
-                    for season_item in collected_show.seasons:
-                        for episode_item in season_item.episodes:
-                            trakt_season = season_item.number
-                            trakt_episode = episode_item.number
-                            if trakt_season == season and trakt_episode == episode:
-                                return True
-                else:
-                    return False
+                if getattr(collected_show, trakt_indexer) == indexer_id:
+                    return any(
+                        item['number'] == episode
+                        for collected_season in collected_show.collected_seasons if collected_season['number'] == season
+                        for item in collected_season['episodes']
+                    )
+            return False
         elif 'Show' == list_type:
             for watchlisted_show in self.show_watchlist:
                 if match_trakt_by_id(watchlisted_show, show_obj):
@@ -714,7 +605,7 @@ class TraktChecker(object):
             for watchlisted_episode in self.episode_watchlist:
                 if watchlisted_episode.season == season and \
                         watchlisted_episode.episode == episode and \
-                        watchlisted_episode['ids'].get(trakt_indexer) == indexer_id:
+                        watchlisted_episode.show_ids.get(trakt_indexer) == indexer_id:
                     return True
             return False
 

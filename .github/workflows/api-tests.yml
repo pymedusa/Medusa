@@ -8,6 +8,21 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+    paths:
+      - '.github/workflows/api-tests.yml'
+      - 'dredd/**'
+      - 'medusa/**'
+      - 'ext/**'
+      - 'ext3/**'
+      - 'lib/**'
+      - 'lib3/**'
+      - '*.py'
+      - 'requirements.txt'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.yarnrc'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,15 +37,19 @@ jobs:
         node-version: [22.x]
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set up Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v2
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: ${{ matrix.node-version }}
+        cache: yarn
+        cache-dependency-path: yarn.lock
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v2
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
+        cache: pip
+        cache-dependency-path: .github/workflows/api-tests.yml
     - name: Install Python dependencies
       run: |
         pip install dredd_hooks
@@ -39,4 +58,7 @@ jobs:
     - name: Install Node.js dependencies
       run: yarn install --ignore-scripts
     - name: Test with Dredd
-      run: yarn test-api
+      run: |
+        # Medusa logs handled exceptions; Dredd's exit status determines test success.
+        echo "::remove-matcher owner=python::"
+        yarn test-api

@@ -64,7 +64,7 @@ def create_history_item(history_row, compact=False):
             provider.update({
                 'id': provider_id,
                 'name': history_row['provider'],
-                'imageName': f'{provider_id}.png'
+                'imageName': 'missing.png'
             })
         release_name = history_row['resource']
 
@@ -158,7 +158,7 @@ def _log_history_item(action, ep_obj, resource=None, provider=None, proper_tags=
         if (search_result.result_type == 'torrent' and search_result.hash) \
                 or (search_result.result_type == 'nzb' and search_result.nzb_id):
             if search_result.result_type == 'torrent':
-                info_hash = search_result.hash.lower()
+                info_hash = getattr(search_result, 'client_id', None) or search_result.hash.lower()
             elif search_result.result_type == 'nzb':
                 info_hash = search_result.nzb_id
             client_status = ClientStatusEnum.SNATCHED.value
