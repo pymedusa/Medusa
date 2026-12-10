@@ -18,6 +18,4 @@ if six.PY3:
         except AttributeError:  # Only available since Python 3.7.0
             pass
 
-sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../lib')))
-sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../ext')))
 sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))

@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.medusa;
-  medusaPackage = pkgs.callPackage ./package.nix { };
+  medusaPackage = cfg.package;
   scalar = with lib.types; oneOf [ str bool int float ];
   secretRef = lib.types.submodule {
     options._secret = lib.mkOption {
@@ -23,7 +23,7 @@ let
   settingsFile = pkgs.writeText "medusa-settings.json" (builtins.toJSON cfg.settings);
   configure = pkgs.writeShellScript "medusa-configure" ''
     export PYTHONPATH=${medusaPackage}/share/medusa
-    exec ${pkgs.python311}/bin/python ${./config.py} \
+    exec ${medusaPackage.pythonEnv}/bin/python ${./config.py} \
       ${lib.escapeShellArg "${cfg.dataDir}/config.ini"} ${settingsFile} \
       ${lib.optionalString (cfg.secretsFile != null) ''"$CREDENTIALS_DIRECTORY/settings"''}
   '';
@@ -32,7 +32,6 @@ in {
     enable = lib.mkEnableOption "Medusa";
     package = lib.mkOption {
       type = lib.types.package;
-      default = medusaPackage;
       description = "Medusa package to run.";
     };
     dataDir = lib.mkOption {

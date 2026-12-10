@@ -54,8 +54,6 @@ import subliminal
 
 from tornado.log import access_log, app_log, gen_log
 
-import traktor
-
 # log levels
 DB = 5
 
@@ -672,7 +670,6 @@ class Logger(object):
         self.loggers.extend(get_loggers(medusa))
         self.loggers.extend(get_loggers(subliminal))
         self.loggers.extend([access_log, app_log, gen_log])
-        self.loggers.extend(get_loggers(traktor))
         self.loggers.extend(get_loggers(knowit))
         self.loggers.extend(get_loggers(adba))
 

@@ -367,14 +367,13 @@ class GitUpdateManager(UpdateManager):
     def clean(self):
         """Call git clean to remove all untracked files.
 
-        It only affects source folders and libX and extX folders,
+        It only affects application source and static folders,
         to prevent deleting untracked user data not known by .gitignore
 
         :return:
         :rtype: int
         """
-        folders = (app.LIB_FOLDER, app.LIB2_FOLDER, app.LIB3_FOLDER, app.EXT_FOLDER,
-                   app.EXT2_FOLDER, app.EXT3_FOLDER, app.SRC_FOLDER, app.STATIC_FOLDER) + app.LEGACY_SRC_FOLDERS
+        folders = (app.SRC_FOLDER, app.STATIC_FOLDER) + app.LEGACY_SRC_FOLDERS
         _, _, exit_status = self._run_git(self._git_path, 'clean -d -f -x {0}'.format(' '.join(folders)))
 
         return exit_status

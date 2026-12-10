@@ -176,7 +176,10 @@ A community-maintained alternative is available from [LinuxServer.io](https://hu
 
 Python 3.10 or later is required. Python 3.10 through 3.14 is currently tested in CI.
 
-You also need Git. [MediaInfo](https://mediaarea.net/en/MediaInfo) is recommended for richer video metadata extraction. UnRAR (or a compatible RAR extractor) is recommended when processing archived downloads. Using a virtual environment is strongly recommended.
+You also need Git and GNU `patch` (for example, `sudo apt install patch` on Debian/Ubuntu or `brew install gpatch` on macOS). [MediaInfo](https://mediaarea.net/en/MediaInfo) is recommended for richer video metadata extraction. UnRAR (or a compatible RAR extractor) is recommended when processing archived downloads. Using a virtual environment is strongly recommended.
+
+On macOS, put GNU patch on PATH after installing it:
+`export PATH="$(brew --prefix gpatch)/libexec/gnubin:$PATH"`.
 
 Linux/macOS quick start:
 
@@ -188,7 +191,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+PBR_VERSION=0.1.0 python -m pip install -r requirements.txt
+python runscripts/apply_dependency_patches.py
 python start.py
 ```
 
@@ -206,9 +210,21 @@ py -m venv .venv
 .venv\Scripts\Activate.ps1
 
 python -m pip install --upgrade pip
+$env:PBR_VERSION = "0.1.0"
+$env:Path += ";$env:ProgramFiles\Git\usr\bin"  # GNU patch from Git for Windows
 python -m pip install -r requirements.txt
+python runscripts/apply_dependency_patches.py
 python start.py
 ```
+
+`requirements.txt` is the single runtime dependency list. Run the install and patch
+commands again after updating the checkout or reinstalling dependencies. The
+`PBR_VERSION` variable supplies the version missing from the pinned simpleanidb
+source archive. MediaInfo, FFmpeg and UnRAR are discovered on the system PATH;
+Medusa no longer bundles Python libraries or native executables.
+
+For testing, also install `test_requirements.txt` and run the patch command with
+`--tests`. See [dependency patches](medusa/patches/README.md) for maintenance.
 
 A systemd service template is available in [`runscripts/init.systemd`](runscripts/init.systemd) for Linux installations.
 

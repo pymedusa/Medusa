@@ -1,0 +1,33 @@
+--- a/knowit/providers/mediainfo.py
++++ b/knowit/providers/mediainfo.py
+@@ -367,7 +367,7 @@
+         """If library or executable was found."""
+         # if executor is None, print a warning and set to False to not repeat the warning
+         if isinstance(self.executor, NotFoundExecutor) and not self.executor.warned:
+-            logger.warning(WARN_MSG)
++            logger.debug(WARN_MSG)
+             self.executor.warned = True
+         # check if loaded
+         return bool(self.executor)
+--- a/knowit/providers/ffmpeg.py
++++ b/knowit/providers/ffmpeg.py
+@@ -247,7 +247,7 @@
+         """If library or executable was found."""
+         # if executor is None, print a warning and set to False to not repeat the warning
+         if isinstance(self.executor, NotFoundExecutor) and not self.executor.warned:
+-            logger.warning(WARN_MSG)
++            logger.debug(WARN_MSG)
+             self.executor.warned = True
+         # check if loaded
+         return bool(self.executor)
+--- a/knowit/providers/mkvmerge.py
++++ b/knowit/providers/mkvmerge.py
+@@ -216,7 +216,7 @@
+         """If library or executable was found."""
+         # if executor is None, print a warning and set to False to not repeat the warning
+         if isinstance(self.executor, NotFoundExecutor) and not self.executor.warned:
+-            logger.warning(WARN_MSG)
++            logger.debug(WARN_MSG)
+             self.executor.warned = True
+         # check if loaded
+         return bool(self.executor)

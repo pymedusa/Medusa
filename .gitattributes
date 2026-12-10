@@ -83,3 +83,6 @@ init.*			text
 *.rar			binary
 *.dll			binary
 *.lib			binary
+
+# Dependency diffs must retain the installed packages' LF line endings.
+*.patch text eol=lf

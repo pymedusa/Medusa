@@ -18,8 +18,6 @@ except ImportError:
 
 current_dir = os.path.abspath(os.path.dirname(__file__))
 root_dir = os.path.abspath(os.path.join(current_dir, '..'))
-sys.path.insert(1, os.path.join(root_dir, 'ext'))
-sys.path.insert(1, os.path.join(root_dir, 'ext%d' % sys.version_info.major))
 
 from configparser import ConfigParser
 

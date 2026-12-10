@@ -22,12 +22,11 @@ let
 in
 assert builtins.length service.LoadCredential == 1;
 assert pkgs.lib.hasSuffix ":${secretPath}" credential;
-pkgs.runCommand "medusa-secret-integration" { nativeBuildInputs = [ pkgs.python311 ]; } ''
+pkgs.runCommand "medusa-secret-integration" { nativeBuildInputs = [ host.config.services.medusa.package.pythonEnv ]; } ''
   mkdir -p /tmp/medusa-secret-test credentials
   export CREDENTIALS_DIRECTORY="$PWD/credentials"
   printf 'test-secret\n' > "$CREDENTIALS_DIRECTORY/${credentialName}"
   ${service.ExecStartPre}
-  export PYTHONPATH=${../ext}
   python - <<'PY'
   import os
   from configobj import ConfigObj

@@ -1,0 +1,164 @@
+{
+  "Send2Trash+1.5.0.patch": {
+    "send2trash/plat_win.py": {
+      "after": "49164e1b383f0af18f09578149f53b2c1cb3474db5c3e3d7c201801e0dcf56ed",
+      "before": "b6db8badee57f8c5d06b0f520959cfdc502cfc399b5a60e1b1f68a0eea178783"
+    }
+  },
+  "adba+1.1.0.patch": {
+    "adba/aniDBfileInfo.py": {
+      "after": "14d96af3c57e91f0d43974d9d364e0fff6823920c00563724303458b7353a807",
+      "before": "945f9fa621df2b7b9064b3a7c6d404d816fd8222f421c40198425fdee5755139"
+    }
+  },
+  "boto+2.49.0.patch": {
+    "boto/compat.py": {
+      "after": "f5e3621279fa54ad1840ea97193c9d70d8e8c105af86e9aae823e580dbf37070",
+      "before": "b7155587f0e56273952db1d8c6d9a07a56ce1828c27da5139d601427be724e8c"
+    },
+    "boto/ecs/item.py": {
+      "after": "e615c9ba86f8023037c751d007377b93f70a915e98c54a254ba3f26085e55a0d",
+      "before": "b690c225bf284b12d4a505178da82c62afa3e2276da37e559b5be926d87ed9dd"
+    },
+    "boto/plugin.py": {
+      "after": "042c4aae251a86ddbe74325429a04119c317c5aa44a1e41295f0e0af24ae0f03",
+      "before": "dbccf6cdf6b68ddbe8cccc4f289f6edc69aa4fb2375d17b7ed92ae212a53f5f1"
+    }
+  },
+  "future+1.0.0.patch": {
+    "future/backports/email/mime/image.py": {
+      "after": "f4aabb9431da83921b7cc30eec879f1b680b684f0059686606ea98851a06dbc7",
+      "before": "0e9424d6c07e20c98ee37005e2e69db17c9fff2e53744cc92dfca1a91e3c6c8c"
+    }
+  },
+  "knowit+0.7.1.patch": {
+    "knowit/providers/ffmpeg.py": {
+      "after": "0e85fa28f3c022f5e2563d8eb6cd865eea202f0ea3bfec245ffa93dfcb56aedf",
+      "before": "2041c8682550bd27ac554e8d408b7ba3df6af67582d7cc71e7f92969982bf3ed"
+    },
+    "knowit/providers/mediainfo.py": {
+      "after": "00dcd3ca23eb0ab5f58ab692f2dba844f91df19a01a0055a82c81b7b724cb992",
+      "before": "5cbde47a4ba33ac505c1784de33659a1b0a9ec31d2642aad8fce8de6eb870556"
+    },
+    "knowit/providers/mkvmerge.py": {
+      "after": "3b745ab3a72ae9b4cb86abe59e0a1554f964b3d2046272b3538632477e39d99d",
+      "before": "936cc05259065e3abbd13de67a24787de98c883e11c8b3b347b2e6acef0d30a0"
+    }
+  },
+  "pytrakt+3.4.35.patch": {
+    "trakt/mixins.py": {
+      "after": "730adb0943cfe23aadfc83d84945f1e9ddfce38393ff017760d2f796555dafde",
+      "before": "0b841565a1d54167c59f54f26d42fded6c07f0032fc7ff31612febd1988220d0"
+    },
+    "trakt/sync.py": {
+      "after": "482e731146532357a145528d26aa57d609c6b9f0bcc38cd5e20753e7490f16fd",
+      "before": "31fe4f355bfd9f3d84d51437aa2f7cb82e877c4588525bfc831d79a99ee9f8eb"
+    }
+  },
+  "pytvmaze+2.0.7.patch": {
+    "pytvmaze/endpoints.py": {
+      "after": "4863a214caadbbaae472efd522f5e23b8161738077141bf6d2d3dcc827318bc4",
+      "before": "11f4f481a84e048a7c380ef4fdc0764a904a1bf27658dba0ed793bd22bf5754c"
+    },
+    "pytvmaze/exceptions.py": {
+      "after": "3c9c191ae4743ec6ea2447839c3fff03a9b407bae80d76ee137bcf68ae8a75c1",
+      "before": "2ae46f4123b7a0d82ebe113a325782be4278a8920d8068db4b83d354f8aeb735"
+    },
+    "pytvmaze/tvmaze.py": {
+      "after": "2e7c80b853fa457480c0f1dfbdbfa28079d550f8c159274e0e245eb7521147e0",
+      "before": "de3c01123c4cd31e1d173679af0ea271800dd5c96b9cf45bd22801da3832dd77"
+    }
+  },
+  "rtorrent-python+0.2.9.patch": {
+    "rtorrent/__init__.py": {
+      "after": "73a8c0065714ab8085b3c9daf19e2d31399c28ee0808819cd5985c2431d70aea",
+      "before": "972fecf48fcf10a47a84aceb5f4e0d742d28ca979a6e951bb196d9b01342fb24"
+    },
+    "rtorrent/common.py": {
+      "after": "037e7bb76513257ed81a54141a256b2c4ef4b6429385f6facf0edd48f6f1f928",
+      "before": "29c21a307debfb9f3a06cbe443c8c300915a28c36184b7e62d2f488e3f698d24"
+    },
+    "rtorrent/compat.py": {
+      "after": "8b3ac1f211d4aa662fce524798668eb1eb7a0861e3ffaf474178ebeba648f52c",
+      "before": null
+    },
+    "rtorrent/file.py": {
+      "after": "2c86c60d0db06f29731c08565546e5570ac0db93ca22e791cfd1140f810f660b",
+      "before": "3d5de47ab8bdfda5f58e996c447e41f34ecc6b84a8813a3b0dd611506d36b0db"
+    },
+    "rtorrent/group.py": {
+      "after": "9c1ea52cb7ca62e4c61f469e8b59b676ce39e6165d62a861dc4954b5b89e0598",
+      "before": null
+    },
+    "rtorrent/lib/bencode.py": {
+      "after": "8a7352b0f281c7efca95ba73e9013fd5b8b55e32db2e510202efc435dbf14767",
+      "before": "0fbfcc037042fe623b950fe5bea5bc6aa682dd59553c0c326d18bb811e67ef31"
+    },
+    "rtorrent/lib/torrentparser.py": {
+      "after": "0352d13fad740a6901e038252d413c122403cc12338ee77041a3910b89921757",
+      "before": "02b9ca0c4fe2658e1c54b7060602b47e2788dca22da3201b4eec0a2aef411dd8"
+    },
+    "rtorrent/lib/xmlrpc/basic_auth.py": {
+      "after": "c3c3b3adef7bc99636bbbae02f109bd33ad59e0d01db6f7bbc4379c1dec93983",
+      "before": null
+    },
+    "rtorrent/lib/xmlrpc/http.py": {
+      "after": "11cb3efb54029352e66e32bd31eaa7d43529fbbbfa78a473c71a0fba7216e32e",
+      "before": null
+    },
+    "rtorrent/lib/xmlrpc/requests_transport.py": {
+      "after": "0c859b4a65e6ba5ca3d556b18abe24cd806e8b05e45d25fe6bef786c75d594f4",
+      "before": null
+    },
+    "rtorrent/lib/xmlrpc/scgi.py": {
+      "after": "78d5571630600c3f87d9b72b08c5a28b04249e774c8797097d673281634d3c0c",
+      "before": null
+    },
+    "rtorrent/peer.py": {
+      "after": "fa061e4720fb41f572cfde4154871e8cf2b35096640a6cca8767b7e1a05093fb",
+      "before": "5844625aec143bae3e568747784700dbbadfcba9bcfe40264a6348bcf6b9273d"
+    },
+    "rtorrent/rpc/__init__.py": {
+      "after": "b92e793c791af92535f83031bb2e3184104a7c1f248ca8c75894bf55ce623254",
+      "before": "6938ed575a99af6f729fb648b15c622ed7cfc683bf4a4a11dba49fe48ef05beb"
+    },
+    "rtorrent/torrent.py": {
+      "after": "ae8f6dd537b85d3ec0102b7af155567c487743be687d2025b91aaf90f3f8bad0",
+      "before": "29a4b1a1afbe8dc901f4621d8936ae6ce0ed09c3f7cf6666548fc9e33497c682"
+    },
+    "rtorrent/tracker.py": {
+      "after": "27209725aa8670883411c208d415efec6e1e0b22ec7a14c0370154b7951b3b76",
+      "before": "bed00b59818d26c172dd887259f9a8d3cdd4d670bfc847a75185c4f78f86c9ef"
+    }
+  },
+  "simpleanidb+0.1.0.patch": {
+    "simpleanidb/__init__.py": {
+      "after": "fb6faf5f6936fab26df371a1462233901cc4c188be07a84784eb37aad600d506",
+      "before": "8eb13c12117fe367f9d0312b1538419119f5cd91e9aa0bbf9910d306d658d321"
+    },
+    "simpleanidb/exceptions.py": {
+      "after": "8442c7383af64d4dd5823713ef06b61617bba2fb1a793cb46ea07bbb86373628",
+      "before": null
+    },
+    "simpleanidb/helper.py": {
+      "after": "c6c80cfa04aed8e8b711651012ccb67e86e3313e6960ba0ba462bd9ef00735b2",
+      "before": "30570600982dbef09311b8f3203c34047d2495d6cf1759ff5d2f8e9d15f5eb75"
+    },
+    "simpleanidb/models.py": {
+      "after": "0cff38fd34df14e60b28b72de08489e317fe9486824247b29cd059bae51b74de",
+      "before": "3fab29812b1df63a022e735de758e075a483778e5d6037eb9358f041273345b3"
+    }
+  },
+  "tmdbsimple+2.9.1.patch": {
+    "tmdbsimple/base.py": {
+      "after": "95f650cd358f083361126dada953068fa3d8c61f552a6acdcddb48304361d91e",
+      "before": "795b1006226245440570fc3c404559641005a49fd33ee100a978c4c346db7726"
+    }
+  },
+  "ttl-cache+1.6.patch": {
+    "ttl_cache.py": {
+      "after": "6dd456e234a9ff49063844d6c459c365f57aa366d72146e5423b0041334348ab",
+      "before": "b0717d8cc0f7a154b1b71d7cb7472e16ad784c0386be28f31bd1598984e6d8d8"
+    }
+  }
+}

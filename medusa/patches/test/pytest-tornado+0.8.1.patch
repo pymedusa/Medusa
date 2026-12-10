@@ -1,0 +1,29 @@
+--- a/pytest_tornado/plugin.py
++++ b/pytest_tornado/plugin.py
+@@ -3,7 +3,7 @@
+ import types
+ import inspect
+ import datetime
+-import pkg_resources
++from packaging.version import parse as parse_version
+ import pytest
+ import tornado
+ import tornado.gen
+@@ -16,7 +16,7 @@
+ else:
+     iscoroutinefunction = lambda f: False
+ 
+-_PYTEST_VERSION = pkg_resources.parse_version(pytest.__version__)
++_PYTEST_VERSION = parse_version(pytest.__version__)
+ 
+ 
+ def _get_async_test_timeout():
+@@ -70,7 +70,7 @@
+ @pytest.mark.tryfirst
+ def pytest_pycollect_makeitem(collector, name, obj):
+     if collector.funcnamefilter(name) and inspect.isgeneratorfunction(obj):
+-        if _PYTEST_VERSION >= pkg_resources.parse_version("5.4.0"):
++        if _PYTEST_VERSION >= parse_version("5.4.0"):
+             item = pytest.Function.from_parent(collector, name=name)
+         else:
+             item = pytest.Function(name, parent=collector)

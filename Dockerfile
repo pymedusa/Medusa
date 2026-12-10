@@ -40,14 +40,18 @@ FROM python:${PYTHON_VERSION}-alpine${ALPINE_VERSION}
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-RUN apk add --no-cache mediainfo p7zip ffmpeg libstdc++
+RUN apk add --no-cache mediainfo p7zip ffmpeg libstdc++ patch
 COPY --link --from=builder /unrar/unrar /usr/local/bin/
 
 WORKDIR /app/medusa
-# Vendored dependencies and built themes change less often than application
-# code. Linked copies let each group reuse its layer independently.
-COPY --link ext/ ./ext/
-COPY --link lib/ ./lib/
+COPY requirements.txt ./
+RUN apk add --no-cache --virtual .python-build-deps build-base libffi-dev openssl-dev cargo && \
+    PBR_VERSION=0.1.0 pip install --no-cache-dir -r requirements.txt && \
+    apk del .python-build-deps
+COPY medusa/patches/ ./medusa/patches/
+COPY runscripts/apply_dependency_patches.py ./runscripts/
+RUN python runscripts/apply_dependency_patches.py
+# Built themes change less often than application code.
 COPY --link themes/ ./themes/
 COPY --link medusa/ ./medusa/
 COPY --link runscripts/ ./runscripts/

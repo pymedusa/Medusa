@@ -11,10 +11,7 @@ on:
     paths:
       - '.github/workflows/python-backend.yml'
       - 'medusa/**'
-      - 'ext/**'
-      - 'ext3/**'
-      - 'lib/**'
-      - 'lib3/**'
+      - 'runscripts/apply_dependency_patches.py'
       - 'tests/**'
       - '*.py'
       - '*requirements*.txt'
@@ -68,12 +65,24 @@ jobs:
           uv.lock
           requirements.txt
           test_requirements.txt
+    - name: Install GNU patch on macOS
+      if: runner.os == 'macOS'
+      run: |
+        brew install gpatch
+        echo "$(brew --prefix gpatch)/libexec/gnubin" >> "$GITHUB_PATH"
+    - name: Make GNU patch available on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: Add-Content $env:GITHUB_PATH "$env:ProgramFiles\Git\usr\bin"
     - name: Install dependencies
       run: |
-        uv add --refresh -r requirements.txt
-        uv add --refresh -r test_requirements.txt
+        uv venv
+        uv pip install -r requirements.txt -r test_requirements.txt
+        uv run --no-sync python runscripts/apply_dependency_patches.py --tests
+      env:
+        PBR_VERSION: "0.1.0"
     - name: Test with pytest
-      run: uv run pytest tests -vv -n auto --cov=medusa --cov-report=xml
+      run: uv run --no-sync pytest tests -vv -n auto --cov=medusa --cov-report=xml
       env:
         # sys.monitoring needs Python 3.12+; older versions warn and use the default core.
         COVERAGE_CORE: ${{ !contains(fromJSON('["3.10", "3.11"]'), matrix.python-version) && 'sysmon' || '' }}

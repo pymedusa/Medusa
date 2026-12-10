@@ -1,6 +1,6 @@
 adba @ https://github.com/pymedusa/adba/archive/37b0c74e76b40b3dbde29e71da75a1808eb121de.zip
 appdirs==1.4.4
-attrs==25.4.0
+attrs==26.1.0
 babelfish==0.6.1
 beautifulsoup4==4.14.2
 bencode.py==4.0.0
@@ -31,7 +31,7 @@ pytrakt==3.4.35
 PyYAML==6.0.3
 rarfile==4.2
 rebulk==6.0.1
-requests==2.32.5
+requests==2.33.1
 requests-oauthlib==2.0.0
 requests-toolbelt==1.0.0
 six==1.17.0
@@ -43,3 +43,19 @@ ttl-cache==1.6
 tvdbapiv2 @ https://github.com/pymedusa/tvdbv2/archive/d6d0e9d98071c2d646beb997b336edbb0e98dfb7.zip
 urllib3==2.7.0
 validators==0.35.0
+
+# Previously bundled runtime dependencies. Install before applying medusa/patches.
+boto==2.49.0
+decorator==5.2.1
+future==1.0.0
+guessit==4.1.0
+imdbpie==5.8.1
+knowit==0.7.1
+patch-package-py==0.2.1
+pytvmaze==2.0.7
+rtorrent-python==0.2.9
+Send2Trash==1.5.0
+simpleanidb @ https://github.com/pymedusa/simpleanidb/archive/150e4b86baf070ab48ce8a7b1526b4acc0a41e53.zip
+trakit==0.4.0
+stevedore==5.5.0
+trans @ https://github.com/zzzsochi/trans/archive/8de0560841358eeafd59014683ff6e81febb5cd7.zip

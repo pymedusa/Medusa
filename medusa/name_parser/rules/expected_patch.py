@@ -18,7 +18,7 @@ def build_expected_function(context_key):
     value is set).
 
     Applied from :mod:`medusa.name_parser.rules` before ``default_api.configure``
-    so a future vendoring of ``lib/guessit`` does not silently drop the fix.
+    so upgrading the installed GuessIt package does not silently drop the fix.
     Consider proposing this behavior upstream.
     """
 
