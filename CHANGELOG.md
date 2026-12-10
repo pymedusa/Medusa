@@ -1,3 +1,13 @@
+## Unreleased
+
+#### New Features
+
+#### Improvements
+
+#### Fixes
+
+-----
+
 ## 1.0.28 (2026-12-09)
 
 Special thanks to @ImLunaHey, @daniellockyer, @RasmusLauritsen, @sinanboecker and @XxUnkn0wnxX for the great contributions to this release!
