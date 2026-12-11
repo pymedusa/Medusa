@@ -18,14 +18,18 @@
 from __future__ import unicode_literals
 
 import logging
+import sqlite3
 import traceback
 from builtins import object
+from copy import deepcopy
 from json.decoder import JSONDecodeError
 
 from imdbpie.exceptions import ImdbAPIError
 
 from medusa import (
     app,
+    db,
+    scene_exceptions,
     scene_numbering,
     ui,
     ws,
@@ -380,7 +384,60 @@ class QueueItemChangeIndexer(ShowQueueItem):
             'show_lists': self.old_show.show_lists
         }
 
+        self.settings = deepcopy({name: getattr(self.old_show, name) for name in (
+            'airdate_offset', 'air_by_date', 'sports', 'dvd_order', 'templates', 'notify_list',
+            'release_required_words', 'release_ignored_words',
+            'release_required_exclude', 'release_ignored_exclude',
+        )})
+        self.options['dvd_order'] = self.settings['dvd_order']
+
         self.show_dir = self.old_show._location
+
+    def _copy_search_settings(self):
+        """Copy user search settings before removing the original show.
+
+        Keep the source records until the switch succeeds, so a failed preparation
+        can be retried. Indexer-supplied aliases belong to their original indexer.
+        """
+        old = [self.old_show.indexer, self.old_show.series_id]
+        new = [self.new_show.indexer, self.new_show.series_id]
+        db.DBConnection().mass_action([
+            ['DELETE FROM scene_exceptions WHERE indexer = ? AND series_id = ? AND '
+             '(custom = 1 OR EXISTS (SELECT 1 FROM scene_exceptions AS source '
+             'WHERE source.indexer = ? AND source.series_id = ? AND source.custom = 1 '
+             'AND source.title = scene_exceptions.title AND source.season = scene_exceptions.season))', new + old],
+            ['INSERT INTO scene_exceptions (indexer, series_id, title, season, custom) '
+             'SELECT ?, ?, title, season, custom FROM scene_exceptions '
+             'WHERE indexer = ? AND series_id = ? AND custom = 1', new + old],
+            ['DELETE FROM search_templates WHERE indexer = ? AND series_id = ?', new],
+            ['INSERT INTO search_templates '
+             '(indexer, series_id, template, title, season, enabled, `default`, season_search) '
+             'SELECT ?, ?, template, CASE WHEN `default` = 1 AND title = ? AND season = -1 THEN ? ELSE title END, '
+             'season, enabled, `default`, season_search FROM search_templates '
+             'WHERE indexer = ? AND series_id = ? AND (`default` = 0 OR (title = ? AND season = -1) OR EXISTS '
+             '(SELECT 1 FROM scene_exceptions AS target WHERE target.indexer = ? AND target.series_id = ? '
+             'AND target.title = search_templates.title AND target.season = search_templates.season)) '
+             'ORDER BY CASE WHEN title = ? AND season = -1 THEN 0 ELSE 1 END, search_template_id',
+             new + [self.old_show.name, self.new_show.name] + old + [self.old_show.name] + new + [self.old_show.name]],
+            # A custom alias can already match the new canonical title. Prefer
+            # the old canonical title's choices and keep custom templates intact.
+            ['DELETE FROM search_templates WHERE indexer = ? AND series_id = ? AND `default` = 1 '
+             'AND search_template_id NOT IN (SELECT MIN(search_template_id) FROM search_templates '
+             'WHERE indexer = ? AND series_id = ? AND `default` = 1 GROUP BY title, season, season_search)', new + new],
+        ])
+        self.new_show._aliases.clear()
+        scene_exceptions.refresh_exceptions_cache(self.new_show)
+        self.new_show.init_search_templates()
+
+    def _remove_old_search_settings(self):
+        """Remove the migrated user records only after the replacement is ready."""
+        old = [self.old_show.indexer, self.old_show.series_id]
+        db.DBConnection().mass_action([
+            ['DELETE FROM scene_exceptions WHERE indexer = ? AND series_id = ? AND custom = 1', old],
+            ['DELETE FROM search_templates WHERE indexer = ? AND series_id = ?', old],
+        ])
+        self.old_show._aliases.clear()
+        scene_exceptions.refresh_exceptions_cache(self.old_show)
 
     def _load_new_show_from_indexer(self):
         """Create and load the replacement, resolving a stale indexer ID once if needed."""
@@ -468,6 +525,9 @@ class QueueItemChangeIndexer(ShowQueueItem):
             # Create reference to old show, before starting the remove it.
             self.old_show = get_show_from_slug(self.old_slug)
 
+            if get_show_from_slug(self.new_slug):
+                raise ChangeIndexerException(f'Target show {self.new_slug} is already in the library')
+
             # Store needed options.
             self._store_options()
 
@@ -497,6 +557,10 @@ class QueueItemChangeIndexer(ShowQueueItem):
             try:
                 message_step('configure show options')
                 self.new_show.configure(self)
+                for name, value in self.settings.items():
+                    setattr(self.new_show, name, deepcopy(value))
+                self._copy_search_settings()
+                self.new_show.save_to_db()
             except KeyError as error:
                 log.error(
                     'Unable to add show {series_name} due to an error with one of the provided options: {error}',
@@ -558,7 +622,8 @@ class QueueItemChangeIndexer(ShowQueueItem):
                 self.new_show.load_episodes_from_indexer(tvapi=api)
                 # If we provide a default_status_after through the apiv2 series route options object.
                 # set it after we've added the episodes.
-                self.new_show.default_ep_status = self.options['default_status_after'] or app.STATUS_DEFAULT_AFTER
+                self.new_show.default_ep_status = self.options['default_status_after']
+                self.new_show.save_to_db()
 
             except IndexerException as error:
                 log.warning('Unable to load series episodes from indexer: {0!r}'.format(error))
@@ -586,7 +651,15 @@ class QueueItemChangeIndexer(ShowQueueItem):
                 except CantRefreshShowException as error:
                     log.warning('Unable to rescan episodes from disk: {0!r}'.format(error))
 
-        except (ChangeIndexerException, SaveSeriesException) as error:
+            try:
+                self._remove_old_search_settings()
+            except sqlite3.DatabaseError as error:
+                # The replacement is ready. Retaining source settings is safer
+                # than treating housekeeping as a failed show addition.
+                log.warning('Unable to remove migrated settings for {show}: {error}',
+                            {'show': self.old_slug, 'error': error})
+
+        except (ChangeIndexerException, SaveSeriesException, sqlite3.DatabaseError) as error:
             log.warning('Unable to add series: {0!r}'.format(error))
             self.success = False
             self._finish_early()
