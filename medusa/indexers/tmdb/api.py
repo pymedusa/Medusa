@@ -5,14 +5,14 @@ from __future__ import division
 from __future__ import unicode_literals
 
 import logging
-from builtins import range
+import time
 from collections import OrderedDict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from dateutil import parser
 
 from medusa.app import TMDB_API_KEY
-from medusa.indexers.base import (Actor, Actors, BaseIndexer)
+from medusa.indexers.base import Actor, Actors, BaseIndexer, NO_SERIES_CHANGES
 from medusa.indexers.exceptions import (
     IndexerError, IndexerException,
     IndexerShowNotFound, IndexerUnavailable
@@ -565,110 +565,63 @@ class Tmdb(BaseIndexer):
 
         return True
 
-    def _get_series_season_updates(self, tmdb_id, start_date=None, end_date=None):
-        """
-        Retrieve all updates (show,season,episode) from TMDB.
+    @staticmethod
+    def _change_windows(from_time, weeks):
+        """TMDB accepts UTC dates up to 14 days apart. Series details exclude the end date."""
+        start = datetime.fromtimestamp(from_time, timezone.utc).date()
+        tomorrow = datetime.fromtimestamp(time.time(), timezone.utc).date() + timedelta(days=1)
+        end = min(start + timedelta(weeks=weeks), tomorrow)
+        while start < end:
+            until = min(start + timedelta(days=14), end)
+            yield start.isoformat(), until.isoformat()
+            start = until
 
-        :return: A list of updated seasons for a show id.
-        """
-        results = []
-        page = 1
-        total_pages = 1
-        try:
-            while page <= total_pages:
-                # Requesting for the changes on a specific showid, will result in json with changes per season.
-                updates = self.tmdb.TV_Changes(tmdb_id).series(start_date=start_date, end_date=end_date)
-                if updates and updates.get('changes'):
-                    for items in [update['items'] for update in updates['changes'] if update['key'] == 'season']:
-                        for season in items:
-                            results += [season['value']['season_number']]
-                    total_pages = updates.get('total_pages', 0)
-                page += 1
-        except (AttributeError, RequestException) as error:
-            raise IndexerException('Could not get latest series season updates for series {series}. Cause: {cause}'.format(
-                series=tmdb_id, cause=error
-            ))
-
-        return set(results)
-
-    def _get_all_updates(self, start_date=None, end_date=None):
-        """Retrieve all updates (show,season,episode) from TMDB."""
-        results = []
-        page = 1
-        total_pages = 1
-
-        try:
-            while page <= total_pages:
-                updates = self.tmdb.Changes().tv(start_date=start_date, end_date=end_date, page=page)
-                if not updates or not updates.get('results'):
+    def _changes(self, fetch, field, from_time, weeks):
+        """Read every page of each date window for both TMDB change endpoints."""
+        for start, end in self._change_windows(from_time, weeks):
+            page = 1
+            while True:
+                data = fetch(start_date=start, end_date=end, page=page)
+                yield from data[field]
+                if not data[field] or page >= data.get('total_pages', 1):
                     break
-                results += [_.get('id') for _ in updates.get('results')]
-                total_pages = updates.get('total_pages')
                 page += 1
-        except (AttributeError, RequestException) as error:
-            raise IndexerException('Could not get latest updates. Cause: {cause}'.format(
-                cause=error
-            ))
 
-        return set(results)
-
-    # Public methods, usable separate from the default api's interface api['show_id']
     def get_last_updated_series(self, from_time, weeks=1, filter_show_list=None):
-        """Retrieve a list with updated shows.
+        """Get series that may have changed since the last update."""
+        try:
+            changes = self._changes(self.tmdb.Changes().tv, 'results', from_time, weeks)
+            updates = {item['id'] for item in changes}
+        except (KeyError, TypeError, ValueError, RequestException) as error:
+            raise IndexerException('Could not get latest TMDB updates') from error
 
-        :param from_time: epoch timestamp, with the start date/time
-        :param weeks: number of weeks to get updates for.
-        :param filter_show_list: Optional list of show objects, to use for filtering the returned list.
-        """
-        total_updates = []
-        dt_start = datetime.fromtimestamp(float(from_time))
-        search_max_weeks = 2
+        if filter_show_list is not None:
+            return [show.indexerid for show in filter_show_list if show.indexerid in updates]
+        return list(updates)
 
-        for week in range(search_max_weeks, weeks + search_max_weeks, search_max_weeks):
-            search_from = dt_start + timedelta(weeks=week - search_max_weeks)
-            search_until = dt_start + timedelta(weeks=week)
-            # No use searching in the future
-            if search_from > datetime.today():
-                break
-            # Get the updates
-            total_updates += self._get_all_updates(search_from.strftime('%Y-%m-%d'), search_until.strftime('%Y-%m-%d'))
+    def _get_series_season_updates(self, series_id, from_time, weeks):
+        """Exclude edits from earlier on the same UTC day, including metadata-only edits."""
+        seasons = set()
+        changed = False
+        since = datetime.fromtimestamp(from_time, timezone.utc).replace(tzinfo=None)
+        try:
+            changes = self._changes(self.tmdb.TV_Changes(series_id).series, 'changes', from_time, weeks)
+            for change in changes:
+                for item in change['items']:
+                    if datetime.strptime(item['time'], '%Y-%m-%d %H:%M:%S UTC') <= since:
+                        continue
+                    changed = True
+                    if change['key'] == 'season':
+                        number = (item.get('value') or {}).get('season_number')
+                        if number is not None:
+                            seasons.add(number)
+        except (AttributeError, KeyError, TypeError, ValueError, RequestException) as error:
+            raise IndexerException('Could not get TMDB changes for series {0}'.format(series_id)) from error
+        return sorted(seasons) if changed else NO_SERIES_CHANGES
 
-        total_updates = set(total_updates)
-        if total_updates and filter_show_list:
-            new_list = []
-            for show in filter_show_list:
-                if show.indexerid in total_updates:
-                    new_list.append(show.indexerid)
-            total_updates = new_list
-
-        return list(total_updates)
-
-    # Public methods, usable separate from the default api's interface api['show_id']
     def get_last_updated_seasons(self, show_list, from_time=None, weeks=1, *args, **kwargs):
-        """Retrieve a list with updated shows.
-
-        :param show_list: The list of shows, where seasons updates are retrieved for.
-        :param from_time: epoch timestamp, with the start date/time
-        :param weeks: number of weeks to get updates for.
-        """
-        show_season_updates = {}
-        dt_start = datetime.fromtimestamp(float(from_time))
-        search_max_weeks = 2
-
-        for show in show_list:
-            total_updates = []
-            for week in range(search_max_weeks, weeks + search_max_weeks, search_max_weeks):
-                search_from = dt_start + timedelta(weeks=week - search_max_weeks)
-                search_until = dt_start + timedelta(weeks=week)
-                # No use searching in the future
-                if search_from > datetime.today():
-                    break
-                # Get the updates
-                total_updates += self._get_series_season_updates(show, search_from.strftime('%Y-%m-%d'),
-                                                                 search_until.strftime('%Y-%m-%d'))
-            show_season_updates[show] = list(set(total_updates))
-
-        return show_season_updates
+        """Distinguish a stale candidate from a series edit with no season changes."""
+        return {show: self._get_series_season_updates(show, from_time, weeks) for show in show_list}
 
     def get_id_by_external(self, **kwargs):
         """Search tmdb for a show, using an external id.

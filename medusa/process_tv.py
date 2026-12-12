@@ -8,8 +8,10 @@ import logging
 import os
 import shutil
 import stat
+import threading
 import traceback
 from builtins import object
+from itertools import chain
 
 
 from medusa import app, db, failed_processor, helpers, notifiers, post_processor, ws
@@ -28,13 +30,16 @@ from medusa.name_parser.parser import InvalidNameException, InvalidShowException
 from medusa.queues import generic_queue
 from medusa.subtitles import accept_any, accept_unknown, get_embedded_subtitles
 
-from rarfile import BadRarFile, Error, NotRarFile, RarCannotExec, RarFile
+from rarfile import BadRarFile, Error, NotRarFile, RarCannotExec, RarFile, sanitize_filename
 
 from six import iteritems
 
 
 log = CustomBraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
+
+# Queued downloads and synchronous requests can scan overlapping directories.
+_post_process_lock = threading.Lock()
 
 
 class PostProcessQueueItem(generic_queue.QueueItem):
@@ -115,6 +120,14 @@ class PostProcessQueueItem(generic_queue.QueueItem):
     def update_history_processed(self, process_results):
         """Update the history table when we have a processed path + resource."""
         from medusa.schedulers.download_handler import ClientStatus
+
+        if process_results.skipped:
+            log.info('Skipped post-processing for: {path} and resource: {resource} keeping existing status', {
+                'path': self.path,
+                'resource': self.resource_name
+            })
+            return
+
         status = ClientStatus()
 
         # Postpone the process, and setting the client_status.
@@ -124,7 +137,7 @@ class PostProcessQueueItem(generic_queue.QueueItem):
 
             # If succeeded store Postprocessed + Completed. (384)
             # If failed store Postprocessed + Failed. (272)
-            if process_results.result and not process_results.failed:
+            if process_results.result and process_results.succeeded and not process_results.failed:
                 status.add_status_string('Completed')
                 self.success = True
             else:
@@ -132,13 +145,18 @@ class PostProcessQueueItem(generic_queue.QueueItem):
                 self.success = False
             self.update_resource(status)
         else:
-            log.info('Postponed PP for: {path} and resource: {resource} keeping existing status', {
+            log.info('Postponed post-processing for: {path} and resource: {resource} keeping existing status', {
                 'path': self.path,
                 'resource': self.resource_name
             })
 
     def process_path(self):
         """Process for when we have a valid path."""
+        with _post_process_lock:
+            return self._process_path()
+
+    def _process_path(self):
+        """Resolve and process the path while holding the shared processing lock."""
         process_results = ProcessResult(
             self.path, self.process_method,
             failed=self.failed, episodes=self.episodes,
@@ -187,9 +205,9 @@ class PostProcessQueueItem(generic_queue.QueueItem):
                 self.path = app.TV_DOWNLOAD_DIR
 
             if self.path:
-                process_results = self.process_path()
-                if process_results._output:
-                    self.to_json.update({'output': process_results._output})
+                output = self.process_path().output_lines
+                if output:
+                    self.to_json['output'] = output
 
             log.info('Completed Postproccessing')
 
@@ -214,22 +232,35 @@ class PostProcessorRunner(object):
 
     def run(self, force=False, **kwargs):
         """Run the postprocessor."""
+        uses_configured_directory = 'path' not in kwargs
         path = kwargs.pop('path', app.TV_DOWNLOAD_DIR)
         process_method = kwargs.pop('process_method', app.PROCESS_METHOD)
         failed = kwargs.pop('failed', False)
 
-        if path is None or not os.path.isdir(path):
-            result = "Post-processing attempted but directory doesn't exist: {path}"
+        if not path:
+            if uses_configured_directory:
+                result = (
+                    'Scheduled post-processing has no post-processing directory configured. '
+                    'Set it in Config > Post-Processing, or disable Scheduled Post-Processor '
+                    'if you do not use scheduled scans.'
+                )
+            else:
+                result = 'Post-processing requires a directory. Provide an existing directory to process.'
+            log.warning(result)
+            return result
+
+        if not os.path.isdir(path):
+            result = ('Post-processing directory does not exist or is unavailable: {path}. '
+                      'Check the path and make sure it is accessible to Medusa.')
             log.warning(result, {'path': path})
             return result.format(path=path)
 
         if not os.path.isabs(path):
-            result = 'Post-processing attempted but directory is relative '
-            '(and probably not what you really want to process): {path}'
+            result = 'Post-processing requires an absolute directory path: {path}'
             log.warning(result, {'path': path})
             return result.format(path=path)
 
-        if app.post_processor_scheduler.action.amActive:
+        if not _post_process_lock.acquire(blocking=False):
             result = 'Post-processor is already running.'
             log.info(result)
             return result
@@ -237,17 +268,18 @@ class PostProcessorRunner(object):
         try:
             self.amActive = True
             process_results = ProcessResult(path, process_method, failed=failed)
-            process_results.process(force=force, **kwargs)
+            output = process_results.process(force=force, **kwargs)
 
             # Only initiate failed download handling,
             # if process result has failed and failed download handling is enabled.
             if process_results.failed:
                 process_results.process_failed(path)
-
-            return process_results.output
+                return process_results.output
+            return output
 
         finally:
             self.amActive = False
+            _post_process_lock.release()
 
 
 class ProcessResult(object):
@@ -258,7 +290,7 @@ class ProcessResult(object):
         """
         Initialize ProcessResult object.
 
-        :param path: The root path to start postprocessing from.
+        :param path: The input file or directory to start postprocessing from.
         :param process_method: Process method ('copy', 'move', 'hardlink', 'symlink', 'keeplink').
         :param failed: Start the ProcessResult with a failed download.
         :param episodes: Array of episode objects.
@@ -266,16 +298,19 @@ class ProcessResult(object):
             Currently only used by the Download Handler.
         """
         self._output = []
-        self.directory = path
+        self.input_path = path
+        self._input_is_file = bool(self.input_path and os.path.isfile(self.input_path))
         self.process_method = process_method or app.PROCESS_METHOD
         self.failed = failed
-        self.resource_name = None
+        self._resource_name = None
         self.result = True
         # Processing aborted. So we don't want to trigger any failed download handling.
         # We do want to update the history client status.
         self.aborted = False
         # Processing succeeded. Trigger failed downlaod handling and update history client status.
         self.succeeded = True
+        # No processing was attempted and no explicit failure was reported.
+        self.skipped = False
         # Processing postponed. Stop postprocessing and don't update history client status.
         self.postpone_processing = False
         self.missed_files = []
@@ -284,6 +319,7 @@ class ProcessResult(object):
         self.process_file = False
         # When multiple media folders/files processed. Flag postpone_any of any them was postponed.
         self.postpone_any = False
+        self._invalid_names = set()
         self.episodes = episodes
         self.process_single_resource = process_single_resource
 
@@ -305,29 +341,30 @@ class ProcessResult(object):
         return True
 
     @property
-    def directory(self):
-        """Return the root directory we are going to process."""
-        return getattr(self, '_directory')
+    def input_path(self):
+        """Return the resolved input file or directory we are going to process."""
+        return getattr(self, '_input_path')
 
-    @directory.setter
-    def directory(self, path):
-        directory = None
+    @input_path.setter
+    def input_path(self, path):
+        """Resolve the input to a local file or directory."""
+        resolved_path = None
         if os.path.isdir(path):
             self.log_and_output('Processing path: {path}', **{'path': path})
-            directory = os.path.realpath(path)
+            resolved_path = os.path.realpath(path)
 
         elif os.path.isfile(path):
             self.log_and_output('Processing path: {path} as a single file', **{'path': path})
-            directory = os.path.realpath(path)
+            resolved_path = os.path.realpath(path)
 
         # If the client and the application are not on the same machine,
         # translate the directory into a network directory
         elif self._is_tv_download_dir(path):
-            directory = os.path.join(
+            resolved_path = os.path.join(
                 app.TV_DOWNLOAD_DIR,
                 os.path.abspath(path).split(os.path.sep)[-1]
             )
-            self.log_and_output('Trying to use folder: {directory}', level=logging.DEBUG, **{'directory': directory})
+            self.log_and_output('Trying to use folder: {directory}', level=logging.DEBUG, **{'directory': resolved_path})
 
         else:
             self.log_and_output(
@@ -336,16 +373,27 @@ class ProcessResult(object):
                 ' machine, make sure to fill out the Post Processing Dir'
                 ' field in the config.', level=logging.WARNING
             )
-        setattr(self, '_directory', directory)
+        setattr(self, '_input_path', resolved_path)
+
+    @property
+    def resource_name(self):
+        """Return the release name supplied for this request."""
+        return self._resource_name
+
+    @resource_name.setter
+    def resource_name(self, name):
+        self._resource_name = name
+        if name:
+            self._check_names((name,))
 
     @property
     def paths(self):
         """Return the paths we are going to try to process."""
-        if self.directory:
-            yield self.directory
-            if self.resource_name:
+        if self.input_path:
+            yield self.input_path
+            if self.resource_name or self._input_is_file:
                 return
-            for root, dirs, files in os.walk(self.directory):
+            for root, dirs, files in os.walk(self.input_path):
                 del files  # unused variable
                 for folder in dirs:
                     path = os.path.join(root, folder)
@@ -363,9 +411,14 @@ class ProcessResult(object):
         setattr(self, '_video_files', value)
 
     @property
+    def output_lines(self):
+        """Return UTF-8-safe diagnostics, including messages from the individual processors."""
+        return [line.encode('utf-8', 'backslashreplace').decode('utf-8') for line in self._output]
+
+    @property
     def output(self):
-        """Join self.output into string."""
-        return '\n'.join(self._output)
+        """Return the processing log as text."""
+        return '\n'.join(self.output_lines)
 
     def log_and_output(self, message, level=logging.INFO, **kwargs):
         """Log helper for logging through CustomBraceAdapter and adding the output to self._output."""
@@ -385,6 +438,38 @@ class ProcessResult(object):
 
         return None
 
+    def _postpone_for_sync_files(self, path, files, resource_path=None):
+        """Record sync-related postponement and return whether to skip processing."""
+        if not app.POSTPONE_IF_SYNC_FILES:
+            return False
+
+        sync_path = os.path.dirname(resource_path) if resource_path else path
+        if resource_path:
+            try:
+                # Check siblings without adding them to the selected files.
+                with os.scandir(sync_path) as entries:
+                    postpone = any(is_sync_file(entry.name) and not entry.is_dir() for entry in entries)
+            except OSError as error:
+                self.postpone_processing = True
+                self.postpone_any = True
+                self.log_and_output(
+                    'Unable to check temporary sync files in folder: {path}: {error}',
+                    level=logging.WARNING, **{'path': sync_path, 'error': ex(error)})
+                self.missed_files.append('{0}: Unable to check sync files'.format(sync_path))
+                return True
+        else:
+            postpone = any(is_sync_file(filename) for filename in files)
+
+        if not postpone:
+            return False
+
+        self.postpone_processing = True
+        self.postpone_any = True
+        self.log_and_output('Found temporary sync files in folder: {dir_path}', **{'dir_path': sync_path})
+        self.log_and_output('Skipping post-processing for folder: {dir_path}', **{'dir_path': path})
+        self.missed_files.append('{0}: Sync files found'.format(path))
+        return True
+
     def process(self, resource_name=None, force=False, is_priority=None, delete_on=False,
                 proc_type='auto', ignore_subs=False):
         """
@@ -399,9 +484,13 @@ class ProcessResult(object):
         """
         if resource_name:
             self.resource_name = resource_name
+            if resource_name in self._invalid_names:
+                return self.output
             self.log_and_output('Processing resource: {resource}', level=logging.DEBUG, **{'resource': self.resource_name})
 
-        if not self.directory:
+        if not self.input_path:
+            self.result = False
+            self.skipped = not self.failed
             return self.output
 
         if app.POSTPONE_IF_NO_SUBS:
@@ -420,40 +509,42 @@ class ProcessResult(object):
                 self.result = False
                 continue
 
-            if not self.should_process(path):
+            if not self.should_process(path, resource_path):
                 continue
 
             self.result = True
 
             for dir_path, filelist in self._get_files(path):
-                sync_files = (filename
-                              for filename in filelist
-                              if is_sync_file(filename))
+                if self._postpone_for_sync_files(dir_path, filelist, resource_path):
+                    continue
 
-                # Don't process files if they are still being synced
-                postpone = app.POSTPONE_IF_SYNC_FILES and any(sync_files)
-                if not postpone:
-                    self.log_and_output('Processing folder: {dir_path}', level=logging.DEBUG, **{'dir_path': dir_path})
-
-                    self.prepare_files(dir_path, filelist, force)
-                    self.process_files(dir_path, force=force, is_priority=is_priority,
-                                       ignore_subs=ignore_subs)
-                    self._clean_up(dir_path, proc_type, delete=delete_on)
-                    # Keep track if processed anything.
-                    processed_items = True
-                else:
+                if (not app.UNPACK and any(helpers.is_rar_file(filename) for filename in filelist)
+                        and not any(helpers.is_media_file(filename) for filename in filelist)):
                     self.postpone_processing = True
                     self.postpone_any = True
-                    self.log_and_output('Found temporary sync files in folder: {dir_path}', **{'dir_path': dir_path})
-                    self.log_and_output('Skipping post-processing for folder: {dir_path}', **{'dir_path': dir_path})
+                    self.log_and_output('Skipping folder with archives because unpacking is disabled: {path}',
+                                        **{'path': dir_path})
+                    self.missed_files.append('{0}: Archive unpacking is disabled'.format(dir_path))
+                    continue
 
-                    self.missed_files.append('{0}: Sync files found'.format(dir_path))
+                self.log_and_output('Processing folder: {dir_path}', level=logging.DEBUG, **{'dir_path': dir_path})
 
+                self.prepare_files(dir_path, filelist, force)
+                self.process_files(dir_path, force=force, is_priority=is_priority,
+                                   ignore_subs=ignore_subs)
+                self._clean_up(dir_path, proc_type, delete=delete_on)
+                # Keep track if processed anything.
+                processed_items = True
+
+        self.skipped = not processed_items and self.succeeded and not self.failed and not self.postpone_any
         if not processed_items:
             self.result = False
 
         if self.succeeded:
-            self.log_and_output('Post-processing completed.')
+            if not processed_items and not self.postpone_any:
+                self.log_and_output('No processable items found.')
+            else:
+                self.log_and_output('Post-processing completed.')
 
             # Clean Kodi library
             if app.KODI_LIBRARY_CLEAN_PENDING and notifiers.kodi_notifier.clean_library():
@@ -480,6 +571,8 @@ class ProcessResult(object):
     def _clean_up(self, path, proc_type, delete=False):
         """Clean up post-processed folder based on the checks below."""
         clean_folder = proc_type == 'manual' and delete
+        if not self._can_clean_up(path, recursive=clean_folder):
+            return
         if self.process_method == 'move' or clean_folder:
 
             for folder in self.IGNORED_FOLDERS:
@@ -493,22 +586,74 @@ class ProcessResult(object):
                 if self.delete_folder(path, check_empty=check_empty):
                     self.log_and_output('Deleted folder: {path}', level=logging.DEBUG, **{'path': path})
 
-    def should_process(self, path):
+    @staticmethod
+    def _is_media_file(path):
+        """Apply path-based sample filtering and basename-only media exclusions."""
+        filename = os.path.basename(path)
+        return helpers.is_media_file(path) and (filename == path or helpers.is_media_file(filename))
+
+    @staticmethod
+    def _get_validation_root(path):
+        """Bound direct-file validation without widening explicit directory requests."""
+        # Preserve the trailing separator on UNC share roots for commonpath().
+        root = os.path.abspath(os.path.join(path, os.curdir))
+        if not os.path.isfile(path):
+            return os.path.normcase(root)
+
+        parent = os.path.dirname(root)
+        if app.TV_DOWNLOAD_DIR:
+            download_root = os.path.realpath(os.path.join(app.TV_DOWNLOAD_DIR, os.curdir))
+            try:
+                if os.path.normcase(os.path.commonpath((download_root, parent))) == os.path.normcase(download_root):
+                    return os.path.normcase(download_root)
+            except ValueError:  # Different drives cannot contain this file.
+                pass
+        return os.path.normcase(parent)
+
+    def should_process(self, path, resource_path=None):
         """
         Determine if a directory should be processed.
 
         :param path: Path we want to verify
+        :param resource_path: A selected file within the processing path, if any
         :return: True if the directory is valid for processing, otherwise False
         :rtype: Boolean
         """
-        if not self._is_valid_folder(path):
-            return False
+        selected_path = resource_path or path
+        is_file = os.path.isfile(selected_path)
+        # A directly selected file must also respect its containing folder's state.
+        paths_to_check = [path]
+        if is_file:
+            parent = os.path.dirname(os.path.abspath(selected_path))
+            paths_to_check.extend((selected_path, parent))
+            # Validate intermediate folders for nested resources, without scanning siblings.
+            root = self._get_validation_root(path)
+            try:
+                contained = os.path.normcase(os.path.commonpath((root, parent))) == root
+            except ValueError:  # Paths on different drives have no common parent.
+                contained = False
+            while contained and os.path.normcase(parent) != root:
+                next_parent = os.path.dirname(parent)
+                if next_parent == parent:
+                    break
+                parent = next_parent
+                paths_to_check.append(parent)
 
-        folder = os.path.basename(path)
-        if helpers.is_hidden_folder(path) or any(f == folder for f in self.IGNORED_FOLDERS):
-            self.log_and_output('Ignoring folder: {folder}', level=logging.DEBUG, **{'folder': folder})
-            self.missed_files.append('{0}: Hidden or ignored folder'.format(path))
-            return False
+        for checked_path in dict.fromkeys(paths_to_check):
+            if not self._is_valid_folder(checked_path):
+                return False
+
+            folder = os.path.basename(checked_path)
+            if helpers.is_hidden_folder(checked_path) or folder in self.IGNORED_FOLDERS:
+                self.log_and_output('Ignoring folder: {folder}', level=logging.DEBUG, **{'folder': folder})
+                self.missed_files.append('{0}: Hidden or ignored folder'.format(checked_path))
+                return False
+
+        # A single file can be passed as the path to process, for example the content
+        # path of a single-file torrent. os.walk() yields nothing for a file, so that
+        # case needs to be decided here.
+        if is_file:
+            return self._is_media_file(selected_path) or helpers.is_rar_file(selected_path)
 
         for root, dirs, files in os.walk(path):
             for subfolder in dirs:
@@ -518,7 +663,7 @@ class ProcessResult(object):
                 if helpers.is_media_file(each_file) or helpers.is_rar_file(each_file):
                     return True
             # Stop at first subdirectories if post-processing path
-            if self.directory == path and not self.resource_name:
+            if self.input_path == path and not self.resource_name:
                 break
 
         self.log_and_output('No processable items found in folder: {path}', level=logging.DEBUG, **{'path': path})
@@ -549,9 +694,13 @@ class ProcessResult(object):
 
     def _get_files(self, path):
         """Return the path to a folder and its contents as a tuple."""
+        if os.path.isfile(path):
+            yield os.path.dirname(path), [os.path.basename(path)]
+            return
+
         # If resource_name is a file and not an NZB, process it directly
         def walk_path(path_name):
-            topdown = True if self.directory == path_name else False
+            topdown = True if self.input_path == path_name else False
             for root, dirs, files in os.walk(path_name, topdown=topdown):
                 if files:
                     yield root, sorted(files)
@@ -645,7 +794,7 @@ class ProcessResult(object):
         video_files = []
         rar_files = []
         for each_file in files:
-            if helpers.is_media_file(each_file):
+            if self._is_media_file(each_file):
                 video_files.append(each_file)
             elif helpers.is_rar_file(each_file):
                 rar_files.append(each_file)
@@ -655,7 +804,7 @@ class ProcessResult(object):
         if rar_files:
             rar_content = self.unrar(path, rar_files, force)
             files.extend(rar_content)
-            video_in_rar = [each_file for each_file in rar_content if helpers.is_media_file(each_file)]
+            video_in_rar = [each_file for each_file in rar_content if self._is_media_file(each_file)]
             video_files.extend(video_in_rar)
 
         self.log_and_output('Post-processing files: {files}', level=logging.DEBUG, **{'files': files})
@@ -665,11 +814,15 @@ class ProcessResult(object):
             self.log_and_output('Post-processing rar content: {rar_content}', level=logging.DEBUG, **{'rar_content': rar_content})
             self.log_and_output('Post-processing video in rar: {video_in_rar}', level=logging.DEBUG, **{'video_in_rar': video_in_rar})
 
-        unwanted_files = [filename
-                          for filename in files
-                          if filename not in video_files
-                          and helpers.get_extension(filename) not in
-                          self.allowed_extensions]
+        # External extraction may leave archives and their volumes alongside the videos.
+        if rar_files and not app.UNPACK:
+            unwanted_files = []
+        else:
+            video_names = set(video_files)
+            unwanted_files = [
+                filename for filename in files
+                if filename not in video_names and helpers.get_extension(filename) not in self.allowed_extensions
+            ]
         if unwanted_files:
             self.log_and_output('Found unwanted files: {unwanted_files}', level=logging.DEBUG, **{'unwanted_files': unwanted_files})
 
@@ -759,9 +912,11 @@ class ProcessResult(object):
         if not files:
             return
 
-        if not self.result and force:
-            self.log_and_output('Forcing deletion of files, even though last result was not successful.', level=logging.DEBUG)
-        elif not self.result:
+        # A later successful file must not allow cleanup of failed or postponed media.
+        completed = self.result and self.succeeded and not self.postpone_any
+        if not completed and force:
+            self.log_and_output('Forcing deletion of files, even though processing did not complete successfully.', level=logging.DEBUG)
+        elif not completed:
             return
 
         # Delete all file not needed
@@ -802,12 +957,12 @@ class ProcessResult(object):
         if app.UNPACK and rar_files:
             self.log_and_output('Packed files detected: {rar_files}', level=logging.DEBUG, **{'rar_files': rar_files})
 
-            for archive in rar_files:
+            for archive, archive_path in self._processing_paths(path, rar_files):
                 self.log_and_output('Unpacking archive: {archive}', level=logging.DEBUG, **{'archive': archive})
 
                 failure = None
                 try:
-                    rar_handle = RarFile(os.path.join(path, archive))
+                    rar_handle = RarFile(archive_path)
 
                     # check that the rar doesnt need a password
                     if rar_handle.needs_password():
@@ -815,10 +970,13 @@ class ProcessResult(object):
 
                     # Skip extraction if any file in archive has previously been extracted
                     skip_extraction = False
-                    for file_in_archive in [os.path.basename(each.filename)
-                                            for each in rar_handle.infolist()
-                                            if not each.isdir()]:
-                        if not force and self.already_postprocessed(file_in_archive):
+                    # Match rarfile's extraction paths, including its path sanitization.
+                    archive_files = [sanitize_filename(each.filename, os.path.sep, os.name == 'nt')
+                                     for each in rar_handle.infolist() if not each.isdir()]
+                    if not self._check_names(archive_files, directory=path):
+                        continue
+                    for file_in_archive in archive_files:
+                        if not force and self.already_postprocessed(os.path.basename(file_in_archive)):
                             self.log_and_output('Archive file already post-processed, extraction skipped: {file_in_archive}',
                                                 level=logging.DEBUG, **{'file_in_archive': file_in_archive})
                             skip_extraction = True
@@ -835,10 +993,7 @@ class ProcessResult(object):
                         rar_handle.testrar()
                         rar_handle.extractall(path=path)
 
-                    for each in rar_handle.infolist():
-                        if not each.isdir():
-                            basename = os.path.basename(each.filename)
-                            unpacked_files.append(basename)
+                    unpacked_files.extend(archive_files)
 
                     del rar_handle
 
@@ -896,6 +1051,51 @@ class ProcessResult(object):
                                     ' already been processed, skipping: {video_file}', level=logging.DEBUG, **{'video_file': video_file})
                 return True
 
+    def _check_names(self, names, *, directory=None):
+        """Report the first unencodable name, including its directory when supplied."""
+        try:
+            for name in names:
+                if name is not None:
+                    os.fsdecode(name).encode('utf-8')
+        except UnicodeEncodeError as error:
+            name = error.object
+            if directory is not None:
+                name = os.path.join(os.fsdecode(directory), name)
+            if name not in self._invalid_names:
+                self._invalid_names.add(name)
+                message = (
+                    'Skipping file {file_path!r}: its path or release name cannot be encoded as UTF-8. '
+                    'Rename the affected file or directory using valid Unicode and retry.'
+                )
+                self.missed_files.append(message.format(file_path=name))
+                self.log_and_output(message, level=logging.WARNING, file_path=name)
+            self.succeeded = self.result = False
+            self.postpone_any = True
+            return False
+        return True
+
+    def _processing_paths(self, directory, names):
+        """Yield each usable name with the full path needed by the processor."""
+        if self.resource_name in self._invalid_names:
+            return
+        for name in names:
+            path = os.path.join(directory, name)
+            if self._check_names((path,)):
+                yield name, path
+
+    def _can_clean_up(self, path, *, recursive, resource_name=None):
+        """Protect names that cleanup could remove before processing visits them."""
+        if self._invalid_names:
+            return False
+        if not recursive:
+            return True
+        if not self._check_names((path, resource_name)):
+            return False
+        for root, dirs, files in os.walk(path):
+            if not self._check_names(chain(dirs, files), directory=root):
+                return False
+        return True
+
     def process_media(self, path, video_files, force=False, is_priority=None, ignore_subs=False):
         """
         Postprocess media files.
@@ -909,11 +1109,12 @@ class ProcessResult(object):
         # Keep flag for a single media process.
         # A path can have multiple media to process.
         self.postpone_processing = False
+        archived_files = set(getattr(self, 'video_in_rar', ()))
 
-        for video in video_files:
-            file_path = os.path.join(path, video)
-
-            if not force and self.already_postprocessed(video):
+        for video, file_path in self._processing_paths(path, video_files):
+            # Only extracted members need basename matching against archive history.
+            history_name = os.path.basename(video) if video in archived_files else video
+            if not force and self.already_postprocessed(history_name):
                 self.log_and_output('Skipping already processed file: {video}', level=logging.DEBUG, **{'video': video})
                 continue
 
@@ -1003,25 +1204,35 @@ class ProcessResult(object):
         if not app.USE_FAILED_DOWNLOADS:
             return
 
+        if self._input_is_file:
+            # A failed direct file must not expand cleanup to its containing folder.
+            path = self.input_path
+        if not self._can_clean_up(path, recursive=True, resource_name=resource_name):
+            return
+        resource_name = resource_name or self.resource_name
+        if not resource_name and self._input_is_file:
+            resource_name = os.path.basename(path)
+
         try:
             processor = failed_processor.FailedProcessor(
-                path, resource_name or self.resource_name, self.episodes
+                path, resource_name, self.episodes
             )
-            self.result = processor.process()
+            # Handling a failed download successfully does not make processing successful.
+            failure_handled = processor.process()
             process_fail_message = ''
         except FailedPostProcessingFailedException as error:
             processor = None
-            self.result = False
+            failure_handled = False
             process_fail_message = ex(error)
 
         if processor:
             self._output.append(processor.output)
 
-        if app.DELETE_FAILED and self.result:
+        if app.DELETE_FAILED and failure_handled:
             if self.delete_folder(path, check_empty=False):
                 self.log_and_output('Deleted folder: {path}', level=logging.DEBUG, **{'path': path})
 
-        if self.result:
+        if failure_handled:
             self.log_and_output('Failed Download Processing succeeded: {resource}, {path}', **{'resource': self.resource_name, 'path': path})
         else:
             self.log_and_output('Failed Download Processing failed: {resource}, {path}: {process_fail_message}',

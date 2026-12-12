@@ -1,31 +1,40 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 Processors
 """
-from collections import defaultdict
-import copy
 
-from rebulk import Rebulk, Rule, CustomRule, POST_PROCESS, PRE_PROCESS, AppendMatch, RemoveMatch
+from __future__ import annotations
+
+import copy
+from collections import defaultdict
+from typing import TYPE_CHECKING, Any
+
+from rebulk import POST_PROCESS, PRE_PROCESS, AppendMatch, CustomRule, Rebulk, RemoveMatch, Rule
 
 from .common import seps_no_groups
-from .common.formatters import cleanup
-from .common.comparators import marker_sorted
+from .common.comparators import marker_sorted, marker_weight
 from .common.date import valid_year
+from .common.formatters import cleanup
 from .common.words import iter_words
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from rebulk.match import Match, Matches
 
 
 class EnlargeGroupMatches(CustomRule):
     """
     Enlarge matches that are starting and/or ending group to include brackets in their span.
     """
+
     priority = PRE_PROCESS
 
-    def when(self, matches, context):
-        starting = []
-        ending = []
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        starting: list[Match] = []
+        ending: list[Match] = []
 
-        for group in matches.markers.named('group'):
+        for group in matches.markers.named("group"):
             for match in matches.starting(group.start + 1):
                 starting.append(match)
 
@@ -36,7 +45,7 @@ class EnlargeGroupMatches(CustomRule):
             return starting, ending
         return False
 
-    def then(self, matches, when_response, context):
+    def then(self, matches: Matches, when_response: Any, context: dict[str, Any] | None) -> None:
         starting, ending = when_response
         for match in starting:
             matches.remove(match)
@@ -55,28 +64,36 @@ class EquivalentHoles(Rule):
     """
     Creates equivalent matches for holes that have same values than existing (case insensitive)
     """
+
     priority = POST_PROCESS
     consequence = AppendMatch
 
-    def when(self, matches, context):
-        new_matches = []
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        new_matches: list[Match] = []
 
-        for filepath in marker_sorted(matches.markers.named('path'), matches):
+        for filepath in marker_sorted(matches.markers.named("path"), matches):
             holes = matches.holes(start=filepath.start, end=filepath.end, formatter=cleanup)
             for name in matches.names:
                 for hole in list(holes):
-                    for current_match in matches.named(name):
-                        if isinstance(current_match.value, str) and \
-                                        hole.value.lower() == current_match.value.lower():
-                            if 'equivalent-ignore' in current_match.tags:
+                    for current_match in matches.named(name):  # type: ignore[arg-type]
+                        if isinstance(current_match.value, str) and hole.value.lower() == current_match.value.lower():
+                            if "equivalent-ignore" in current_match.tags:
                                 continue
-                            new_value = _preferred_string(hole.value, current_match.value)
+                            # A release group keeps the casing of the actual match (typically the
+                            # scene tag at the end of the filename); a parent folder with a different
+                            # casing must not override it (upstream #776). _preferred_string favours
+                            # lower-case over upper-case, which is right for titles but wrong here.
+                            new_value = (
+                                current_match.value
+                                if name == "release_group"
+                                else _preferred_string(hole.value, current_match.value)
+                            )
                             if hole.value != new_value:
                                 hole.value = new_value
                             if current_match.value != new_value:
                                 current_match.value = new_value
                             hole.name = name
-                            hole.tags = ['equivalent']
+                            hole.tags = ["equivalent"]
                             new_matches.append(hole)
                             if hole in holes:
                                 holes.remove(hole)
@@ -93,22 +110,24 @@ class RemoveAmbiguous(Rule):
     priority = POST_PROCESS
     consequence = RemoveMatch
 
-    def __init__(self, sort_function=marker_sorted, predicate=None):
+    def __init__(
+        self, sort_function: Callable[..., Any] = marker_sorted, predicate: Callable[[Match], bool] | None = None
+    ) -> None:
         super().__init__()
         self.sort_function = sort_function
         self.predicate = predicate
 
-    def when(self, matches, context):
-        fileparts = self.sort_function(matches.markers.named('path'), matches)
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        fileparts = self.sort_function(matches.markers.named("path"), matches)
 
-        previous_fileparts_names = set()
-        values = defaultdict(list)
+        previous_fileparts_names: set[Any] = set()
+        values: defaultdict[Any, list[Any]] = defaultdict(list)
 
-        to_remove = []
+        to_remove: list[Match] = []
         for filepart in fileparts:
             filepart_matches = matches.range(filepart.start, filepart.end, predicate=self.predicate)
 
-            filepart_names = set()
+            filepart_names: set[Any] = set()
             for match in filepart_matches:
                 filepart_names.add(match.name)
                 if match.name in previous_fileparts_names:
@@ -123,20 +142,50 @@ class RemoveAmbiguous(Rule):
         return to_remove
 
 
+def _is_sxx_exx_season_episode(match: Match) -> bool:
+    return match.name in ("season", "episode") and "SxxExx" in match.tags
+
+
 class RemoveLessSpecificSeasonEpisode(RemoveAmbiguous):
     """
-    If multiple season/episodes matches are found with different values,
-    keep the one tagged as 'SxxExx' or in the rightmost filepart.
+    If multiple season/episodes matches are found with different values, keep the ones of the
+    filepart carrying the most complete SxxExx season/episode.
+
+    Between equally complete SxxExx fileparts, the filename wins over its parent directories, so a
+    file is not overridden by the season-pack directory holding it (#961, #983). A companion file of
+    a release (``companion-file`` tag, e.g. a sample clip, set on the file or on a directory below
+    the closest SxxExx one) loses that tie to a single-episode directory, which names the real
+    episode, but not to a multi-episode pack. Without any SxxExx, the generic RemoveAmbiguous decides.
     """
-    def __init__(self, name):
-        super().__init__(
-            sort_function=(lambda markers, matches:
-                           marker_sorted(list(reversed(markers)), matches,
-                                         lambda match: match.name == name and 'SxxExx' in match.tags)),
-            predicate=lambda match: match.name == name)
+
+    def __init__(self, name: str) -> None:
+        super().__init__(sort_function=_season_episode_fileparts_sorted, predicate=lambda match: match.name == name)
+
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        if not matches.range(predicate=_is_sxx_exx_season_episode, index=0):
+            return []
+        return super().when(matches, context)
 
 
-def _preferred_string(value1, value2):  # pylint:disable=too-many-return-statements
+def _season_episode_fileparts_sorted(markers: list[Match], matches: Matches) -> list[Match]:
+    priorities: list[tuple[int, bool, int]] = []
+    companion_scope_start = 0
+    under_episode_directory = False
+    for index, marker in enumerate(markers):
+        weight = marker_weight(matches, marker, _is_sxx_exx_season_episode)
+        companion = under_episode_directory and bool(
+            matches.range(companion_scope_start, marker.end, lambda match: "companion-file" in match.tags, 0)
+        )
+        priorities.append((-weight, companion, -index))
+        if weight:
+            companion_scope_start = marker.end
+            episodes = {match.value for match in matches.range(marker.start, marker.end, lambda m: m.name == "episode")}
+            under_episode_directory = len(episodes) <= 1
+
+    return [marker for _, marker in sorted(zip(priorities, markers, strict=True), key=lambda pair: pair[0])]
+
+
+def _preferred_string(value1: str, value2: str) -> str:
     """
     Retrieves preferred title from both values.
     :param value1:
@@ -159,7 +208,7 @@ def _preferred_string(value1, value2):  # pylint:disable=too-many-return-stateme
     return value2
 
 
-def _count_title_words(value):
+def _count_title_words(value: str) -> int:
     """
     Count only many words are titles in value.
     :param value:
@@ -178,16 +227,17 @@ class SeasonYear(Rule):
     """
     If a season is a valid year and no year was found, create an match with year.
     """
+
     priority = POST_PROCESS
     consequence = AppendMatch
 
-    def when(self, matches, context):
-        ret = []
-        if not matches.named('year'):
-            for season in matches.named('season'):
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        ret: list[Match] = []
+        if not matches.named("year"):
+            for season in matches.named("season"):
                 if valid_year(season.value):
                     year = copy.copy(season)
-                    year.name = 'year'
+                    year.name = "year"
                     ret.append(year)
         return ret
 
@@ -196,15 +246,16 @@ class YearSeason(Rule):
     """
     If a year is found, no season found, and episode is found, create an match with season.
     """
+
     priority = POST_PROCESS
     consequence = AppendMatch
 
-    def when(self, matches, context):
-        ret = []
-        if not matches.named('season') and matches.named('episode'):
-            for year in matches.named('year'):
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        ret: list[Match] = []
+        if not matches.named("season") and matches.named("episode"):
+            for year in matches.named("year"):
                 season = copy.copy(year)
-                season.name = 'season'
+                season.name = "season"
                 ret.append(season)
         return ret
 
@@ -213,12 +264,13 @@ class Processors(CustomRule):
     """
     Empty rule for ordering post_processing properly.
     """
+
     priority = POST_PROCESS
 
-    def when(self, matches, context):
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
         pass
 
-    def then(self, matches, when_response, context):  # pragma: no cover
+    def then(self, matches: Matches, when_response: Any, context: dict[str, Any] | None) -> None:  # pragma: no cover
         pass
 
 
@@ -226,23 +278,25 @@ class StripSeparators(CustomRule):
     """
     Strip separators from matches. Keep separators if they are from acronyms, like in ".S.H.I.E.L.D."
     """
+
     priority = POST_PROCESS
 
-    def when(self, matches, context):
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
         return matches
 
-    def then(self, matches, when_response, context):  # pragma: no cover
+    def then(self, matches: Matches, when_response: Any, context: dict[str, Any] | None) -> None:  # pragma: no cover
         for match in matches:
-            for _ in range(0, len(match.span)):
+            assert match.raw is not None
+            for _ in range(len(match.span)):
                 if match.raw[0] in seps_no_groups and (len(match.raw) < 3 or match.raw[2] not in seps_no_groups):
                     match.raw_start += 1
 
-            for _ in reversed(range(0, len(match.span))):
+            for _ in reversed(range(len(match.span))):
                 if match.raw[-1] in seps_no_groups and (len(match.raw) < 3 or match.raw[-3] not in seps_no_groups):
                     match.raw_end -= 1
 
 
-def processors(config):  # pylint:disable=unused-argument
+def processors(config: dict[str, Any]) -> Rebulk:
     """
     Builder for rebulk object.
 
@@ -251,7 +305,14 @@ def processors(config):  # pylint:disable=unused-argument
     :return: Created Rebulk object
     :rtype: Rebulk
     """
-    return Rebulk().rules(EnlargeGroupMatches, EquivalentHoles,
-                          RemoveLessSpecificSeasonEpisode('season'),
-                          RemoveLessSpecificSeasonEpisode('episode'),
-                          RemoveAmbiguous, SeasonYear, YearSeason, Processors, StripSeparators)
+    return Rebulk().rules(
+        EnlargeGroupMatches,
+        EquivalentHoles,
+        RemoveLessSpecificSeasonEpisode("season"),
+        RemoveLessSpecificSeasonEpisode("episode"),
+        RemoveAmbiguous,
+        SeasonYear,
+        YearSeason,
+        Processors,
+        StripSeparators,
+    )

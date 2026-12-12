@@ -64,6 +64,7 @@ import threading
 import time
 from builtins import object
 from builtins import str
+from collections import defaultdict
 
 from configobj import ConfigObj
 
@@ -475,7 +476,7 @@ class Application(object):
             app.ENCRYPTION_SECRET = check_setting_str(app.CFG, 'General', 'encryption_secret', helpers.generate_cookie_secret(), censor_log='low')
 
             # git login info
-            app.GIT_TOKEN = check_setting_str(app.CFG, 'General', 'git_token', '', censor_log='low', encrypted=True)
+            app.GIT_TOKEN = check_setting_str(app.CFG, 'General', 'git_token', '', censor_log='low')
             app.DEVELOPER = bool(check_setting_int(app.CFG, 'General', 'developer', 0))
             app.PYTHON_VERSION = check_setting_list(app.CFG, 'General', 'python_version', [], transform=int)
 
@@ -699,7 +700,10 @@ class Application(object):
             app.NEWS_LATEST = app.NEWS_LAST_READ
 
             app.BROKEN_PROVIDERS = check_setting_list(app.CFG, 'General', 'broken_providers',
-                                                      helpers.get_broken_providers() or app.BROKEN_PROVIDERS)
+                                                      app.BROKEN_PROVIDERS)
+            broken_providers = helpers.get_broken_providers()
+            if broken_providers is not None:
+                app.BROKEN_PROVIDERS = broken_providers
 
             app.NZB_DIR = check_setting_str(app.CFG, 'Blackhole', 'nzb_dir', '')
             app.TORRENT_DIR = check_setting_str(app.CFG, 'Blackhole', 'torrent_dir', '')
@@ -1217,6 +1221,7 @@ class Application(object):
                         if os.path.isfile(file_path):
                             logger.info(u'Removing subtitles cache file: {cache_file}', cache_file=file_path)
                             os.remove(file_path)
+                        cache.clear_fallback_cache(file_path)
                 except OSError as e:
                     logger.warning(u'Unable to remove subtitles cache files. Error: {error}', error=e)
                 # Disable flag to erase cache
@@ -1775,7 +1780,7 @@ class Application(object):
         new_config['General']['developer'] = int(app.DEVELOPER)
         new_config['General']['python_version'] = app.PYTHON_VERSION
         new_config['General']['news_last_read'] = app.NEWS_LAST_READ
-        new_config['General']['broken_providers'] = helpers.get_broken_providers() or app.BROKEN_PROVIDERS
+        new_config['General']['broken_providers'] = app.BROKEN_PROVIDERS
         new_config['General']['selected_root'] = int(app.SELECTED_ROOT)
         new_config['General']['backlog_period'] = app.BACKLOG_PERIOD
         new_config['General']['backlog_status'] = app.BACKLOG_STATUS
@@ -2353,12 +2358,17 @@ class Application(object):
         logger.debug('Loading initial show list')
 
         main_db_con = db.DBConnection()
-        sql_results = main_db_con.select('SELECT indexer, indexer_id, location FROM tv_shows;')
-
+        sql_results = main_db_con.select('SELECT show_id, indexer, indexer_id, show_name, location FROM tv_shows;')
         app.showList = []
+        rows_by_series = defaultdict(list)
+        loaded_ids = {}
         for sql_show in sql_results:
+            key = sql_show['indexer'], sql_show['indexer_id']
+            rows_by_series[key].append(sql_show)
+            if key in loaded_ids:
+                continue
             try:
-                cur_show = Series(sql_show['indexer'], sql_show['indexer_id'])
+                cur_show = Series(*key)
                 # update previous and next episode cache
                 cur_show.prev_airdate
                 cur_show.next_airdate
@@ -2367,6 +2377,23 @@ class Application(object):
             except Exception as error:
                 exception_handler.handle(error, 'There was an error creating the show in {location}',
                                          location=sql_show['location'])
+                continue
+
+            # Series only checks for an existing show when both identifiers are set.
+            if cur_show.indexer and cur_show.series_id and cur_show.show_id is not None:
+                loaded_ids[key] = cur_show.show_id
+
+        for key, records in rows_by_series.items():
+            if len(records) == 1 or not all(key):
+                continue
+            outcome = 'Loaded show_id {}'.format(loaded_ids[key]) if key in loaded_ids else 'No row was loaded'
+            logger.error(
+                'Duplicate tv_shows records for indexer %s, series %s. %s. '
+                'Database rows (show_id, name, directory): %r. All records were retained. '
+                'Back up the database before repairing duplicates.',
+                key[0], key[1], outcome,
+                sorted((row['show_id'], row['show_name'], row['location']) for row in records),
+            )
 
     @staticmethod
     def restore_db(src_dir, dst_dir):

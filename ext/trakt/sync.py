@@ -423,9 +423,9 @@ def get_watchlist(list_type=None, sort=None):
     for d in data:
         if 'episode' in d:
             from trakt.tv import TVEpisode
-            show = d.pop('show')
+            show = d['show']
             results.append(TVEpisode(show.get('title', None),
-                                     show_id=show.get('trakt', None),
+                                     show_ids=show['ids'], show_id=show['ids'].get('trakt'),
                                      **d['episode']))
         elif 'movie' in d:
             from trakt.movies import Movie
@@ -504,7 +504,7 @@ def get_collection(list_type=None, extended=None):
             results.append(Movie(**d.pop('movie')))
         elif 'show' in d:
             from trakt.tv import TVShow
-            results.append(TVShow(**d.pop('show')))
+            results.append(TVShow(collected_seasons=d.get('seasons', []), **d['show']))
 
     yield results
 

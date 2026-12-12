@@ -3,7 +3,9 @@
 from __future__ import unicode_literals
 
 import datetime
+import importlib
 import os
+from types import SimpleNamespace
 
 import guessit
 import medusa.name_parser.guessit_parser as sut
@@ -14,6 +16,7 @@ from six import binary_type, text_type, iteritems
 import yaml
 
 __location__ = os.path.realpath(os.path.join(os.getcwd(), os.path.dirname(__file__)))
+rules_module = importlib.import_module('medusa.name_parser.rules.rules')
 
 
 @pytest.fixture
@@ -91,6 +94,23 @@ def test_pre_configured_guessit():
     assert sut.guessit == guessit.guessit
 
 
+def test_expected_title_repeated_in_path(tvshow, monkeypatch):
+    """A year in the show folder must not corrupt matches in the season folder or filename."""
+    tvshow.name = '42, la réponse à presque tout'
+    monkeypatch.setattr(app, 'showList', [tvshow])
+    path = (
+        f'/tv/{tvshow.name} (2021)/{tvshow.name} S02/{tvshow.name} - 2x28 - '
+        'Comment tout se termine-t-il (N. Nau BR 2022) - ARTE 2023-03-26 (28m19s) [1024x576]'
+    )
+
+    result = sut.guessit(path, cached=False)
+
+    assert result['title'] == tvshow.name
+    assert result['season'] == 2
+    assert result['episode'] == 28
+    assert result['episode_title'] == 'Comment tout se termine-t-il'
+
+
 @pytest.mark.parametrize('release_name,expected', _parameters())
 def test_guess(monkeypatch, show_list, release_name, expected):
     # Given
@@ -115,3 +135,41 @@ def test_guess(monkeypatch, show_list, release_name, expected):
 
     if not expected.get('disabled'):
         assert expected == actual
+
+
+def test_season_dash_episode_uses_full_string_boundaries(monkeypatch):
+    monkeypatch.setattr(rules_module, 'marker_sorted', lambda fileparts, matches: fileparts)
+
+    class FakeMarkers(object):
+        def __init__(self, fileparts):
+            self._fileparts = fileparts
+
+        def named(self, name):
+            if name == 'path':
+                return self._fileparts
+            return []
+
+    class FakeMatches(object):
+        def __init__(self, input_string, fileparts, named_matches):
+            self.input_string = input_string
+            self.markers = FakeMarkers(fileparts)
+            self._named_matches = named_matches
+
+        def named(self, name):
+            return list(self._named_matches.get(name, []))
+
+    input_string = 'prefixS2-01 - Episode Title.mkv'
+    fileparts = [SimpleNamespace(start=6, end=len(input_string))]
+    named_matches = {
+        'episode': [],
+        'season': [],
+        'title': [SimpleNamespace(name='title', value='Show Name', start=0, end=5)],
+        'episode_title': [],
+    }
+
+    result = rules_module.SeasonDashEpisodeNumbers().when(
+        FakeMatches(input_string, fileparts, named_matches),
+        {},
+    )
+
+    assert result is None
