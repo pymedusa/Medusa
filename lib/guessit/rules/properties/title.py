@@ -317,8 +317,8 @@ class TitleBaseRule(Rule):
 
             if hole and hole.value:
                 hole.name = self.match_name
-                hole.tags = self.match_tags or []
-                if self.alternative_match_name:
+                hole.tags = list(self.match_tags or [])
+                if self.alternative_match_name and not is_disabled(context, self.alternative_match_name):
                     # Split and keep values that can be a title
                     titles = hole.split(title_seps, lambda m: m.value)
                     for title_match in list(titles[1:]):
@@ -452,9 +452,6 @@ class TitleFromPosition(TitleBaseRule):
     def __init__(self) -> None:
         super().__init__("title", ["title"], "alternative_title")
 
-    def enabled(self, context: dict[str, Any] | None) -> bool:
-        return not is_disabled(context, "alternative_title")
-
 
 class PreferTitleWithYear(Rule):
     """
@@ -503,8 +500,12 @@ class PreferTitleWithYear(Rule):
 
 class CountryAtTitlePosition(Rule):
     """
-    A Title-Case country/other word that starts the filepart and is immediately
-    followed by a year (only separators between) is really the title (upstream #638).
+    A Title-Case country/other word that starts the filepart and opens the title is really
+    part of the title, not a tag (upstream #638, #928).
+
+    It qualifies when the word is followed, before the next year/season/episode/date anchor,
+    by only separators ("Us.2019...") or by plain title text ("Au bout c'est la mer - 8x01").
+    Another property in that gap ("Au.HDTV.8x01") means the word is a genuine tag.
 
     The casing anchor is load-bearing: "Us" (Title-Case) is the title, but "US" (a real
     country tag) is kept, so "The.Office.(US).1x03" keeps country: US. An ``edition`` or a
@@ -532,18 +533,20 @@ class CountryAtTitlePosition(Rule):
                 continue
             if not all(ch in seps for ch in input_string[filepart.start : candidate.start]):
                 continue
-            year = matches.range(candidate.end, filepart.end, lambda m: not m.private and m.name == "year", 0)
-            if not year:
-                continue
-            if matches.range(
+            anchor = matches.range(
                 candidate.end,
-                year.start,
-                lambda m: not m.private and m.name in ("season", "episode", "date"),
+                filepart.end,
+                lambda m: not m.private and m.name in ("year", "season", "episode", "date"),
                 0,
-            ):
+            )
+            if not anchor:
                 continue
-            if not all(ch in seps for ch in input_string[candidate.end : year.start]):
-                continue
+            if not all(ch in seps for ch in input_string[candidate.end : anchor.start]):
+                # Plain title text between the leading word and the anchor means the word
+                # opens that title ("Au bout c'est la mer - 8x01"). Another property in the
+                # gap ("Au.HDTV.8x01") means the word is a real tag, not the title.
+                if matches.range(candidate.end, anchor.start, lambda m: not m.private and m.value is not None, 0):
+                    continue
             to_remove.append(candidate)
         return to_remove
 
@@ -562,12 +565,18 @@ class TitleWordAtTitlePosition(Rule):
     marker, so a ``title-word`` before the anchor cannot be the property regardless of case
     ("opus", "Opus" or "OPUS" all read as the title here). A spelling that appears after the
     anchor, among the other tags, stays the property.
+
+    A value glued to another property (only separators between them) continues that tag run
+    rather than the title, so it stays the property even before the anchor: the "2.0" of
+    ``Movie.AAC2.0.2008`` is the channel layout of the AAC codec, while the bare "2.0" of
+    ``M3GAN.2.0.2025`` is the title's sequel number (#963).
     """
 
     priority = 64
     consequence = RemoveMatch
 
     def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        input_string = matches.input_string or ""
         to_remove: list[Match] = []
         for candidate in matches.tagged("title-word"):
             if candidate.private:
@@ -582,6 +591,13 @@ class TitleWordAtTitlePosition(Rule):
                 0,
             )
             if not anchor or candidate.start >= anchor.start:
+                continue
+            previous = matches.previous(candidate, lambda m: not m.private and not m.tagged("title-word"), 0)
+            if (
+                previous
+                and previous.end >= filepart.start
+                and all(ch in seps for ch in input_string[previous.end : candidate.start])
+            ):
                 continue
             to_remove.append(candidate)
         return to_remove

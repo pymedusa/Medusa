@@ -2,6 +2,7 @@
 """Tests for TVDB website show search."""
 from __future__ import unicode_literals
 
+from medusa.classes import AllShowsListUI
 from medusa.indexers.exceptions import IndexerUnavailable
 from medusa.indexers.tvdbv2.api import TVDB_WEB_SEARCH_URL, TVDBv2
 from medusa.session.core import IndexerSession
@@ -55,6 +56,32 @@ def test_search_uses_website_endpoint_and_maps_results(requests_mock):
         }],
     } == request.json()
     assert 'Authorization' not in request.headers
+
+
+def test_picker_matches_each_series_and_its_own_aliases(requests_mock):
+    """Keep transliterated titles and aliases without carrying matches across results."""
+    mock_web_search(requests_mock, [
+        {'id': 123, 'name': 'Fizruk', 'year': 2014},
+        {'id': 456, 'name': 'Other Show'},
+        {'id': 789, 'name': 'Physical Education', 'aliases': ['PE', 'Физрук']},
+        {'id': 123, 'name': 'Физрук'},
+    ])
+    indexer = create_indexer(custom_ui=AllShowsListUI)
+
+    assert indexer['Физрук'] == [
+        {'id': 123, 'seriesname': 'Fizruk', 'firstaired': '2014'},
+        {'id': 789, 'seriesname': 'Physical Education', 'aliases': 'PE|Физрук', 'firstaired': '1900-01-01'},
+    ]
+    assert indexer['Unrelated'] == []
+
+
+@pytest.mark.parametrize('query', ['123', 'tt0123456'])
+def test_picker_keeps_id_search_results(requests_mock, query):
+    """An ID lookup does not need to match the display title."""
+    mock_web_search(requests_mock, [{'id': 123, 'name': 'Fizruk', 'year': 2014}])
+    indexer = create_indexer(custom_ui=AllShowsListUI)
+
+    assert indexer[query] == [{'id': 123, 'seriesname': 'Fizruk', 'firstaired': '2014'}]
 
 
 def test_search_uses_requested_language(requests_mock):
