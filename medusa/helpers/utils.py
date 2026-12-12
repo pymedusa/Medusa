@@ -38,6 +38,24 @@ def normalize_title(title):
     return ' '.join(str(title or '').split()).casefold()
 
 
+def search_result_titles(result):
+    """Return normalized titles and aliases from one indexer search result."""
+    titles = set()
+    for key in ('seriesname', 'name', 'title', 'aliasnames', 'aliases'):
+        value = result.get(key)
+        if not value:
+            continue
+        if isinstance(value, dict):
+            values = value.values()
+        elif isinstance(value, (list, tuple, set)):
+            values = value
+        else:
+            values = str(value).split('|')
+
+        titles.update(normalize_title(title) for title in values if title)
+    return titles
+
+
 def split_and_strip(value, sep=','):
     """Split a value based on the passed separator, and remove whitespace for each individual value."""
     return [_.strip() for _ in value.split(sep) if value != ''] if isinstance(value, string_types) else value

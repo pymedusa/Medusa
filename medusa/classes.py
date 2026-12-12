@@ -31,6 +31,7 @@ from medusa.common import (
     SEASON_RESULT,
 )
 from medusa.helper.common import sanitize_filename
+from medusa.helpers.utils import normalize_title, search_result_titles
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.search import SearchType
 
@@ -354,69 +355,39 @@ class TorrentSearchResult(SearchResult):
 
 
 class AllShowsListUI(object):  # pylint: disable=too-few-public-methods
-    """This class is for indexer api.
-
-    Instead of prompting with a UI to pick the desired result out of a
-    list of shows it tries to be smart about it based on what shows
-    are in the application.
-    """
+    """Select the series shown in the API search results."""
 
     def __init__(self, config, log=None):
         self.config = config
         self.log = log
 
     def select_series(self, all_series):
-        from medusa.helper.common import dateFormat
+        """Keep the first matching result for each series ID."""
+        search_term = normalize_title(self.config.get('searchterm'))
+        if not search_term or not all_series:
+            return []
 
-        search_results = []
-        series_names = []
+        terms = set()
+        if not (search_term.isdigit() or search_term.startswith('tt')):
+            term = sanitize_filename(search_term)
+            if not term:
+                return []
+            # A Cyrillic query such as Физрук can match the Latin title Fizruk.
+            terms = {term, trans(term)} - {''}
 
-        def searchterm_in_result(search_term, search_result):
-            norm_search_term = sanitize_filename(search_term.lower())
-            norm_result = sanitize_filename(search_result.lower())
-
-            if norm_search_term in norm_result:
-                return True
-
-            # translates national characters into similar sounding latin characters
-            # For ex. Физрук -> Fizruk
-            search_term_alpha = trans(self.config['searchterm'])
-
-            if search_term_alpha != search_term and search_term_alpha in norm_result:
-                return True
-
-            return False
-
-        # get all available shows
-        if all_series:
-            if 'searchterm' in self.config:
-                search_term = self.config['searchterm']
-                # try to pick a show that's in my show list
-                for cur_show in all_series:
-                    if [result for result in search_results if str(cur_show['id']) == str(result['id'])]:
-                        continue
-
-                    if 'seriesname' in cur_show:
-                        series_names.append(cur_show['seriesname'])
-                    if 'aliases' in cur_show:
-                        series_names.extend(cur_show['aliases'].split('|'))
-
-                    if search_term.isdigit():
-                        series_names.append(search_term)
-
-                    if search_term.startswith('tt'):
-                        series_names.append(search_term)
-
-                    for name in series_names:
-                        if searchterm_in_result(search_term, name):
-                            if 'firstaired' not in cur_show:
-                                default_date = parser.parse('1900-01-01').date()
-                                cur_show['firstaired'] = default_date.strftime(dateFormat)
-
-                            if cur_show not in search_results:
-                                search_results += [cur_show]
-
-        return search_results
+        results = {}
+        for show in all_series:
+            if show.get('id') is None or not show.get('seriesname'):
+                continue
+            show_id = str(show['id'])
+            if show_id in results:
+                continue
+            if terms:
+                names = (sanitize_filename(title) for title in search_result_titles(show))
+                if not any(term in name for name in names for term in terms):
+                    continue
+            results[show_id] = {'firstaired': '1900-01-01', **show}
+        return list(results.values())
 
 
 class ShowListUI(object):  # pylint: disable=too-few-public-methods
