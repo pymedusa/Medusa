@@ -95,21 +95,20 @@ def test_empty_show_does_not_omit_other_requested_shows(season_update_api):
     assert season_update_api.get_last_updated_seasons([29713007, 123], cache=MagicMock()) == {29713007: [], 123: [1]}
 
 
-def test_imdb_checks_importable_episode_numbers(imdb_api, monkeypatch):
+def test_imdb_checks_importable_episode_numbers(imdb_api, show_update_cache, monkeypatch):
     """Unnumbered and duplicate listings cannot be imported as additional episodes."""
     episode = SimpleNamespace(season=1, episode=1, airdate=date(2026, 12, 1))
     show = MagicMock()
     show.get_all_episodes.return_value = [episode]
     monkeypatch.setattr('medusa.indexers.imdb.api.Show.find_by_id', MagicMock(return_value=show))
-    monkeypatch.setattr('medusa.indexers.imdb.api.time', lambda: 1800000000)
-    cache = MagicMock()
-    cache.get_last_update_season.return_value = 1799999999
+    monkeypatch.setattr('medusa.schedulers.show_updater.time.time', lambda: 1800000000)
+    show_update_cache.set_last_update_season(10, 123, 1)
     episodes = [{'season': 1, 'episode': 1}, {'season': 1, 'episode': 1}, {'season': 1}]
     imdb_api.imdb_api.get_title_episodes.return_value = {'seasons': [{'season': 1, 'episodes': episodes}]}
 
-    assert imdb_api.get_last_updated_seasons([123], cache=cache) == {123: []}
+    assert imdb_api.get_last_updated_seasons([123], cache=show_update_cache) == {123: []}
     episodes.append({'season': 1, 'episode': 2})
-    assert imdb_api.get_last_updated_seasons([123], cache=cache) == {123: [1]}
+    assert imdb_api.get_last_updated_seasons([123], cache=show_update_cache) == {123: [1]}
 
 
 def test_imdb_api_failure_has_show_context_without_response_body(season_update_api):

@@ -243,7 +243,6 @@ def test_tmdb_repeated_changes_do_not_trigger_full_updates(nightly_updater, monk
 def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, show_update_cache, monkeypatch, new_episode):
     """A failed job retries and a successful import immediately covers the next check."""
     updater, indexer, _, queue = nightly_updater
-    monkeypatch.setattr(imdb_api, 'time', lambda: 1800000000)
     monkeypatch.setattr(show_updater.time, 'time', lambda: 1800000000)
     show = make_show(472954)
     show.indexer = INDEXER_IMDB
@@ -278,6 +277,35 @@ def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, 
         show.get_all_episodes.return_value.append(Mock(season=1, episode=2, airdate=datetime(2026, 12, 2).date()))
     updater.run()
     assert all(item.local_only for item in queue.queue)
+
+
+def test_imdb_does_not_repeat_an_unchanged_partial_import(show_update_cache, monkeypatch):
+    """An incomplete episode can remain unimportable even after the job succeeds."""
+    now = 1800000000
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now)
+    show = make_show(472954)
+    show.indexer = INDEXER_IMDB
+    show.get_all_episodes.return_value = [Mock(season=1, episode=1, airdate=None)]
+    monkeypatch.setattr(imdb_api.Show, 'find_by_id', Mock(return_value=show))
+    client = imdb_api.Imdb(session=Session())
+    client.imdb_api = Mock()
+    episodes = [{'season': 1, 'episode': 1}, {'season': 1, 'episode': 2}]
+    client.imdb_api.get_title_episodes.return_value = {'seasons': [{'season': 1, 'episodes': episodes}]}
+
+    def check():
+        return client.get_last_updated_seasons([472954], cache=show_update_cache)
+
+    assert check() == {472954: [1]}
+    show_update_cache.finish_update(show, {1: {1: True}})
+    now += 3600
+    assert check() == {472954: []}
+    episodes.append({'season': 1, 'episode': 3})
+    assert check() == {472954: [1]}
+    assert check() == {472954: [1]}  # failed before saving
+    show_update_cache.finish_update(show, {1: {1: True}})
+    assert check() == {472954: []}
+    now += 2 * 86400
+    assert check() == {472954: [1]}
 
 
 def test_full_update_keeps_its_own_rescan(nightly_updater):

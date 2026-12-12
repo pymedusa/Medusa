@@ -219,6 +219,7 @@ class UpdateCache(db.DBConnection):
     def __init__(self):
         """Show updater update cache constructor."""
         super(UpdateCache, self).__init__('cache.db')
+        self._episode_differences = {}
 
     def get_last_indexer_update(self, indexer):
         """Get the last update timestamp from the lastUpdate table.
@@ -281,6 +282,24 @@ class UpdateCache(db.DBConnection):
             [indexer, series_id, season]
         )
         return last_season_update[0]['time'] if last_season_update else 0
+
+    def season_update_due(self, indexer, series_id, season, local, remote, interval):
+        """Check the refresh interval and allow new episode changes immediately."""
+        key = indexer, series_id, season
+        last_success = self.get_last_update_season(*key)
+        expired = last_success <= time.time() - interval
+        if remote == local:
+            self._episode_differences.pop(key, None)
+            return expired
+
+        difference = remote - local, local - remote
+        previous, before_import = self._episode_differences.get(key, (None, 0))
+        if not expired and difference == previous and last_success > before_import:
+            return False
+
+        # Until the queue saves the season, last_success stays at this value.
+        self._episode_differences[key] = difference, last_success
+        return True
 
     def set_last_update_season(self, indexer, series_id, season):
         """Set the last update timestamp from the season_updates table.

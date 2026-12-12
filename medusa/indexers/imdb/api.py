@@ -9,7 +9,6 @@ import re
 from collections import OrderedDict, defaultdict
 from datetime import datetime
 from itertools import chain
-from time import time
 from urllib.parse import urlsplit
 
 from imdbpie import ImdbAPIError, imdbpie
@@ -748,13 +747,11 @@ class Imdb(BaseIndexer):
                 remote = {ep['episode'] for ep in season['episodes'] if ep.get('season') == number and ep.get('episode')}
                 if not remote:
                     continue
-                if remote != local[number].keys():
-                    updates.add(number)
-                    continue
-
-                latest = max(filter(None, local[number].values()), default=datetime.min.date())
-                interval = self._calc_update_interval(latest, season_finished=number + 1 in season_numbers)
-                if cache.get_last_update_season(self.indexer, series_id, number) <= time() - interval:
+                known = local[number]
+                latest = max(filter(None, known.values()), default=datetime.min.date())
+                finished = number + 1 in season_numbers and remote == known.keys()
+                interval = self._calc_update_interval(latest, season_finished=finished)
+                if cache.season_update_due(self.indexer, series_id, number, known.keys(), remote, interval):
                     updates.add(number)
 
             show_season_updates[series_id] = sorted(updates)
