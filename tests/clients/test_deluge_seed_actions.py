@@ -169,3 +169,27 @@ def test_rejected_removal_returns_false_and_preserves_files(seeding, method):
     assert getattr(seeding.client, method)(seeding.info_hash) is False
     assert seeding.state.removed is False
     assert seeding.state.source.read_bytes() == b'completed download'
+
+
+@pytest.mark.parametrize('action', ['remove', 'remove_with_data'])
+def test_rejected_removal_retries_until_success(seeding, monkeypatch, action):
+    monkeypatch.setattr(app, 'TORRENT_SEED_ACTION', action)
+    seeding.state.torrent.update(ratio=1.0)
+    removal = ('core.remove_torrent', [seeding.info_hash, action == 'remove_with_data'])
+
+    seeding.state.reject_removal = True
+    seeding.worker._check_torrent_ratio(seeding.client)
+    assert seeding.state.requests == [removal]
+    assert seeding.state.removed is False
+    assert seeding.state.source.read_bytes() == b'completed download'
+    assert seeding.status() == seeding.initial_status
+
+    seeding.state.reject_removal = False
+    seeding.worker._check_torrent_ratio(seeding.client)
+    assert seeding.state.requests == [removal, removal]
+    assert seeding.state.removed is True
+    assert seeding.state.source.exists() is (action == 'remove')
+    assert seeding.status() == ClientStatus(status_string='SeededAction').status
+
+    seeding.worker._check_torrent_ratio(seeding.client)
+    assert seeding.state.requests == [removal, removal]
