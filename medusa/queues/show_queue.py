@@ -20,6 +20,7 @@ from __future__ import unicode_literals
 import logging
 import traceback
 from builtins import object
+from datetime import date
 from json.decoder import JSONDecodeError
 
 from imdbpie.exceptions import ImdbAPIError
@@ -114,17 +115,20 @@ class ShowQueue(generic_queue.GenericQueue):
         generic_queue.GenericQueue.__init__(self)
         self.queue_name = 'SHOWQUEUE'
 
-    def _isInQueue(self, show, actions):
-        if not show:
-            return False
+    @staticmethod
+    def _matches_show(item, show):
+        return (item.show is not None and item.show.indexer == show.indexer
+                and item.show.series_id == show.series_id)
 
-        return show.series_id in [x.show.series_id if x.show else 0 for x in self.queue if x.action_id in actions]
+    def _isInQueue(self, show, actions):
+        return show is not None and any(item.action_id in actions and self._matches_show(item, show) for item in self.queue)
 
     def _isBeingSomethinged(self, show, actions):
-        return self.current_item is not None and show == self.current_item.show and self.current_item.action_id in actions
+        item = self.current_item
+        return show is not None and item is not None and item.action_id in actions and self._matches_show(item, show)
 
     def isInUpdateQueue(self, show):
-        return self._isInQueue(show, (ShowQueueActions.UPDATE,))
+        return self._isInQueue(show, (ShowQueueActions.UPDATE, ShowQueueActions.SEASON_UPDATE))
 
     def isInRefreshQueue(self, show):
         return self._isInQueue(show, (ShowQueueActions.REFRESH,))
@@ -142,7 +146,7 @@ class ShowQueue(generic_queue.GenericQueue):
         return self._isBeingSomethinged(show, (ShowQueueActions.ADD,))
 
     def isBeingUpdated(self, show):
-        return self._isBeingSomethinged(show, (ShowQueueActions.UPDATE,))
+        return self._isBeingSomethinged(show, (ShowQueueActions.UPDATE, ShowQueueActions.SEASON_UPDATE))
 
     def isBeingRefreshed(self, show):
         return self._isBeingSomethinged(show, (ShowQueueActions.REFRESH,))
@@ -175,7 +179,7 @@ class ShowQueue(generic_queue.GenericQueue):
 
     loadingShowList = property(_getLoadingShowList)
 
-    def updateShow(self, show, season=None):
+    def updateShow(self, show, season=None, update_cache=None):
 
         if self.isBeingAdded(show):
             raise CantUpdateShowException(
@@ -198,7 +202,10 @@ class ShowQueue(generic_queue.GenericQueue):
                 (show.indexer, show.series_id),
             )
 
-        queue_item_update_show = QueueItemUpdate(show) if season is None else QueueItemSeasonUpdate(show, season)
+        if season is None:
+            queue_item_update_show = QueueItemUpdate(show, update_cache)
+        else:
+            queue_item_update_show = QueueItemSeasonUpdate(show, season, update_cache)
 
         self.add_item(queue_item_update_show)
 
@@ -228,7 +235,7 @@ class ShowQueue(generic_queue.GenericQueue):
         if not local_only:
             with self.lock:
                 for item in self.queue:
-                    if item.action_id == ShowQueueActions.REFRESH and item.show == show:
+                    if item.action_id == ShowQueueActions.REFRESH and self._matches_show(item, show):
                         item.local_only = False
                         item.force = item.force or force
                         item.priority = generic_queue.QueuePriorities.HIGH
@@ -819,17 +826,14 @@ class QueueItemRefresh(ShowQueueItem):
         """Run QueueItemRefresh queue item."""
         ShowQueueItem.run(self)
 
-        log.info(
-            '{id}: Performing rescan on {show}',
-            {'id': self.show.series_id, 'show': self.show.name}
-        )
         ws.Message('QueueItemShow', self.to_json).push()
 
         try:
             if self.local_only:
                 self.success = self.show.reconcile_local_files() is not False
             else:
-                self.show.refresh_dir()
+                log.info('{id}: Performing rescan on {show}', {'id': self.show.series_id, 'show': self.show.name})
+                scanned = self.show.refresh_dir()
                 if self.force:
                     self.show.update_metadata()
                 self.show.write_metadata()
@@ -837,7 +841,10 @@ class QueueItemRefresh(ShowQueueItem):
 
                 # Load XEM data to DB for show only during a full rescan.
                 scene_numbering.xem_refresh(self.show, force=True)
-                self.success = True
+                self.success = scanned is not False
+
+            if self.success:
+                self.show.last_file_check = date.today()
         except IndexerException as error:
             log.warning(
                 '{id}: Unable to contact {indexer}. Aborting: {error_msg}',
@@ -923,13 +930,14 @@ class QueueItemSubtitle(ShowQueueItem):
 
 
 class QueueItemUpdate(ShowQueueItem):
-    def __init__(self, show):
+    def __init__(self, show, update_cache=None):
         """Use QueueItem to perform full show updates.
 
         :param show: Show object to update.
         """
         ShowQueueItem.__init__(self, ShowQueueActions.UPDATE, show)
         self.priority = generic_queue.QueuePriorities.HIGH
+        self.update_cache = update_cache
 
     def run(self):
 
@@ -1076,6 +1084,9 @@ class QueueItemUpdate(ShowQueueItem):
                 {'id': self.show.series_id, 'error_msg': error}
             )
             log.error(traceback.format_exc())
+        else:
+            if self.update_cache is not None and episodes_from_indexer is not None:
+                self.update_cache.finish_update(self.show, episodes_from_indexer)
 
         # Replace the images in cache
         log.info(
@@ -1096,7 +1107,7 @@ class QueueItemUpdate(ShowQueueItem):
 
 
 class QueueItemSeasonUpdate(ShowQueueItem):
-    def __init__(self, show, season):
+    def __init__(self, show, season, update_cache=None):
         """Use QueueItem to partly show updates based on season.
 
         :param show: Show object to update.
@@ -1105,6 +1116,7 @@ class QueueItemSeasonUpdate(ShowQueueItem):
         ShowQueueItem.__init__(self, ShowQueueActions.SEASON_UPDATE, show)
         self.priority = generic_queue.QueuePriorities.HIGH
         self.seasons = [season] if not isinstance(season, list) else season
+        self.update_cache = update_cache
 
     def run(self):
 
@@ -1243,6 +1255,9 @@ class QueueItemSeasonUpdate(ShowQueueItem):
                 {'id': self.show.series_id, 'error_msg': error}
             )
             log.error(traceback.format_exc())
+        else:
+            if self.update_cache is not None and episodes_from_indexer is not None:
+                self.update_cache.finish_update(self.show, episodes_from_indexer)
 
         log.info(
             '{id}: Finished update of {show}',

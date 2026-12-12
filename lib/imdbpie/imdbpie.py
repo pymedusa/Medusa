@@ -1,24 +1,23 @@
 # -*- coding: utf-8 -*-
 from __future__ import absolute_import, unicode_literals
 
+import copy
 import re
 import json
+import time
 from datetime import date
 import tempfile
 import logging
 
-from trans import trans
 import requests
-from six import text_type
-from six.moves import http_client as httplib
-from six.moves.urllib.parse import urlencode, urljoin, quote
+from urllib.parse import urlencode, urljoin, quote
+from http import client as httplib
 
 from .constants import BASE_URI, SEARCH_BASE_URI
 from .auth import Auth
 from .exceptions import ImdbAPIError
 
 logger = logging.getLogger(__name__)
-
 
 # client method name -> api path
 _SIMPLE_GET_ENDPOINTS = {
@@ -46,18 +45,42 @@ _SIMPLE_GET_ENDPOINTS = {
     'get_title_awards': '/title/{imdb_id}/awards',
     'get_title_ratings': '/title/{imdb_id}/ratings',
     'get_title_credits': '/title/{imdb_id}/fullcredits',
+    'get_title_keywords': '/title/{imdb_id}/keywords',
+    'get_title_certificates': '/title/{imdb_id}/certificates',
+    'get_title_business': '/title/{imdb_id}/business',
+    'get_title_watch_options': '/title/{imdb_id}/watchoptions',
+    'get_title_principals': '/title/{imdb_id}/principals',
+    'get_title_filming_locations': '/title/{imdb_id}/filminglocations',
+    'get_title_crazy_credits': '/title/{imdb_id}/crazycredits',
     'get_name': '/name/{imdb_id}/fulldetails',
     'get_name_filmography': '/name/{imdb_id}/filmography',
+    'get_name_known_for': '/name/{imdb_id}/knownfor',
+    'get_name_awards': '/name/{imdb_id}/awards',
+    'get_name_bio': '/name/{imdb_id}/bio',
+    'get_name_trivia': '/name/{imdb_id}/trivia',
+    'get_name_quotes': '/name/{imdb_id}/quotes',
+    'get_name_news': '/name/{imdb_id}/news',
 }
 
 
 class Imdb(Auth):
-    def __init__(self, locale=None, exclude_episodes=False, session=None):
+    CACHE_MAX_ENTRIES = 128
+
+    def __init__(
+        self,
+        locale=None,
+        exclude_episodes=False,
+        session=None,
+        cache_ttl=300,
+    ):
+        super().__init__()
         self.locale = locale or 'en_US'
         self.region = self.locale.split('_')[-1].upper()
         self.exclude_episodes = exclude_episodes
         self.session = session or requests.Session()
         self._cachedir = tempfile.gettempdir()
+        self.cache_ttl = cache_ttl
+        self._resource_cache = {}
 
     def __getattr__(self, name):
         if name in _SIMPLE_GET_ENDPOINTS:
@@ -74,9 +97,10 @@ class Imdb(Auth):
     def get_title(self, imdb_id):
         logger.info('called get_title %s', imdb_id)
         self.validate_imdb_id(imdb_id)
+        # redirection check using API response
         self._redirection_title_check(imdb_id)
         try:
-            resource = self._get_resource(
+            resource = self._get_resource_cached(
                 '/title/{0}/auxiliary'.format(imdb_id)
             )
         except LookupError:
@@ -92,23 +116,27 @@ class Imdb(Auth):
             )
         return resource
 
+    def _fetch_title_auxiliary(self, imdb_id):
+        path = '/template/imdb-ios-writable/title-auxiliary-v31.jstl/render'
+        return self._get_cached(
+            url=urljoin(BASE_URI, path),
+            params={
+                'inlineBannerAdWeblabOn': 'false',
+                'minwidth': '320',
+                'osVersion': '11.3.0',
+                'region': self.region,
+                'tconst': imdb_id,
+                'today': date.today().strftime('%Y-%m-%d'),
+            },
+        )
+
     def get_title_auxiliary(self, imdb_id):
         logger.info('called get_title_auxiliary %s', imdb_id)
         self.validate_imdb_id(imdb_id)
+        # redirection check using API response
         self._redirection_title_check(imdb_id)
-        path = '/template/imdb-ios-writable/title-auxiliary-v31.jstl/render'
         try:
-            resource = self._get(
-                url=urljoin(BASE_URI, path),
-                params={
-                    'inlineBannerAdWeblabOn': 'false',
-                    'minwidth': '320',
-                    'osVersion': '11.3.0',
-                    'region': self.region,
-                    'tconst': imdb_id,
-                    'today': date.today().strftime('%Y-%m-%d'),
-                },
-            )
+            resource = self._fetch_title_auxiliary(imdb_id)
         except LookupError:
             self._title_not_found()
 
@@ -121,6 +149,21 @@ class Imdb(Auth):
                 '"exclude_episodes" is set to true'
             )
         return resource
+
+    def iter_title_names(self, imdb_id):
+        """Yield IMDb titles, fetching the full alias list only if needed."""
+        info = self.get_title_auxiliary(imdb_id)
+        for key in ('title', 'originalTitle'):
+            if info.get(key):
+                yield info[key]
+
+        sample = info.get('alternateTitlesSample') or ()
+        yield from sample
+        if len(sample) < (info.get('alternateTitlesCount') or 0):
+            versions = self.get_title_versions(imdb_id)
+            for alias in versions.get('alternateTitles') or ():
+                if alias.get('title'):
+                    yield alias['title']
 
     def _simple_get_method(self, method, path):
         """Return client method generated from ``_SIMPLE_GET_ENDPOINTS``."""
@@ -135,38 +178,29 @@ class Imdb(Auth):
 
     def title_exists(self, imdb_id):
         self.validate_imdb_id(imdb_id)
-        page_url = 'https://www.imdb.com/title/{0}/'.format(imdb_id)
-
-        response = self.session.get(
-            page_url,
-            allow_redirects=False,
-            headers={'User-Agent': 'Mozilla/5.0'},
-        )
-        if response.status_code == httplib.OK:
+        try:
+            self._get_resource('/title/{0}/auxiliary'.format(imdb_id))
             return True
-        elif response.status_code == httplib.NOT_FOUND:
+        except LookupError:
             return False
-        elif response.status_code == httplib.MOVED_PERMANENTLY:
-            # redirection result
-            return False
-        else:
-            response.raise_for_status()
 
     def _suggest_search(self, query):
-        # translates national characters into similar sounding latin characters
-        cleaned_query = trans(query)
-        query_encoded = quote(cleaned_query)
-        first_alphanum_char = self._query_first_alpha_num(cleaned_query)
-        path = '/suggests/{0}/{1}.json'.format(
-            first_alphanum_char, query_encoded
+        if not any(char.isalnum() for char in query):
+            return {'d': []}
+
+        # Public suggestions accept Unicode and do not need API credentials.
+        query = re.sub(r'\W+', '+', query).strip('+')
+        path = '/suggestion/x/{0}.json'.format(quote(query, safe=''))
+        response = self.session.get(
+            urljoin(SEARCH_BASE_URI, path),
+            headers={'Accept-Language': self.locale},
+            timeout=30,
         )
-        url = urljoin(SEARCH_BASE_URI, path)
-        search_results = self._get(url=url, query=query_encoded)
-        return search_results
+        response.raise_for_status()
+        return response.json()
 
     def search_for_name(self, name):
         logger.info('called search_for_name %s', name)
-        name = re.sub(r'\W+', '+', name).strip('+')
         search_results = self._suggest_search(name)
         results = []
         for result in search_results.get('d', ()):
@@ -182,7 +216,6 @@ class Imdb(Auth):
 
     def search_for_title(self, title):
         logger.info('called search_for_title %s', title)
-        title = re.sub(r'\W+', '+', title).strip('+')
         search_results = self._suggest_search(title)
         results = []
         for result in search_results.get('d', ()):
@@ -191,7 +224,7 @@ class Imdb(Auth):
                 continue
             result_item = {
                 'title': result['l'],
-                'year': text_type(result['y']) if result.get('y') else None,
+                'year': str(result['y']) if result.get('y') else None,
                 'imdb_id': result['id'],
                 'type': result.get('q'),
             }
@@ -266,12 +299,8 @@ class Imdb(Auth):
         )
 
     @staticmethod
-    def _parse_dirty_json(data, query=None):
-        if query is None:
-            match_json_within_dirty_json = r'imdb\$.+\({1}(.+)\){1}'
-        else:
-            # No need to unquote as the json is containing quoted query
-            match_json_within_dirty_json = r'imdb\${}\((.+)\)'.format(query)
+    def _parse_dirty_json(data):
+        match_json_within_dirty_json = r'imdb\$.+\((.+)\)'
         data_clean = re.match(
             match_json_within_dirty_json, data, re.IGNORECASE
         ).groups()[0]
@@ -279,7 +308,7 @@ class Imdb(Auth):
 
     @staticmethod
     def validate_imdb_id(imdb_id):
-        match_id = r'[a-zA-Z]{2}[0-9]{7}'
+        match_id = r'[a-zA-Z]{2}[0-9]{7,8}'
         try:
             re.match(match_id, imdb_id, re.IGNORECASE).group()
         except (AttributeError, TypeError):
@@ -302,7 +331,43 @@ class Imdb(Auth):
         url = urljoin(BASE_URI, path)
         return self._get(url=url)['resource']
 
-    def _get(self, url, query=None, params=None):
+    def _get_resource_cached(self, path):
+        url = urljoin(BASE_URI, path)
+        return self._get_cached(url=url)['resource']
+
+    def clear_cache(self):
+        """Drop resources cached by this client instance."""
+        self._resource_cache.clear()
+
+    def _evict_cache(self, now):
+        for key, (expires_at, _) in list(self._resource_cache.items()):
+            if expires_at <= now:
+                del self._resource_cache[key]
+        while len(self._resource_cache) >= self.CACHE_MAX_ENTRIES:
+            oldest = next(iter(self._resource_cache))
+            del self._resource_cache[oldest]
+
+    def _get_cached(self, url, params=None):
+        """``_get`` with a ``cache_ttl`` second memory cache."""
+        if not self.cache_ttl:
+            return self._get(url=url, params=params)
+        key = (url, tuple(sorted((params or {}).items())))
+        cached = self._resource_cache.get(key)
+        now = time.monotonic()
+        if cached is not None and cached[0] > now:
+            # Hand out a copy so callers cannot mutate the cached payload.
+            return copy.deepcopy(cached[1])
+        resource = self._get(url=url, params=params)
+        if resource is not None:
+            # Do not cache error responses, they clear up on the next call.
+            self._evict_cache(now)
+            self._resource_cache[key] = (
+                now + self.cache_ttl,
+                copy.deepcopy(resource),
+            )
+        return resource
+
+    def _get(self, url, params=None):
         headers = {'Accept-Language': self.locale}
         if params:
             full_url = '{0}?{1}'.format(url, urlencode(params))
@@ -320,7 +385,7 @@ class Imdb(Auth):
         try:
             resp_dict = json.loads(resp_data)
         except ValueError:
-            resp_dict = self._parse_dirty_json(data=resp_data, query=query)
+            resp_dict = self._parse_dirty_json(data=resp_data)
 
         if resp_dict.get('error'):
             return None
@@ -334,22 +399,34 @@ class Imdb(Auth):
 
     def is_redirection_title(self, imdb_id):
         self.validate_imdb_id(imdb_id)
-        page_url = 'https://www.imdb.com/title/{0}/'.format(imdb_id)
-        response = self.session.get(page_url, allow_redirects=False)
-        if response.status_code == httplib.MOVED_PERMANENTLY:
-            return True
-        else:
+        try:
+            if imdb_id.startswith('nm'):
+                resource = self._get_resource_cached(
+                    '/name/{0}/fulldetails'.format(imdb_id)
+                )
+                returned_id = resource['base'].get('id', '')
+                if returned_id:
+                    match = re.search(r'nm\d{7,8}', returned_id)
+                    if match:
+                        actual_id = match.group()
+                        # If the returned ID differs, it's a redirection
+                        return actual_id != imdb_id
+            else:
+                resource = self._fetch_title_auxiliary(imdb_id)
+                returned_id = resource.get('id', '')
+                if returned_id:
+                    match = re.search(r'tt\d{7,8}', returned_id)
+                    if match:
+                        actual_id = match.group()
+                        # If the returned ID differs, it's a redirection
+                        return actual_id != imdb_id
+            return False
+        except LookupError:
+            # If ID doesn't exist at all, it's not a redirection
             return False
 
-    def _query_first_alpha_num(self, query):
-        for char in query.lower():
-            if char.isalnum():
-                return char
-        raise ValueError(
-            'invalid query, does not contain any alphanumeric characters'
-        )
-
-    def _title_not_found(self, msg=''):
+    @staticmethod
+    def _title_not_found(msg=''):
         if msg:
             msg = ' {0}'.format(msg)
         raise LookupError('Title not found.{0}'.format(msg))

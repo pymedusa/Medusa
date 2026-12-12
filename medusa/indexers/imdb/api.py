@@ -6,15 +6,14 @@ from __future__ import unicode_literals
 import locale
 import logging
 import re
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from datetime import datetime
 from itertools import chain
-from time import time
 from urllib.parse import urlsplit
 
-from imdbpie import imdbpie
+from imdbpie import ImdbAPIError
 
-from medusa import app
+from medusa import app, imdb
 from medusa.indexers.base import (Actor, Actors, BaseIndexer)
 from medusa.indexers.exceptions import (
     IndexerError, IndexerShowIncomplete, IndexerShowNotFound, IndexerUnavailable
@@ -117,9 +116,10 @@ class Imdb(BaseIndexer):
 
         self.indexer = 10
 
-        # Initiate the imdbpie API
-        self.imdb_api = imdbpie.Imdb(session=self.config['session'])
+        self.imdb_api = imdb.Imdb(session=self.config['session'])
 
+        # IMDb can match a localized title but only return its English display title.
+        self.config['filter_by_title'] = False
         self.config['artwork_prefix'] = '{base_url}{image_size}{file_path}'
 
         # An api to indexer series/episode object mapping
@@ -202,14 +202,9 @@ class Imdb(BaseIndexer):
         return parsed_response if len(parsed_response) != 1 else parsed_response[0]
 
     def _show_search(self, series):
-        """
-        Use the Imdb API to search for a show.
-
-        :param series: The series name that's searched for as a string
-        :return: A list of Show objects.series_map
-        """
+        """Search IMDb for series suggestions."""
         try:
-            results = self.imdb_api.search_for_title(series)
+            return self.imdb_api.search_for_series(series)
         except LookupError as error:
             raise IndexerShowNotFound('Could not get any results searching for {series} using indexer Imdb. Cause: {cause!r}'.format(
                 series=series, cause=error
@@ -218,11 +213,6 @@ class Imdb(BaseIndexer):
             raise IndexerUnavailable('Could not get any results searching for {series} using indexer Imdb. Cause: {cause!r}'.format(
                 series=series, cause=error
             ))
-
-        if results:
-            return results
-        else:
-            return None
 
     def search(self, series):
         """Search imdb.com for the series name.
@@ -314,6 +304,19 @@ class Imdb(BaseIndexer):
 
         return OrderedDict({'series': mapped_results})
 
+    def _episode_seasons(self, imdb_id):
+        """Read the season list shared by the updater and episode importer."""
+        try:
+            results = self.imdb_api.get_title_episodes(imdb_id)
+        except LookupError as error:
+            raise IndexerShowIncomplete('IMDb has no episode listing for {0}'.format(imdb_id)) from error
+        except (AttributeError, ImdbAPIError, RequestException) as error:
+            raise IndexerUnavailable('Could not get IMDb episodes for {0}'.format(imdb_id)) from error
+
+        if not isinstance(results, dict) or not isinstance(results.get('seasons'), list):
+            raise IndexerUnavailable('IMDb returned invalid season data for {0}'.format(imdb_id))
+        return results['seasons']
+
     def _get_episodes(self, imdb_id, detailed=True, aired_season=None, *args, **kwargs):  # pylint: disable=unused-argument
         """Get all the episodes for a show by imdb id.
 
@@ -329,24 +332,12 @@ class Imdb(BaseIndexer):
         series_id = imdb_id
         imdb_id = ImdbIdentifier(imdb_id).imdb_id
 
-        try:
-            # results = self.imdb_api.get_title_episodes(imdb_id)
-            results = self.imdb_api.get_title_episodes(ImdbIdentifier(imdb_id).imdb_id)
-        except LookupError as error:
-            raise IndexerShowIncomplete(
-                'Show episode search exception, '
-                'could not get any episodes. Exception: {e!r}'.format(
-                    e=error
-                )
-            )
-        except (AttributeError, RequestException) as error:
-            raise IndexerUnavailable('Error connecting to Imdb api. Caused by: {0!r}'.format(error))
-
-        if not results or not results.get('seasons'):
+        seasons = self._episode_seasons(imdb_id)
+        if not seasons:
             return False
 
         absolute_number_counter = 1
-        for season in results.get('seasons'):
+        for season in seasons:
             if aired_season and season.get('season') not in aired_season:
                 continue
 
@@ -725,89 +716,34 @@ class Imdb(BaseIndexer):
 
         return max(minimum_interval, interval)
 
-    # Public methods, usable separate from the default api's interface api['show_id']
     def get_last_updated_seasons(self, show_list=None, cache=None, *args, **kwargs):
-        """Return updated seasons for shows passed, using the from_time.
-
-        :param show_list[int]: The list of shows, where seasons updates are retrieved for.
-        :param from_time[int]: epoch timestamp, with the start date/time
-        :param weeks: number of weeks to get updates for.
-        """
+        """Check for new episode numbers and seasons due for a periodic refresh."""
         show_season_updates = {}
-
-        # we don't have a single api call tha we can run to check if an update is required.
-        # So we'll have to check what's there in the library, and decide based on the last episode's date, if a
-        # season update is needed.
-
         for series_id in show_list:
-            series_obj = Show.find_by_id(app.showList, self.indexer, series_id)
-            all_episodes_local = series_obj.get_all_episodes()
+            seasons = self._episode_seasons(ImdbIdentifier(series_id).imdb_id)
+            series = Show.find_by_id(app.showList, self.indexer, series_id)
+            local = defaultdict(dict)
+            for episode in series.get_all_episodes():
+                if episode.episode:
+                    local[episode.season][episode.episode] = episode.airdate
 
-            total_updates = []
-            results = None
-            # A small api call to get the amount of known seasons
-            try:
-                results = self.imdb_api.get_title_episodes(ImdbIdentifier(series_id).imdb_id)
-            except LookupError as error:
-                raise IndexerShowIncomplete(
-                    'Show episode search exception, '
-                    'could not get any episodes. Exception: {error!r}'.format(
-                        error=error
-                    )
-                )
-            except (AttributeError, RequestException) as error:
-                raise IndexerUnavailable('Error connecting to Imdb api. Caused by: {0!r}'.format(error))
-
-            if not isinstance(results, dict) or not isinstance(results.get('seasons'), list):
-                raise IndexerUnavailable('IMDb returned invalid season data for {0}'.format(ImdbIdentifier(series_id).imdb_id))
-
-            # Get all the seasons
-
-            # Loop through seasons
-            for season in results['seasons']:
-                season_number = season.get('season')
-
-                # Imdb api gives back a season without the 'season' key. This season has special episodes.
-                # Dont know what this is, but skipping it.
-                if not season_number:
+            season_numbers = {season.get('season') for season in seasons}
+            updates = set()
+            for season in seasons:
+                number = season.get('season')
+                if not number:
                     continue
 
-                # Check if the season is already known in our local db.
-                local_season_episodes = [ep for ep in all_episodes_local if ep.season == season_number]
-                remote_season_episodes = season['episodes']
-                if not local_season_episodes or len(remote_season_episodes) != len(local_season_episodes):
-                    total_updates.append(season_number)
-                    log.debug('{series}: Season {season} seems to be a new season. Adding it.',
-                              {'series': series_obj.name, 'season': season_number})
+                # Unnumbered entries cannot be imported, and duplicates share one episode record.
+                remote = {ep['episode'] for ep in season['episodes'] if ep.get('season') == number and ep.get('episode')}
+                if not remote:
                     continue
+                known = local[number]
+                latest = max(filter(None, known.values()), default=datetime.min.date())
+                finished = number + 1 in season_numbers and remote == known.keys()
+                interval = self._calc_update_interval(latest, season_finished=finished)
+                if cache.season_update_due(self.indexer, series_id, number, known.keys(), remote, interval):
+                    updates.add(number)
 
-                # Per season, get latest episode airdate
-                sorted_episodes = sorted(local_season_episodes, key=lambda x: x.airdate)
-                # date_season_start = sorted_episodes[0].airdate
-                date_season_last = sorted_episodes[-1].airdate
-
-                # Get date for last updated, from the cache object.
-
-                # Calculate update interval for the season
-                update_interval = self._calc_update_interval(
-                    # date_season_start,
-                    date_season_last,
-                    season_finished=bool([s for s in results['seasons'] if s.get('season') == season_number + 1])
-                )
-
-                last_update = cache.get_last_update_season(self.indexer, series_id, season_number)
-                if last_update < time() - update_interval:
-                    # This season should be updated.
-                    total_updates.append(season_number)
-
-                    # Update last_update for this season.
-                    cache.set_last_update_season(self.indexer, series_id, season_number)
-                else:
-                    log.debug(
-                        '{series}: Season {season} seems to have been recently updated. Not scheduling a new refresh',
-                        {'series': series_obj.name, 'season': season_number}
-                    )
-
-            show_season_updates[series_id] = list(set(total_updates))
-
+            show_season_updates[series_id] = sorted(updates)
         return show_season_updates

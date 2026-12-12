@@ -3,6 +3,7 @@
 import datetime
 from types import SimpleNamespace
 
+from medusa import app
 from medusa.schedulers import scheduler, utils
 
 from mock.mock import Mock
@@ -32,6 +33,20 @@ def test_time_left(clock, alive, start, last_hour, seconds, monkeypatch):
     worker.lastRun = clock.replace(hour=last_hour)
     monkeypatch.setattr(worker, 'is_alive', lambda: alive)
     assert worker.timeLeft().total_seconds() == seconds
+
+
+def test_recommendation_hour_does_not_reschedule_library_updates(monkeypatch):
+    """Changing recommendations must not trigger a second library update today."""
+    library = scheduler.Scheduler(Mock(), start_time=datetime.time(11))
+    recommendations = scheduler.Scheduler(Mock(), start_time=datetime.time(9))
+    monkeypatch.setattr(app, 'show_update_scheduler', library)
+    monkeypatch.setattr(app, 'recommended_show_update_scheduler', recommendations)
+    monkeypatch.setattr(app, '_RECOMMENDED_SHOW_UPDATE_HOUR', 9)
+
+    app.RECOMMENDED_SHOW_UPDATE_HOUR = 12
+
+    assert library.start_time == datetime.time(11)
+    assert recommendations.start_time == datetime.time(12)
 
 
 @pytest.mark.parametrize('active', [False, True])
