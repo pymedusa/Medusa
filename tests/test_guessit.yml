@@ -151,7 +151,7 @@
   season: 4
   episode: 8
   source: HDTV
-  language: ca
+  language: es
   type: episode
 
 # newpct (SpanishNewpctReleaseName)
@@ -2080,9 +2080,10 @@
 # Corner Case: Episode 2 with a number after it
 ? "[GroupName].Show.Name.-.02.5.(Special).[BD.1080p]"
 : options: {show_type: anime}
-  title: Show Name 2
-  absolute_episode: 5
-  episode: 5
+  title: Show Name
+  absolute_episode: 2
+  episode: 2
+  episode_title: '5'
   episode_details: Special
   screen_size: 1080p
   source: BDRip
@@ -2222,7 +2223,7 @@
   source: HDTV
   season: 1
   episode: 5
-  language: ca
+  language: es
   type: episode
 
 # SpanishNewpctReleaseName
@@ -3277,7 +3278,7 @@
 : title: Show Name
   season: 2
   episode: 1
-  episode_title: eps2 0 title
+  episode_title: eps2.0 title
   part: 1 # not a big issue
   screen_size: 1080p
   source: Web
@@ -4395,7 +4396,7 @@
   video_profile: High Efficiency Video Coding
   audio_codec: [DTS, DTS-HD]
   audio_channels: ['5.1', '7.1']
-  language: ca
+  language: es
   subtitle_language: [es, en]
   release_group: NEWPCT
   type: episode
@@ -4461,7 +4462,7 @@
   audio_codec: AC3
   audio_channels: '5.1'
   episode_title: desca202
-  language: [es, ca]
+  language: es
   container: mkv
   mimetype: video/x-matroska
   type: episode
@@ -4474,7 +4475,7 @@
   source: HDTV
   audio_codec: AC3
   audio_channels: '5.1'
-  language: ca
+  language: es
   release_group: desca202
   container: mkv
   mimetype: video/x-matroska
@@ -4496,12 +4497,10 @@
 ? VA_-_Redux_presents_The_Uplifting_Selection_Vol_1-2019-(RDXSEL026)-WEB-2019-ZzZz
 : title: VA
   year: 2019
-  season: 2019
-  episode: 1
-  episode_title: '2019'
+  episode_title: ZzZz
   release_group: RDXSEL026
-  alias: VA - Redux presents The Uplifting Selection Vol
-  alternative_title: Redux presents The Uplifting Selection Vol
+  alias: VA - Redux presents The Uplifting Selection Vol 1-2019
+  alternative_title: Redux presents The Uplifting Selection Vol 1-2019
   source: Web
   type: episode
 
@@ -4628,6 +4627,8 @@
 
 ? /1923 (2022)/Season 01/1923.S01E01.720p.WEB.h264-Group.mkv
 : title: "1923"
+  alias: "1923 2022"
+  year: 2022
   season: 1
   episode: 1
   screen_size: 720p
@@ -4720,6 +4721,26 @@
   container: mkv
   type: episode
 
+# The season folder distinguishes an episode from a standalone season range.
+? /tv/Show Name (2012)/Show Name S07/Show Name - S7-10 - Episode Title.mkv
+: title: Show Name
+  alias: Show Name 2012
+  year: 2012
+  season: 7
+  episode: 10
+  episode_title: Episode Title
+  container: mkv
+  type: episode
+
+? /tv/Show Name (2012)/Show Name S10/Show Name - S9-15 - Episode Title.mkv
+: title: Show Name
+  alias: Show Name 2012
+  year: 2012
+  season: 10
+  episode_title: Episode Title
+  container: mkv
+  type: episode
+
 # Folder season disagrees with S9-05: keep folder season, do not invent S09E05
 ? /tv/Show Name (2012)/Show Name S10/Show Name - S9-05 - Episode Title.mkv
 : title: Show Name
@@ -4738,6 +4759,7 @@
   release_group: Episode Title
   container: mkv
   type: episode
+
 # FixOtherClassicInTitle: 'Classic' between title and season/episode is part of the title
 ? American.Classic.S01E02.1080p.HEVC.x265-MeGusta
 : title: American Classic

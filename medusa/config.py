@@ -368,7 +368,7 @@ def change_SHOWUPDATE_HOUR(freq):
 
 def change_RECOMMENDED_SHOW_UPDATE_HOUR(freq):
     """
-    Change frequency of show updater thread.
+    Change the hour for updating recommendations.
 
     :param freq: New frequency
     """
@@ -382,8 +382,8 @@ def change_RECOMMENDED_SHOW_UPDATE_HOUR(freq):
     elif app._RECOMMENDED_SHOW_UPDATE_HOUR < 0:
         app._RECOMMENDED_SHOW_UPDATE_HOUR = 0
 
-    if app.show_update_scheduler:
-        app.show_update_scheduler.start_time = datetime.time(hour=app._RECOMMENDED_SHOW_UPDATE_HOUR)
+    if app.recommended_show_update_scheduler:
+        app.recommended_show_update_scheduler.start_time = datetime.time(hour=app._RECOMMENDED_SHOW_UPDATE_HOUR)
 
 
 def change_SUBTITLES_FINDER_FREQUENCY(subtitles_finder_frequency):

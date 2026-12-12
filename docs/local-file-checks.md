@@ -102,10 +102,10 @@ nightly execution, overlap prevention, and immediate manual upgrades.
 An existing DBM cache can outlive the Python extension that created it. For
 example, a GNU DBM cache cannot be opened by a Python installation without
 `dbm.gnu`. Cache initialization now detects that mismatch and preserves the
-original DBM file while creating a SQLite-based persistent fallback using the
-already bundled diskcache library. The application cache fallback is stored in
-`application.dbm.sqlite/` beside `application.dbm`; the other persistent cache
-regions follow the same naming rule.
+original DBM file while creating a SQLite-based persistent fallback using
+`diskcache-community`. It reuses existing SQLite caches in place. The application
+cache fallback lives in `application.dbm.sqlite/` beside `application.dbm`.
+The other persistent cache regions follow the same naming rule.
 
 The first check after recovery rebuilds the inventory. Later checks and restarts
 reuse it. Once present, the fallback remains authoritative even if GNU DBM is

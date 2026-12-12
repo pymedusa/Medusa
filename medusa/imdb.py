@@ -15,7 +15,8 @@ class Imdb(imdbpie.Imdb):
 
     def __init__(self, *args, **kwargs):
         super(Imdb, self).__init__(*args, **kwargs)
-        # Just to make sure new versions of `imdbpie` won't break this fix
-        assert hasattr(self, '_cachedir')
-        # Override the cache location
-        self._cachedir = os.path.join(app.CACHE_DIR, 'diskcache')
+        self._cachedir = os.path.join(app.CACHE_DIR or self._cachedir, 'diskcache')
+
+    def search_for_series(self, title):
+        """Limit IMDb title suggestions to series and miniseries."""
+        return [result for result in self.search_for_title(title) if result['type'] in ('TV series', 'TV mini-series')]

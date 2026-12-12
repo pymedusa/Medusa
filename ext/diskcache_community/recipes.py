@@ -8,7 +8,7 @@ import random
 import threading
 import time
 
-from .core import ENOVAL, args_to_key, full_name
+from .core import ENOVAL, args_to_key, full_name, resolve_ignore
 
 
 class Averager:
@@ -20,7 +20,7 @@ class Averager:
     Assumes the key will not be evicted. Set the eviction policy to 'none' on
     the cache to guarantee the key is not evicted.
 
-    >>> import diskcache
+    >>> import diskcache_community as diskcache
     >>> cache = diskcache.FanoutCache()
     >>> ave = Averager(cache, 'latency')
     >>> ave.add(0.080)
@@ -71,7 +71,7 @@ class Lock:
     Assumes the key will not be evicted. Set the eviction policy to 'none' on
     the cache to guarantee the key is not evicted.
 
-    >>> import diskcache
+    >>> import diskcache_community as diskcache
     >>> cache = diskcache.Cache()
     >>> lock = Lock(cache, 'report-123')
     >>> lock.acquire()
@@ -122,7 +122,7 @@ class RLock:
     Assumes the key will not be evicted. Set the eviction policy to 'none' on
     the cache to guarantee the key is not evicted.
 
-    >>> import diskcache
+    >>> import diskcache_community as diskcache
     >>> cache = diskcache.Cache()
     >>> rlock = RLock(cache, 'user-123')
     >>> rlock.acquire()
@@ -193,7 +193,7 @@ class BoundedSemaphore:
     Assumes the key will not be evicted. Set the eviction policy to 'none' on
     the cache to guarantee the key is not evicted.
 
-    >>> import diskcache
+    >>> import diskcache_community as diskcache
     >>> cache = diskcache.Cache()
     >>> semaphore = BoundedSemaphore(cache, 'max-cons', value=2)
     >>> semaphore.acquire()
@@ -266,7 +266,9 @@ def throttle(
     Assumes keys will not be evicted. Set the eviction policy to 'none' on the
     cache to guarantee the keys are not evicted.
 
-    >>> import diskcache, time
+    >>> import time
+
+    >>> import diskcache_community as diskcache
     >>> cache = diskcache.Cache()
     >>> count = 0
     >>> @throttle(cache, 2, 1)  # 2 calls per 1 second
@@ -323,7 +325,9 @@ def barrier(cache, lock_factory, name=None, expire=None, tag=None):
     Assumes keys will not be evicted. Set the eviction policy to 'none' on the
     cache to guarantee the keys are not evicted.
 
-    >>> import diskcache, time
+    >>> import time
+
+    >>> import diskcache_community as diskcache
     >>> cache = diskcache.Cache()
     >>> @barrier(cache, Lock)
     ... def work(num):
@@ -383,7 +387,7 @@ def memoize_stampede(
     attribute. This is useful for introspection, for bypassing the cache, or
     for rewrapping the function with a different cache.
 
-    >>> from diskcache import Cache
+    >>> from diskcache_community import Cache
     >>> cache = Cache()
     >>> @memoize_stampede(cache, expire=1)
     ... def fib(number):
@@ -410,7 +414,9 @@ def memoize_stampede(
     :param str name: name given for callable (default None, automatic)
     :param bool typed: cache different types separately (default False)
     :param str tag: text to associate with arguments (default None)
-    :param set ignore: positional or keyword args to ignore (default ())
+    :param set ignore: positional or keyword args to ignore (default ()); an
+        int ignores the argument at that position, a str ignores the
+        parameter with that name however it is passed
     :return: callable decorator
 
     """
@@ -418,6 +424,7 @@ def memoize_stampede(
     def decorator(func):
         """Decorator created by memoize call for callable."""
         base = (full_name(func),) if name is None else (name,)
+        ignored = resolve_ignore(func, ignore)
 
         def timer(*args, **kwargs):
             """Time execution of `func` and return result and time delta."""
@@ -447,7 +454,7 @@ def memoize_stampede(
 
                 # Check whether a thread has started for early recomputation.
 
-                thread_key = key + (ENOVAL,)
+                thread_key = key + ('ENOVAL',)
                 thread_added = cache.add(
                     thread_key,
                     None,
@@ -480,7 +487,7 @@ def memoize_stampede(
 
         def __cache_key__(*args, **kwargs):
             """Make key for cache given function arguments."""
-            return args_to_key(base, args, kwargs, typed, ignore)
+            return args_to_key(base, args, kwargs, typed, ignored)
 
         wrapper.__cache_key__ = __cache_key__
         return wrapper

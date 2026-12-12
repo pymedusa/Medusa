@@ -686,11 +686,12 @@ class TVDBv2(BaseIndexer):
                 updates = self.config['session'].updates_api.updated_query_get(from_time).data
                 if updates:
                     last_update_ts = max(x.last_updated for x in updates)
-                    if last_update_ts == from_time:
+                    if last_update_ts <= from_time:
                         break
 
+                    # The next page can include the endpoint of the preceding page.
+                    total_updates.extend(int(item.id) for item in updates if item.last_updated > from_time)
                     from_time = last_update_ts
-                    total_updates += [int(_.id) for _ in updates]
                 count += 1
         except ApiException as error:
             if error.status == 401:
@@ -700,14 +701,10 @@ class TVDBv2(BaseIndexer):
                 )
             raise IndexerUnavailable('Error connecting to TVDB API. Reason: {0}'.format(error.reason))
 
-        if total_updates and filter_show_list:
-            new_list = []
-            for show in filter_show_list:
-                if show.indexerid in total_updates:
-                    new_list.append(show.indexerid)
-            total_updates = new_list
-
-        return total_updates
+        if filter_show_list is not None:
+            updated_ids = set(total_updates)
+            return [show.indexerid for show in filter_show_list if show.indexerid in updated_ids]
+        return list(dict.fromkeys(total_updates))
 
     # Public methods, usable separate from the default api's interface api['show_id']
     def get_last_updated_seasons(self, show_list, from_time=None, weeks=1, *args, **kwargs):

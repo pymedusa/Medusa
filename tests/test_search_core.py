@@ -453,3 +453,48 @@ def test_pick_result(p, app_config, create_search_result, search_provider, creat
 
     # Then
     assert expected == actual
+
+
+@pytest.mark.parametrize('write_succeeds', [False, True])
+@pytest.mark.parametrize('result_indexer,result_id,result_season,result_episodes,search_type,expected', [
+    (1, 123, 3, [38], 'episode', False),
+    (1, 456, 5, [38], 'episode', False),
+    (3, 123, 5, [38], 'episode', False),
+    (1, 123, 5, [37, 39], 'episode', False),
+    (1, 123, 5, [39], 'episode', False),
+    (1, 123, 5, [38], 'episode', True),
+    (1, 123, 5, [38, 39], 'episode', True),
+    (1, 123, 3, [], 'season', False),
+    (1, 123, 5, [], 'season', True),
+])
+def test_manual_search_success_matches_requested_episode(
+        monkeypatch, create_tvshow, create_tvepisode, create_search_result, search_provider,
+        result_indexer, result_id, result_season, result_episodes, search_type, expected, write_succeeds):
+    """Broad provider results must not announce success for an unrelated episode."""
+    from medusa.common import MULTI_EP_RESULT, SEASON_RESULT
+    from medusa.search import core
+
+    series = create_tvshow(indexer=1, indexerid=123, name='Example')
+    episode = create_tvepisode(series, 5, 38)
+    result_series = create_tvshow(indexer=result_indexer, indexerid=result_id, name='Result')
+    result_episode = create_tvepisode(result_series, result_season, 38)
+    provider = search_provider(name='Provider', search_fallback=False)
+    result = create_search_result(provider, result_series, result_episode, actual_episodes=result_episodes,
+                                  name='Example.release', url='https://example.invalid/result')
+    other_season = create_tvepisode(series, 2, 38)
+    unrelated = create_search_result(provider, series, other_season, actual_episodes=result_episodes,
+                                     name='Other.season.release', url='https://example.invalid/other')
+    bucket = (SEASON_RESULT if not result_episodes else
+              MULTI_EP_RESULT if len(result_episodes) > 1 else result_episodes[0])
+    monkeypatch.setattr(core.name_cache, 'build_name_cache', lambda show: None)
+    monkeypatch.setattr(core, 'enabled_providers', lambda mode: [provider])
+    monkeypatch.setattr(provider, 'find_search_results', lambda *args: {bucket: [unrelated, result]})
+    writer = Mock(return_value=write_succeeds)
+    monkeypatch.setattr(provider.cache, 'update_cache_manual_search', writer)
+
+    assert core.search_providers(series, [episode], manual_search=True,
+                                 manual_search_type=search_type) is (expected and write_succeeds)
+    if expected:
+        writer.assert_called_once_with([result])
+    else:
+        writer.assert_not_called()
