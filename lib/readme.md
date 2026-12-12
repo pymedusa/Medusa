@@ -8,7 +8,7 @@ lib | **`send2trash`** | [1.5.0](https://pypi.org/project/Send2Trash/1.5.0/) | *
 lib | **`shutil_custom`** | - | **`medusa`** | **Custom**
 lib | **`simpleanidb`** | pymedusa/[5d26c8c](https://github.com/pymedusa/simpleanidb/tree/5d26c8c146891225c05651821ef34ced0c118221) | **`medusa`** | -
 lib | **`traktor`** | - | **`medusa`** | **Custom**
-lib | **`imdbpie`** | 5.6.5 | **`medusa`** | **Custom**
+lib | **`imdbpie`** | 5.6.5 | **`medusa`** | **Custom**: [Signature V4](https://github.com/richardARPANET/imdb-pie/pull/25) using the bundled boto signer
 lib | **`boto`** | 2.48.0 | **`imdbpie`** | **Custom**
 lib | **`knowit`** | 0.5.11 | **`medusa`** | **Custom**
 lib | **`trakit`** | 0.2.5 | **`knowit`** | **Custom**
