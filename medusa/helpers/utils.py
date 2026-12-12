@@ -33,6 +33,11 @@ def gen_values_by_key(it, key):
     return (item[key] for item in it)
 
 
+def normalize_title(title):
+    """Normalize case and whitespace for conservative title matching."""
+    return ' '.join(str(title or '').split()).casefold()
+
+
 def split_and_strip(value, sep=','):
     """Split a value based on the passed separator, and remove whitespace for each individual value."""
     return [_.strip() for _ in value.split(sep) if value != ''] if isinstance(value, string_types) else value

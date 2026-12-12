@@ -150,6 +150,21 @@ class Imdb(Auth):
             )
         return resource
 
+    def iter_title_names(self, imdb_id):
+        """Yield IMDb titles, fetching the full alias list only if needed."""
+        info = self.get_title_auxiliary(imdb_id)
+        for key in ('title', 'originalTitle'):
+            if info.get(key):
+                yield info[key]
+
+        sample = info.get('alternateTitlesSample') or ()
+        yield from sample
+        if len(sample) < (info.get('alternateTitlesCount') or 0):
+            versions = self.get_title_versions(imdb_id)
+            for alias in versions.get('alternateTitles') or ():
+                if alias.get('title'):
+                    yield alias['title']
+
     def _simple_get_method(self, method, path):
         """Return client method generated from ``_SIMPLE_GET_ENDPOINTS``."""
 

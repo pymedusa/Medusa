@@ -13,7 +13,7 @@ import warnings
 from operator import itemgetter
 
 from medusa import statistics as stats
-from medusa.helpers.utils import gen_values_by_key
+from medusa.helpers.utils import gen_values_by_key, normalize_title
 from medusa.indexers.exceptions import (
     IndexerAttributeNotFound,
     IndexerEpisodeNotFound,
@@ -230,12 +230,7 @@ class BaseIndexer(object):
             return int(normalized_id)
 
     @staticmethod
-    def _normalize_title(title):
-        """Normalize a title for conservative exact matching."""
-        return ' '.join(text_type(title or '').split()).casefold()
-
-    @classmethod
-    def _search_result_titles(cls, result):
+    def _search_result_titles(result):
         """Return normalized titles and aliases from an indexer search result."""
         titles = set()
         for key in ('seriesname', 'name', 'title', 'aliasnames', 'aliases'):
@@ -247,7 +242,7 @@ class BaseIndexer(object):
             else:
                 values = text_type(value or '').split('|')
 
-            titles.update(cls._normalize_title(title) for title in values if title)
+            titles.update(normalize_title(title) for title in values if title)
         return titles
 
     @classmethod
@@ -275,7 +270,7 @@ class BaseIndexer(object):
             results = [results]
 
         expected_imdb_id = cls._normalize_imdb_id(imdb_id)
-        normalized_title = cls._normalize_title(show)
+        normalized_title = normalize_title(show)
         imdb_matches = set()
         title_year_matches = set()
 

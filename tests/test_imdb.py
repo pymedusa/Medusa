@@ -24,6 +24,14 @@ from requests.exceptions import HTTPError, Timeout
 BASE = 'https://api.imdbws.com'
 SUGGESTIONS = 'https://v2.sg.media-imdb.com/suggestion/x/'
 TITLE_AUXILIARY = BASE + '/template/imdb-ios-writable/title-auxiliary-v31.jstl/render'
+SQUID_GAME = {'id': 'tt10919420', 'l': 'Squid Game', 'q': 'TV series', 'qid': 'tvSeries', 'y': 2021}
+KOREAN_TITLE = '오징어 게임'
+KOREAN_SEARCH = SUGGESTIONS + quote('오징어+게임') + '.json'
+SQUID_AUXILIARY = {
+    'id': '/title/tt10919420/', 'titleType': 'tvSeries', 'year': 2021,
+    'title': 'Ojing-eo geim', 'originalTitle': 'Ojing-eo geim',
+    'alternateTitlesSample': ['Squid Game', KOREAN_TITLE], 'alternateTitlesCount': 72,
+}
 CREDENTIALS = {
     'accessKeyId': 'example',
     'secretAccessKey': 'secret',
@@ -132,7 +140,7 @@ def test_imdb_public_search_preserves_unicode_and_filters_results(requests_mock,
     """Send only the public suggestion request, using the supplied session and locale."""
     url = SUGGESTIONS + quote(query.replace(' ', '+'), safe='') + '.json'
     requests_mock.get(url, json={'d': [
-        {'id': 'tt10919420', 'l': 'Squid Game', 'q': 'TV series', 'qid': 'tvSeries', 'y': 2021},
+        SQUID_GAME,
         {'id': 'nm0497631', 'l': 'Lee Jung-jae'},
         {'id': '/best-of/', 'l': 'Best Of'},
     ]})
@@ -169,6 +177,7 @@ def test_imdb_empty_suggestions(requests_mock, response):
     indexer = ImdbIndexer(session=Session())
     assert indexer.search('서울') is None
     assert helpers.title_to_imdb('서울', 2025, indexer.imdb_api) is None
+    assert requests_mock.call_count == 2
 
 
 @pytest.mark.parametrize('response, error', [
@@ -181,3 +190,74 @@ def test_imdb_search_propagates_failures(requests_mock, response, error):
     requests_mock.get(SUGGESTIONS + 'Example.json', **response)
     with pytest.raises(error):
         imdb.Imdb().search_for_title('Example')
+
+
+def test_series_resolves_localized_imdb_title_after_retry(tvshow, credentials, requests_mock):
+    """Retry transient failures and share the title check with the subsequent metadata load."""
+    tvshow.name = KOREAN_TITLE
+    tvshow.start_year = 2021
+    requests_mock.get(KOREAN_SEARCH, [
+        {'status_code': 503, 'text': 'Unavailable'},
+        {'json': {'d': [SQUID_GAME, {'id': 'tt42951131', 'l': 'Squid Round', 'q': 'TV mini-series', 'y': 2025}]}},
+    ])
+    auxiliary = requests_mock.get(TITLE_AUXILIARY, json=SQUID_AUXILIARY)
+    requests_mock.get(BASE + '/title/tt10919420/auxiliary', json={'resource': {'base': SQUID_AUXILIARY}})
+    requests_mock.get(BASE + '/title/tt10919420/genres', json={'resource': {'genres': ['Drama']}})
+
+    tvshow.load_imdb_info()
+    assert not tvshow.imdb_id
+    assert 'imdb_id' not in tvshow.externals
+    assert not credentials.called
+
+    tvshow.load_imdb_info()
+    assert tvshow.imdb_id == tvshow.externals['imdb_id'] == 'tt10919420'
+    assert tvshow.imdb_info['genres'] == 'Drama'
+    assert auxiliary.call_count == 1
+
+
+@pytest.mark.parametrize('alternate, expected', [(KOREAN_TITLE, 'tt10919420'), ('Unrelated', None)])
+def test_imdb_full_aliases_when_sample_is_incomplete(credentials, requests_mock, alternate, expected):
+    """A same-year suggestion needs an IMDb title matching the actual search."""
+    requests_mock.get(KOREAN_SEARCH, json={'d': [SQUID_GAME]})
+    requests_mock.get(TITLE_AUXILIARY, json=dict(SQUID_AUXILIARY, alternateTitlesSample=['Squid Game']))
+    requests_mock.get(BASE + '/title/tt10919420/versions', json={'resource': {
+        'id': '/title/tt10919420/', 'alternateTitles': [{'region': 'KR', 'title': alternate}],
+    }})
+
+    assert helpers.title_to_imdb(KOREAN_TITLE, 2021) == expected
+
+
+def test_imdb_rejects_redirected_alias(credentials, requests_mock):
+    """A matching alias for a different IMDb ID cannot confirm a stale suggestion."""
+    requests_mock.get(KOREAN_SEARCH, json={'d': [SQUID_GAME]})
+    requests_mock.get(TITLE_AUXILIARY, json=dict(SQUID_AUXILIARY, id='/title/tt42951131/'))
+
+    assert helpers.title_to_imdb(KOREAN_TITLE, 2021) is None
+
+
+@pytest.mark.parametrize('suggestions, expected', [
+    ([SQUID_GAME, dict(SQUID_GAME, id='tt1234567', l='Different')], 'tt10919420'),
+    ([SQUID_GAME, SQUID_GAME], 'tt10919420'),
+    ([SQUID_GAME, dict(SQUID_GAME, id='tt1234567')], None),
+    ([dict(SQUID_GAME, y=2020)], None),
+    ([dict(SQUID_GAME, q='feature', qid='movie')], None),
+    ([dict(SQUID_GAME, q='TV mini-series', qid='tvMiniSeries')], 'tt10919420'),
+])
+def test_imdb_matches_unique_series_and_year_without_metadata(requests_mock, suggestions, expected):
+    """Match titles conservatively before looking up any aliases."""
+    requests_mock.get(SUGGESTIONS + 'squid%2Bgame.json', json={'d': suggestions})
+    assert helpers.title_to_imdb('  squid  game ', '2021') == expected
+    assert requests_mock.call_count == 1
+
+
+def test_imdb_ambiguous_translations_do_not_guess(requests_mock):
+    """Avoid downloading metadata for every same-year suggestion."""
+    requests_mock.get(KOREAN_SEARCH, json={'d': [SQUID_GAME, dict(SQUID_GAME, id='tt1234567', l='Another Show')]})
+    assert helpers.title_to_imdb(KOREAN_TITLE, 2021) is None
+    assert requests_mock.call_count == 1
+
+
+def test_imdb_matching_skips_unknown_year(requests_mock):
+    """A missing start year cannot confirm an IMDb identity."""
+    assert helpers.title_to_imdb(KOREAN_TITLE, 0) is None
+    assert not requests_mock.called
