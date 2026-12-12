@@ -73,12 +73,12 @@
         "1.0": [
           "1ch",
           "mono",
-          "re:(1[\\W_]0(?:ch)?)(?=[^\\d]|$)"
+          {"regex": "(1[\\W_]0(?:ch)?)(?=[^\\d]|$)", "tags": "title-word"}
         ],
         "2.0": [
           "2ch",
           "stereo",
-          {"regex": "(2[\\W_]0(?:ch)?)(?=[^\\d]|$)", "children":  true},
+          {"regex": "(2[\\W_]0(?:ch)?)(?=[^\\d]|$)", "children":  true, "tags": "title-word"},
           {"string": "20", "validator": "import:seps_after", "tags": "weak-audio_channels"}
         ],
         "5.1": [
@@ -154,10 +154,12 @@
         "idx",
         "sub",
         "ssa",
-        "ass"
+        "ass",
+        "vtt"
       ],
       "info": [
-        "nfo"
+        "nfo",
+        "strm"
       ],
       "videos": [
         "3g2",
@@ -362,7 +364,13 @@
       "ordinal_suffix": "(?:ª|º|°|a|o|-?(?:й|я|е|го|ая|ый|ое))?",
       "of_words": [
         "of",
-        "sur"
+        "sur",
+        "de",
+        "di",
+        "von",
+        "van",
+        "din",
+        "из"
       ],
       "all_words": [
         "All"
@@ -382,14 +390,19 @@
         "spa": [
           "esp",
           "español",
-          "espanol"
+          "espanol",
+          "castellano",
+          "espanol castellano",
+          "español castellano"
         ],
         "fra": [
           "français",
           "vf",
           "vff",
           "vfi",
-          "vfq"
+          "vfq",
+          "vof",
+          "vf2"
         ],
         "swe": [
           "se"
@@ -410,10 +423,7 @@
           "flemish"
         ],
         "cat": [
-          "català",
-          "castellano",
-          "espanol castellano",
-          "español castellano"
+          "català"
         ],
         "ces": [
           "cz"
@@ -554,7 +564,10 @@
         "Full HD": {"string": ["FHD"],"regex": ["Full-?HD"], "validator": null, "tags": ["streaming_service.prefix", "streaming_service.suffix"]},
         "Ultra HD": {"string": ["UHD"],"regex": ["Ultra-?(?:HD)?"], "validator": null, "tags": ["streaming_service.prefix", "streaming_service.suffix"]},
         "Upscaled": {"regex": "Upscaled?"},
-        "Complete": {"string": ["Complet", "Complete"], "tags": ["has-neighbor", "release-group-prefix"]},
+        "Complete": [
+          {"string": ["Complet", "Complete"], "tags": ["has-neighbor", "release-group-prefix"]},
+          {"regex": ["Int[ée]grale"], "tags": ["has-neighbor", "release-group-prefix"]}
+        ],
         "Classic": {"string": "Classic", "tags": ["has-neighbor", "release-group-prefix"]},
         "Bonus": {"string": "Bonus", "tags": ["has-neighbor", "release-group-prefix"]},
         "Trailer": {"string": "Trailer", "tags": ["has-neighbor", "release-group-prefix"]},
@@ -578,17 +591,18 @@
         "Hardcoded Subtitles": ["HC", "vost"],
         "Standard Dynamic Range": {"string": "SDR", "tags": "uhdbluray-neighbor"},
         "HDR10": {"regex": "HDR(?:10)?", "tags": "uhdbluray-neighbor"},
+        "HDR10+": {"regex": "HDR10(?:\\+|Plus|P)", "tags": "uhdbluray-neighbor"},
         "Dolby Vision": {"regex": "(?:Dolby-?Vision|DoVi|DV)", "tags": "uhdbluray-neighbor"},
         "BT.2020": {"regex": "BT-?2020","tags": "uhdbluray-neighbor"},
-        "Sample": {"string": "Sample", "tags": ["at-end", "not-a-release-group"]},
+        "Sample": {"string": "Sample", "tags": ["at-end", "not-a-release-group", "companion-file"]},
         "Extras": [
           {"string": "Extras", "tags": "has-neighbor"},
           {"regex": "Digital-?Extras?"}
         ],
-        "Proof": {"string": "Proof", "tags": ["at-end", "not-a-release-group"]},
+        "Proof": {"string": "Proof", "tags": ["at-end", "not-a-release-group", "companion-file"]},
         "Obfuscated": {"string": ["Obfuscated", "Scrambled"], "tags": ["at-end", "not-a-release-group"]},
         "Repost": {"string": ["xpost", "postbot", "asrequested"], "tags": "not-a-release-group"},
-        "_complete_words": {"callable": "import:guessit.rules.properties.other:complete_words", "season_words": ["seasons?", "series?"], "complete_article_words": ["The"]}
+        "_complete_words": {"callable": "import:guessit.rules.properties.other:complete_words", "complete_marker_words": ["Complete", "Int[ée]grale"], "season_words": ["seasons?", "mini-?series?", "series?"], "complete_article_words": ["The"], "complete_prefix_words": ["L['’]?", "Coffret"], "season_number_separators": ["&", "and"]}
       },
       "art": {
         "poster": "Poster",
@@ -928,6 +942,7 @@
       "ZDF": "ZDF"
     },
     "date": {
+      "year_range_separators": ["-", "~", "to", "–"],
       "week_words": ["week"],
       "weekday_words": [
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",

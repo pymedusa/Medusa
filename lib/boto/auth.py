@@ -570,11 +570,8 @@ class HmacAuthV4Handler(AuthHandler, HmacKeys):
                 # Don't insert the '?' unless there's actually a query string
                 req.path = req.path + '?' + qs
         canonical_request = self.canonical_request(req)
-        boto.log.debug('CanonicalRequest:\n%s' % canonical_request)
         string_to_sign = self.string_to_sign(req, canonical_request)
-        boto.log.debug('StringToSign:\n%s' % string_to_sign)
         signature = self.signature(req, string_to_sign)
-        boto.log.debug('Signature:\n%s' % signature)
         headers_to_sign = self.headers_to_sign(req)
         l = ['AWS4-HMAC-SHA256 Credential=%s' % self.scope(req)]
         l.append('SignedHeaders=%s' % self.signed_headers(headers_to_sign))

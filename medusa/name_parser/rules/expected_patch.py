@@ -12,7 +12,7 @@ from rebulk.utils import find_all
 def build_expected_function(context_key):
     """Match loosely but keep the original expected string as Match.value.
 
-    GuessIt 4.1.0 otherwise uses the separator-normalized substring as the value
+    GuessIt otherwise uses the separator-normalized substring as the value
     (``11.22.63`` -> ``11 22 63``). Medusa needs GuessIt 3.x semantics: punctuation
     from the expected search string is preserved (Rebulk skips formatters when
     value is set).

@@ -3,6 +3,7 @@
 from functools import wraps
 
 from django.core.cache.backends.base import BaseCache
+from django.utils.module_loading import import_string
 
 try:
     from django.core.cache.backends.base import DEFAULT_TIMEOUT
@@ -10,7 +11,7 @@ except ImportError:  # pragma: no cover
     # For older versions of Django simply use 300 seconds.
     DEFAULT_TIMEOUT = 300
 
-from .core import ENOVAL, args_to_key, full_name
+from .core import ENOVAL, args_to_key, full_name, resolve_ignore
 from .fanout import FanoutCache
 
 
@@ -20,6 +21,15 @@ class DjangoCache(BaseCache):
     def __init__(self, directory, params):
         """Initialize DjangoCache instance.
 
+        The `params` mapping holds the keys of the Django ``CACHES`` setting.
+        ``SHARDS`` and ``DATABASE_TIMEOUT`` configure the underlying
+        :class:`FanoutCache <diskcache_community.FanoutCache>`, ``DISK``
+        selects the :class:`Disk <diskcache_community.Disk>` type or subclass
+        used for serialization as a class or a dotted import path such as
+        ``'diskcache_community.SafeDisk'``, by default the type
+        :func:`default_disk <diskcache_community.default_disk>` returns, and
+        ``OPTIONS`` passes further settings through.
+
         :param str directory: cache directory
         :param dict params: cache parameters
 
@@ -27,8 +37,13 @@ class DjangoCache(BaseCache):
         super().__init__(params)
         shards = params.get('SHARDS', 8)
         timeout = params.get('DATABASE_TIMEOUT', 0.010)
-        options = params.get('OPTIONS', {})
-        self._cache = FanoutCache(directory, shards, timeout, **options)
+        options = dict(params.get('OPTIONS', {}))
+        disk = params.get('DISK', options.pop('disk', None))
+        if isinstance(disk, str):
+            disk = import_string(disk)
+        self._cache = FanoutCache(
+            directory, shards, timeout, disk=disk, **options
+        )
 
     @property
     def directory(self):
@@ -104,9 +119,13 @@ class DjangoCache(BaseCache):
         expire_time=False,
         tag=False,
         retry=False,
+        store_time=False,
     ):
         """Fetch a given key from the cache. If the key does not exist, return
         default, which itself defaults to None.
+
+        When `expire_time`, `tag` or `store_time` is true, the result is a
+        tuple of the value followed by the requested metadata in that order.
 
         :param key: key for item
         :param default: return value if key is missing (default None)
@@ -117,12 +136,16 @@ class DjangoCache(BaseCache):
             (default False)
         :param tag: if True, return tag in tuple (default False)
         :param bool retry: retry if database timeout occurs (default False)
+        :param bool store_time: if True, return store_time in tuple
+            (default False)
         :return: value for item if key is found else default
 
         """
-        # pylint: disable=arguments-differ
+        # pylint: disable=arguments-differ,too-many-arguments
         key = self.make_key(key, version=version)
-        return self._cache.get(key, default, read, expire_time, tag, retry)
+        return self._cache.get(
+            key, default, read, expire_time, tag, retry, store_time
+        )
 
     def read(self, key, version=None):
         """Return file handle corresponding to `key` from Cache.
@@ -409,7 +432,9 @@ class DjangoCache(BaseCache):
         :param int version: key version number (default None, cache parameter)
         :param bool typed: cache different types separately (default False)
         :param str tag: text to associate with arguments (default None)
-        :param set ignore: positional or keyword args to ignore (default ())
+        :param set ignore: positional or keyword args to ignore (default ());
+            an int ignores the argument at that position, a str ignores
+            the parameter with that name however it is passed
         :return: callable decorator
 
         """
@@ -420,6 +445,7 @@ class DjangoCache(BaseCache):
         def decorator(func):
             """Decorator created by memoize() for callable `func`."""
             base = (full_name(func),) if name is None else (name,)
+            ignored = resolve_ignore(func, ignore)
 
             @wraps(func)
             def wrapper(*args, **kwargs):
@@ -448,7 +474,7 @@ class DjangoCache(BaseCache):
 
             def __cache_key__(*args, **kwargs):
                 """Make key for cache given function arguments."""
-                return args_to_key(base, args, kwargs, typed, ignore)
+                return args_to_key(base, args, kwargs, typed, ignored)
 
             wrapper.__cache_key__ = __cache_key__
             return wrapper

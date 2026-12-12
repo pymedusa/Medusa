@@ -21,6 +21,7 @@ from medusa.indexers.config import INDEXER_TVDBV2
 from medusa.logger import CensoredFormatter, ContextFilter, FORMATTER_PATTERN, instance
 from medusa.logger import read_loglines as logger_read_loglines
 from medusa.providers.generic_provider import GenericProvider
+from medusa.schedulers import show_updater
 from medusa.tv import Episode, Series
 from medusa.updater.version_checker import CheckVersion
 from mock.mock import Mock
@@ -85,6 +86,21 @@ def _patch_object(monkeypatch, target, **kwargs):
 @pytest.fixture(scope="session", autouse=True)
 def execute_before_any_test():
     cache.fallback()
+
+
+@pytest.fixture
+def show_update_cache(tmp_path, monkeypatch, request):
+    """Keep the updater's cache and connection pool isolated from other tests."""
+    monkeypatch.setattr(show_updater.db, 'db_cons', {})
+    monkeypatch.setattr(show_updater.db, 'db_locks', {})
+    monkeypatch.setattr(app, 'DATA_DIR', str(tmp_path))
+    # Legacy test collection replaces DBConnection with a subclass that rewrites filenames.
+    monkeypatch.setattr(show_updater.UpdateCache, 'path', property(lambda self: str(tmp_path / 'cache.db')))
+    cache = show_updater.UpdateCache()
+    request.addfinalizer(cache.connection.close)
+    cache.action('CREATE TABLE lastUpdate (provider TEXT PRIMARY KEY, time INTEGER)')
+    cache.action('CREATE TABLE season_updates (indexer INTEGER, series_id INTEGER, season INTEGER, time INTEGER)')
+    return cache
 
 
 @pytest.fixture

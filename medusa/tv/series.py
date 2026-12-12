@@ -21,6 +21,8 @@ from collections import (
 )
 from itertools import chain, groupby
 
+from imdbpie import ImdbAPIError
+
 from medusa import (
     app,
     db,
@@ -114,6 +116,8 @@ from medusa.tv.base import Identifier, TV
 from medusa.tv.episode import Episode
 from medusa.tv.indexer import Indexer
 from medusa.tv.local_files import invalidate_local_file_inventory, reconcile_local_files
+
+from requests.exceptions import RequestException
 
 from six import ensure_text, iteritems, itervalues, string_types, text_type, viewitems
 
@@ -235,7 +239,7 @@ class Series(TV):
         """
         super(Series, self).__init__(
             indexer, indexerid,
-            {'episodes', 'next_aired', 'release_groups', 'imdb_info'})
+            {'episodes', 'next_aired', 'release_groups', 'imdb_info', 'last_file_check'})
 
         self.show_id = None
         self.name = ''
@@ -260,6 +264,7 @@ class Series(TV):
         self.dvd_order = 0
         self.lang = lang
         self._last_update_indexer = 1
+        self.last_file_check = None
         self.sports = 0
         self.anime = 0
         self.scene = 0
@@ -1694,9 +1699,10 @@ class Series(TV):
         if not self.imdb_id:
             try:
                 self.imdb_id = helpers.title_to_imdb(self.name, self.start_year, imdb_api)
-            except AttributeError:
-                log.info('{id}: Problem trying to translate a show title to an imdb id.',
-                         {'id': self.series_id})
+            except (AttributeError, ImdbAPIError, RequestException, ValueError) as error:
+                log.warning('Unable to look up the IMDb ID for {show} ({year}): {error}',
+                            {'show': self.name, 'year': self.start_year, 'error': type(error).__name__})
+                return
 
             if not self.imdb_id:
                 log.info(u"{id}: Not loading show info from IMDb, because we don't know its ID.",

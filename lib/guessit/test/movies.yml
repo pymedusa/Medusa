@@ -784,6 +784,28 @@
   title: Underworld Quadrilogie
   video_codec: H.264
 
+# VOF (original French version) and VF2 (both French dubs) are French language tags (#1001)
+? Movie.2020.VOF.1080p.WEB.H264-GRP
+: title: Movie
+  year: 2020
+  language: fr
+  release_group: GRP
+  -alternative_title: VOF
+
+? Movie.2020.MULTi.VF2.1080p.WEB.H264-GRP
+: title: Movie
+  year: 2020
+  language: [mul, fr]
+  release_group: GRP
+  -alternative_title: MULTi VF2
+
+? Movie.2020.VF2.1080p.WEB.H264-GRP
+: title: Movie
+  year: 2020
+  language: fr
+  release_group: GRP
+  -alternative_title: VF2
+
 ? A Bout Portant (The Killers).PAL.Multi.DVD-R-KZ
 : source: DVD
   language: mul
@@ -1116,13 +1138,38 @@
   video_codec: H.264
   type: movie
 
-? Kampen Om Tungtvannet aka The Heavy Water War COMPLETE 720p x265 HEVC-Lund
-: title: Kampen Om Tungtvannet aka The Heavy Water War
+? The.Matrix.1999.COMPLETE.BLURAY-GRP
+: title: The Matrix
+  year: 1999
   other: Complete
-  screen_size: 720p
-  video_codec: H.265
-  release_group: Lund
+  source: Blu-ray
+  release_group: GRP
   type: movie
+
+? Heat.1995.COMPLETE.BLURAY.REMUX-GRP
+: title: Heat
+  year: 1995
+  other: [Complete, Remux]
+  source: Blu-ray
+  release_group: GRP
+  type: movie
+
+# The year is the only thing separating a film on a complete disc from a complete run of a
+# series. A film that does not carry its own year, and a box set of films, both fall on the
+# wrong side of that line.
+? The.Matrix.COMPLETE.BLURAY-GRP
+: title: The Matrix
+  other: Complete
+  source: Blu-ray
+  release_group: GRP
+  type: episode # Should be movie, no year to tell it from a complete run
+
+? Lord.of.the.Rings.Trilogy.COMPLETE.BLURAY-GRP
+: title: Lord of the Rings Trilogy
+  other: Complete
+  source: Blu-ray
+  release_group: GRP
+  type: episode # Should be movie, no year to tell it from a complete run
 
 ? All.Fall.Down.x264.PROOFFIX-OUTLAWS
 : title: All Fall Down
@@ -2136,3 +2183,262 @@
 ? Alien.Director.Cut.Ita.Eng.VP9.Opus.AlphaBot.webm
 : title: Alien
   audio_codec: Opus
+
+# A "p"-less resolution followed by an x264/x265 codec: the "x" belongs to the codec, not to a
+# <width>x<height> resolution nor to a "season x episode" marker (#933).
+? Les.Profs.2013.FRENCH.AC3.1080.x264-Ox
+: title: Les Profs
+  year: 2013
+  language: French
+  audio_codec: Dolby Digital
+  screen_size: 1080p
+  video_codec: H.264
+  release_group: Ox
+  -aspect_ratio: 4.091
+  -season: 1080
+
+? Movie.Name.2013.720.x264-Ox.mkv
+: title: Movie Name
+  year: 2013
+  screen_size: 720p
+  video_codec: H.264
+  release_group: Ox
+
+? Movie.Name.2013.2160.x265-Ox.mkv
+: title: Movie Name
+  year: 2013
+  screen_size: 2160p
+  video_codec: H.265
+  release_group: Ox
+
+# Every separator flavour between the number and the codec behaves the same.
+? Movie Name 2013 1080 x265 Ox.mkv
+: title: Movie Name
+  year: 2013
+  screen_size: 1080p
+  video_codec: H.265
+
+? Movie.Name.2013.1080-x264-Ox.mkv
+: title: Movie Name
+  year: 2013
+  screen_size: 1080p
+  video_codec: H.264
+  release_group: Ox
+
+# The same release with the type forced: the number keeps its resolution reading even when the
+# weak-episode patterns are off, so no orphan season is left behind (#937).
+? Les.Profs.2013.FRENCH.AC3.1080.x264-Ox
+: options: --type movie
+  title: Les Profs
+  year: 2013
+  screen_size: 1080p
+  video_codec: H.264
+  release_group: Ox
+  -season: 1080
+
+? Movie.Name.2013.720.x264-Ox.mkv
+: options: --type movie
+  title: Movie Name
+  year: 2013
+  screen_size: 720p
+  video_codec: H.264
+  -season: 720
+
+# A decimal sequel/version number in the title is neither an air date nor a channel layout (#963).
+# With the movie hint, a day and a month that are both single unpadded digits joined by a dot read
+# as a decimal number, so the release keeps its year. Without it they stay a date (rules/date.yml).
+? Jackass.2.5.2007.DVDRip.x264.AC3-DEEP
+: options: -t movie
+  title: Jackass 2.5
+  year: 2007
+  source: DVD
+  other: Rip
+  video_codec: H.264
+  audio_codec: Dolby Digital
+  release_group: DEEP
+  type: movie
+  -date: 2007-05-02
+
+? Jackass.3.5.2011.Unrated.720p.BluRay.DD5.1.x264-EbP
+: options: -t movie
+  title: Jackass 3.5
+  year: 2011
+  edition: Unrated
+  screen_size: 720p
+  source: Blu-ray
+  audio_codec: Dolby Digital
+  audio_channels: '5.1'
+  video_codec: H.264
+  release_group: EbP
+  type: movie
+
+? Jackass.4.5.2022.1080p.NF.WEB-DL.DDP5.1.x264-KHN
+: options: -t movie
+  title: Jackass 4.5
+  year: 2022
+  screen_size: 1080p
+  streaming_service: Netflix
+  source: Web
+  audio_codec: Dolby Digital Plus
+  audio_channels: '5.1'
+  video_codec: H.264
+  release_group: KHN
+  type: movie
+
+# The same guard keeps a dotted number run ("3.0.1.11", "1.2.3") from yielding a date, so the real
+# year is no longer swallowed into an episode title.
+? Evangelion.3.0.1.11.Thrice.Upon.A.Time.2021.COMPLETE.UHD.BLURAY-NERV
+: options: -t movie
+  year: 2021
+  other: Complete
+  source: Ultra HD Blu-ray
+  release_group: NERV
+  type: movie
+  -date: 2000-11-01
+  -alternative_title: Thrice Upon A Time 2021
+
+? The.Taking.of.Pelham.1.2.3.2009.1080p.BluRay.DTS.x264-EbP
+: options: -t movie
+  title: The Taking of Pelham 1.2.3
+  year: 2009
+  screen_size: 1080p
+  source: Blu-ray
+  audio_codec: DTS
+  video_codec: H.264
+  release_group: EbP
+  type: movie
+  -date: 2009-03-02
+
+# A bare 1.0/2.0 in the title zone (before the year) numbers the title, it is not a channel layout.
+? Ghost.In.The.Shell.2.0.2008.1080p.BluRay.x264-MOOVEE
+: title: Ghost In The Shell 2.0
+  year: 2008
+  screen_size: 1080p
+  source: Blu-ray
+  video_codec: H.264
+  release_group: MOOVEE
+  type: movie
+  -audio_channels: '2.0'
+
+? M3GAN.2.0.2025.UNRATED.1080p.BluRay.x264-ROEN
+: title: M3GAN 2.0
+  year: 2025
+  edition: Unrated
+  screen_size: 1080p
+  source: Blu-ray
+  video_codec: H.264
+  release_group: ROEN
+  type: movie
+  -audio_channels: '2.0'
+
+? Evangelion.1.0.You.Are.Not.Alone.2007.1080p.BluRay.x264-GRP
+: year: 2007
+  screen_size: 1080p
+  source: Blu-ray
+  video_codec: H.264
+  release_group: GRP
+  type: movie
+  -audio_channels: '1.0'
+
+# A channel layout glued to its codec stays a channel layout, even before the year.
+? Movie.AAC2.0.2008
+? Movie.AAC.2.0.2008
+: title: Movie
+  audio_codec: AAC
+  audio_channels: '2.0'
+  year: 2008
+  type: movie
+
+# The same holds in a space-separated name, where the dot can only be the decimal point.
+? M3GAN 2.0 (2025).mkv
+: title: M3GAN 2.0
+  year: 2025
+  type: movie
+  -audio_channels: '2.0'
+
+? Ghost in the Shell 2.0 (2008)/Ghost in the Shell 2.0 (2008).mkv
+: title: Ghost in the Shell 2.0
+  year: 2008
+  type: movie
+  -audio_channels: '2.0'
+
+# A YYYY-YYYY year range is a single year range, bracketed or not (#988)
+? Movie 1994-2004 1080p
+: title: Movie
+  year: [1994, 2004]
+  screen_size: 1080p
+  type: movie
+
+? Show 2005 - 2013 Complete
+: title: Show
+  year: [2005, 2013]
+  other: Complete
+
+? Show (2011 to 2017) Complete
+: title: Show
+  year: [2011, 2017]
+  other: Complete
+
+? Show 2005–2013 Complete
+: title: Show
+  year: [2005, 2013]
+  other: Complete
+
+? Trilogy (1999-2003) 1080p
+: title: Trilogy
+  year: [1999, 2003]
+  screen_size: 1080p
+  type: movie
+
+? Show 2005-2013 2020 1080p
+: title: Show
+  year: [2005, 2013]
+  screen_size: 1080p
+
+# Not a range: reversed pair, or two unrelated years
+? Show (2013-2005) Complete
+: title: Show
+  year: [2013, 2005]
+
+? Film (2010) (2015 Remaster) 1080p
+: title: Film
+  year: [2010, 2015]
+  type: movie
+
+? Movie.1999.2005.Remastered.1080p
+: title: Movie 1999
+  year: 2005
+  type: movie
+
+? S.W.A.T (2017).mkv
+: title: S.W.A.T
+  year: 2017
+  type: movie
+
+? M*A*S*H.mkv
+: title: M*A*S*H
+  container: mkv
+  type: movie
+
+? a*b*c.mkv
+: title: a*b*c
+  container: mkv
+  type: movie
+
+? a*b*c*d.mkv
+: title: a*b*c*d
+  container: mkv
+  type: movie
+
+# Castellano is Castilian, i.e. Spanish from Spain, not Catalan (#1006)
+? Movie.2020.Castellano.1080p.WEB.H264-GRP
+: title: Movie
+  year: 2020
+  language: es
+  -language: ca
+
+? Movie.2020.SPANISH.Castellano.1080p.WEB.H264-GRP
+: title: Movie
+  year: 2020
+  language: es
+  -language: ca

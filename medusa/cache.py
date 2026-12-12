@@ -9,7 +9,7 @@ import os
 from datetime import timedelta
 from threading import Lock
 
-from diskcache import Cache as DiskCache
+from diskcache_community import Cache as DiskCache
 
 from dogpile.cache import register_backend
 from dogpile.cache.api import CacheBackend, NO_VALUE
@@ -112,6 +112,7 @@ class DiskCacheBackend(CacheBackend):
     """Persist Dogpile values in SQLite when an existing DBM format cannot be loaded.
 
     Dogpile owns expiration, including ignore_expiration for file inventories.
+    Keep the default serializer for Dogpile values that contain provider objects.
     Disable eviction and culling to retain the existing DBM retention behavior.
     Reads do not update usage statistics or last-access timestamps.
     """
