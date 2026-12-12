@@ -479,11 +479,11 @@ def test_manual_search_success_matches_requested_episode(
     result_series = create_tvshow(indexer=result_indexer, indexerid=result_id, name='Result')
     result_episode = create_tvepisode(result_series, result_season, 38)
     provider = search_provider(name='Provider', search_fallback=False)
-    result = create_search_result(provider, result_series, result_episode,
-                                  actual_episodes=result_episodes, name='Example.release')
+    result = create_search_result(provider, result_series, result_episode, actual_episodes=result_episodes,
+                                  name='Example.release', url='https://example.invalid/result')
     other_season = create_tvepisode(series, 2, 38)
-    unrelated = create_search_result(provider, series, other_season,
-                                     actual_episodes=result_episodes, name='Other.season.release')
+    unrelated = create_search_result(provider, series, other_season, actual_episodes=result_episodes,
+                                     name='Other.season.release', url='https://example.invalid/other')
     bucket = (SEASON_RESULT if not result_episodes else
               MULTI_EP_RESULT if len(result_episodes) > 1 else result_episodes[0])
     monkeypatch.setattr(core.name_cache, 'build_name_cache', lambda show: None)
