@@ -36,8 +36,10 @@ import copy
 import datetime
 from email.utils import formatdate
 import hmac
+import logging
 import os
 import posixpath
+import re
 
 from boto.compat import urllib, encodebytes, parse_qs_safe, urlparse
 from boto.auth_handler import AuthHandler
@@ -570,11 +572,14 @@ class HmacAuthV4Handler(AuthHandler, HmacKeys):
                 # Don't insert the '?' unless there's actually a query string
                 req.path = req.path + '?' + qs
         canonical_request = self.canonical_request(req)
-        boto.log.debug('CanonicalRequest:\n%s' % canonical_request)
+        if boto.log.isEnabledFor(logging.DEBUG):
+            # Mask only the logged copy. The signature needs the original token.
+            masked_request = re.sub(r'(?m)^(x-amz-security-token:).*', r'\1**********', canonical_request)
+            boto.log.debug('CanonicalRequest:\n%s', masked_request)
         string_to_sign = self.string_to_sign(req, canonical_request)
         boto.log.debug('StringToSign:\n%s' % string_to_sign)
         signature = self.signature(req, string_to_sign)
-        boto.log.debug('Signature:\n%s' % signature)
+        boto.log.debug('Signature:\n**********')
         headers_to_sign = self.headers_to_sign(req)
         l = ['AWS4-HMAC-SHA256 Credential=%s' % self.scope(req)]
         l.append('SignedHeaders=%s' % self.signed_headers(headers_to_sign))
