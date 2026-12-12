@@ -103,6 +103,10 @@ class DelugeDAPI(GenericClient):
         :return
         :rtype: bool
         """
+        return self.drpc.remove_torrent(info_hash)
+
+    def remove_torrent_data(self, info_hash):
+        """Remove the torrent and its downloaded files from the daemon."""
         return self.drpc.remove_torrent_data(info_hash)
 
     def move_torrent(self, info_hash):
