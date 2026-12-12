@@ -7,7 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 from medusa import app
 from medusa.helper.exceptions import CantUpdateShowException
-from medusa.indexers.exceptions import IndexerUnavailable
+from medusa.indexers.config import INDEXER_IMDB
+from medusa.indexers.exceptions import IndexerShowUpdatesNotSupported, IndexerUnavailable
+from medusa.indexers.imdb import api as imdb_api
 from medusa.indexers.tmdb import api as tmdb_api
 from medusa.queues import show_queue
 from medusa.queues.generic_queue import QueuePriorities
@@ -234,6 +236,48 @@ def test_tmdb_repeated_changes_do_not_trigger_full_updates(nightly_updater, monk
     now += timedelta(days=1)
     assert run() == []
     assert details.call_count == 4
+
+
+@pytest.mark.parametrize('new_episode', [False, True])
+def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, monkeypatch, new_episode):
+    """A failed job retries and a successful import immediately covers the next check."""
+    updater, indexer, _, queue = nightly_updater
+    monkeypatch.setattr(imdb_api, 'time', lambda: 1800000000)
+    show = make_show(472954)
+    show.indexer = INDEXER_IMDB
+    app.showList = [show]
+    monkeypatch.setattr(imdb_api.Show, 'find_by_id', Mock(return_value=show))
+    monkeypatch.setattr(show_queue.ws, 'Message', Mock())
+    monkeypatch.setattr(show_queue.QueueItemSeasonUpdate, 'finish', Mock())
+    indexer.get_last_updated_series.side_effect = IndexerShowUpdatesNotSupported()
+    imdb = imdb_api.Imdb(session=Session())
+    indexer.get_last_updated_seasons.side_effect = imdb.get_last_updated_seasons
+    imdb.imdb_api = Mock()
+    episodes = [{'season': 1, 'episode': 1}]
+    if new_episode:
+        episodes.append({'season': 1, 'episode': 2})
+    imdb.imdb_api.get_title_episodes.return_value = {'seasons': [{'season': 1, 'episodes': episodes}]}
+    show.get_all_episodes.return_value = [Mock(season=1, episode=1, airdate=datetime(2026, 12, 1).date())]
+    show.load_episodes_from_db.return_value = {}
+    show.load_episodes_from_indexer.side_effect = [IndexerUnavailable(), {1: {ep['episode']: True for ep in episodes}}]
+    cache = updater.update_cache
+    cache.get_last_update_season.return_value = 0
+
+    updater.run()
+    cache.set_last_update_season.assert_not_called()
+    queue.queue.pop(0).run()
+    cache.set_last_update_season.assert_not_called()
+    queue.queue.clear()
+
+    updater.run()
+    queue.queue.pop(0).run()
+    cache.set_last_update_season.assert_called_once_with(INDEXER_IMDB, 472954, 1)
+    queue.queue.clear()
+    if new_episode:
+        show.get_all_episodes.return_value.append(Mock(season=1, episode=2, airdate=datetime(2026, 12, 2).date()))
+    cache.get_last_update_season.return_value = 1800000000
+    updater.run()
+    assert all(item.local_only for item in queue.queue)
 
 
 def test_full_update_keeps_its_own_rescan(nightly_updater):

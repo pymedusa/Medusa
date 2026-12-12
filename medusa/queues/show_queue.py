@@ -179,7 +179,7 @@ class ShowQueue(generic_queue.GenericQueue):
 
     loadingShowList = property(_getLoadingShowList)
 
-    def updateShow(self, show, season=None):
+    def updateShow(self, show, season=None, update_cache=None):
 
         if self.isBeingAdded(show):
             raise CantUpdateShowException(
@@ -202,7 +202,10 @@ class ShowQueue(generic_queue.GenericQueue):
                 (show.indexer, show.series_id),
             )
 
-        queue_item_update_show = QueueItemUpdate(show) if season is None else QueueItemSeasonUpdate(show, season)
+        if season is None:
+            queue_item_update_show = QueueItemUpdate(show)
+        else:
+            queue_item_update_show = QueueItemSeasonUpdate(show, season, update_cache)
 
         self.add_item(queue_item_update_show)
 
@@ -1100,7 +1103,7 @@ class QueueItemUpdate(ShowQueueItem):
 
 
 class QueueItemSeasonUpdate(ShowQueueItem):
-    def __init__(self, show, season):
+    def __init__(self, show, season, update_cache=None):
         """Use QueueItem to partly show updates based on season.
 
         :param show: Show object to update.
@@ -1109,6 +1112,7 @@ class QueueItemSeasonUpdate(ShowQueueItem):
         ShowQueueItem.__init__(self, ShowQueueActions.SEASON_UPDATE, show)
         self.priority = generic_queue.QueuePriorities.HIGH
         self.seasons = [season] if not isinstance(season, list) else season
+        self.update_cache = update_cache
 
     def run(self):
 
@@ -1247,6 +1251,11 @@ class QueueItemSeasonUpdate(ShowQueueItem):
                 {'id': self.show.series_id, 'error_msg': error}
             )
             log.error(traceback.format_exc())
+        else:
+            if self.update_cache is not None and self.show.indexer == INDEXER_IMDB and episodes_from_indexer:
+                for season in self.seasons:
+                    if episodes_from_indexer.get(season):
+                        self.update_cache.set_last_update_season(self.show.indexer, self.show.series_id, season)
 
         log.info(
             '{id}: Finished update of {show}',

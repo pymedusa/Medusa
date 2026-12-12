@@ -219,7 +219,7 @@ class ShowUpdater(object):
         for show, seasons in season_updates:
             logger.info('Updating season {season} for show: {show}.', season=seasons, show=show.name)
             try:
-                pi_list.append(queue.updateShow(show, season=seasons))
+                pi_list.append(queue.updateShow(show, season=seasons, update_cache=self.update_cache))
                 scheduled_indexers.add(show.indexer)
                 season_shows.add(show)
             except CantUpdateShowException as e:

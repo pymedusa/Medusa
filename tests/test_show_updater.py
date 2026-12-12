@@ -46,7 +46,7 @@ def test_updates_changed_show(env, seasons):
     env.api.get_last_updated_seasons.return_value = {42: seasons}
     env.worker.run()
     if seasons:
-        env.queue.updateShow.assert_called_once_with(env.show, season=seasons)
+        env.queue.updateShow.assert_called_once_with(env.show, season=seasons, update_cache=env.cache)
         env.queue.refreshShow.assert_called_once_with(env.show, True)
     else:
         env.queue.updateShow.assert_called_once_with(env.show)
@@ -126,7 +126,7 @@ def test_indexer_request_shared_across_shows(env, monkeypatch):
     env.worker.run()
     env.api.get_last_updated_series.assert_called_once()
     env.cache.get_last_indexer_update.assert_called_once()
-    env.queue.updateShow.assert_called_once_with(env.show, season=[1, 2])
+    env.queue.updateShow.assert_called_once_with(env.show, season=[1, 2], update_cache=env.cache)
 
 
 def test_update_cache_round_trip(tmp_path, monkeypatch, request):
