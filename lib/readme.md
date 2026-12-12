@@ -12,5 +12,5 @@ lib | **`imdbpie`** | [5.8.1](https://pypi.org/project/imdbpie/5.8.1/) | **`medu
 lib | **`boto`** | 2.48.0 | **`imdbpie`** | **Custom**
 lib | **`knowit`** | 0.5.11 | **`medusa`** | **Custom**
 lib | **`trakit`** | 0.2.5 | **`knowit`** | **Custom**
-lib | **`guessit`** | 4.1.0 | **`medusa`** | **Custom**<br>Downstream patches:<br>- `monkeypatch.py`: Match.value list-copy guard ([guessit#822](https://github.com/guessit-io/guessit/issues/822))<br>- `medusa/name_parser/rules/expected_patch.py`: `expected_title` / `expected_group` keep original punctuation (GuessIt 3.x value semantics; GuessIt 4.1.0 otherwise space-collapses values like `11.22.63` → `11 22 63`). Applied before `default_api.configure`. Prefer proposing upstream rather than editing vendored `rules/common/expected.py` on renewals.
+lib | **`guessit`** | [4.5.5](https://pypi.org/project/guessit/4.5.5/) | **`medusa`** | **Modified**<br>`rules/properties/episodes.py` limits `RemoveWeakIfMovie` to the path component containing the year so a series folder cannot suppress an episode number in the filename.<br>Medusa applies `medusa/name_parser/rules/expected_patch.py` before configuring GuessIt to preserve punctuation in expected titles and release groups such as `11.22.63` and `20-40`.
 lib | **`future`** | 1.0.0 | **`medusa`** | **Custom**
