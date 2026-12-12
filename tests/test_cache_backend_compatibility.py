@@ -87,6 +87,18 @@ def test_missing_gnu_backend_preserves_file_and_recovers_persistently(
     assert str(filename) + '.sqlite' in loglines[0].message
 
 
+def test_fallback_keeps_subtitle_objects_across_restarts(unavailable_gnu_cache, configure_region, create_sub):
+    """The application cache must retain provider objects between subtitle search and download."""
+    region = configure_region(unavailable_gnu_cache)
+    subtitle = create_sub('eng', subtitle_id='123')
+    region.set(b'subtitle=123', subtitle)
+    region.backend.store.close()
+
+    cached = configure_region(unavailable_gnu_cache).get(b'subtitle=123')
+    assert cached.id == '123'
+    assert cached.language.opensubtitles == 'eng'
+
+
 def test_failed_fallback_does_not_log_success(unavailable_gnu_cache, configure_region, monkeypatch, logger, read_loglines):
     """A failed SQLite initialization must raise without claiming recovery."""
     monkeypatch.setattr(cache, 'log', logger)

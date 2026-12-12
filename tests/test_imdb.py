@@ -7,7 +7,7 @@ import tempfile
 from datetime import date
 from types import SimpleNamespace
 
-from diskcache import Cache as LegacyCache
+from diskcache_community import Cache, Disk
 
 from imdbpie import ImdbAPIError
 
@@ -69,13 +69,13 @@ def test_indexer_reuses_existing_credentials_and_refreshes_unreadable_entries(cr
     directory = str(tmp_path / 'diskcache')
     assert client._cachedir == directory
     requests_mock.get(BASE + '/title/tt0472954/episodes', json={'resource': {'seasons': []}})
-    with LegacyCache(directory) as cache:
+    with Cache(directory, disk=Disk) as cache:
         cache['imdbpie-credentials'] = CREDENTIALS
     assert client.get_title_episodes('tt0472954') == {'seasons': []}
     assert credentials.call_count == 0
 
     # A legacy object outside SafeDisk's allowed types should be a cache miss.
-    with LegacyCache(directory) as cache:
+    with Cache(directory, disk=Disk) as cache:
         cache['imdbpie-credentials'] = SimpleNamespace()
     assert client.get_title_episodes('tt0472954') == {'seasons': []}
     assert imdb.Imdb().get_title_episodes('tt0472954') == {'seasons': []}
