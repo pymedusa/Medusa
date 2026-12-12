@@ -3,9 +3,15 @@
 from __future__ import unicode_literals
 
 import time
+from datetime import datetime, timedelta, timezone
 
 from medusa import app
-from medusa.indexers.exceptions import IndexerUnavailable
+from medusa.helper.exceptions import CantUpdateShowException
+from medusa.indexers.config import INDEXER_IMDB
+from medusa.indexers.exceptions import IndexerShowUpdatesNotSupported, IndexerUnavailable
+from medusa.indexers.imdb import api as imdb_api
+from medusa.indexers.tmdb import api as tmdb_api
+from medusa.queues import show_queue
 from medusa.queues.generic_queue import QueuePriorities
 from medusa.queues.show_queue import QueueItemRefresh, ShowQueue, ShowQueueActions
 from medusa.schedulers import show_updater
@@ -14,6 +20,8 @@ from mock.mock import Mock
 
 import pytest
 
+from requests import Session
+
 
 @pytest.fixture
 def nightly_updater(monkeypatch):
@@ -21,6 +29,7 @@ def nightly_updater(monkeypatch):
     updater = show_updater.ShowUpdater.__new__(show_updater.ShowUpdater)
     updater.amActive = False
     updater.update_cache = Mock()
+    updater.update_cache.get_pending_updates.return_value = {}
     updater.update_cache.get_last_indexer_update.return_value = int(time.time()) - 86400
     indexer = Mock()
     indexer.get_last_updated_series.return_value = []
@@ -80,6 +89,60 @@ def test_indexer_failure_still_schedules_file_rescans(nightly_updater):
     assert all(item.action_id == ShowQueueActions.REFRESH for item in queue.queue)
 
 
+def test_second_run_only_retries_incomplete_file_checks(nightly_updater, monkeypatch):
+    """Changing the update hour after the queue drains must not rescan the same shows."""
+    updater, _, _, queue = nightly_updater
+    now = datetime(2026, 12, 11, 11)
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now.timestamp())
+    active = make_show(1)
+    inactive = make_show(4589, paused=True, ended=True)
+    inactive.indexer = 4
+    retry = make_show(2)
+    retry.reconcile_local_files.side_effect = [False, True]
+    app.showList = [active, inactive, retry]
+    monkeypatch.setattr(show_queue.ws, 'Message', Mock())
+    monkeypatch.setattr(show_queue.QueueItemRefresh, 'finish', Mock())
+
+    updater.run()
+    assert [item.show for item in queue.queue] == app.showList
+    while queue.queue:
+        queue.queue.pop(0).run()
+
+    now += timedelta(hours=1)
+    updater.run()
+    assert [item.show for item in queue.queue] == [retry]
+    queue.queue.pop().run()
+    updater.run()
+    assert not queue.queue
+
+    now += timedelta(days=1)
+    updater.run()
+    assert [item.show for item in queue.queue] == [active, retry]
+    queue.queue.clear()
+    now += timedelta(days=6)
+    updater.run()
+    assert [item.show for item in queue.queue] == app.showList
+
+
+def test_full_rescan_also_covers_todays_automatic_check(nightly_updater, monkeypatch):
+    """A later manual refresh remains available after the automatic check is satisfied."""
+    updater, _, _, queue = nightly_updater
+    now = datetime(2026, 12, 11, 11)
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now.timestamp())
+    monkeypatch.setattr(show_queue.ws, 'Message', Mock())
+    monkeypatch.setattr(show_queue.scene_numbering, 'xem_refresh', Mock())
+    monkeypatch.setattr(show_queue.QueueItemRefresh, 'finish', Mock())
+    show = make_show(1)
+    app.showList = [show]
+    QueueItemRefresh(show, force=True).run()
+
+    updater.run()
+    assert not queue.queue
+    manual = queue.refreshShow(show, force=True)
+    assert queue.queue == [manual]
+    assert manual.force and not manual.local_only
+
+
 def test_does_not_duplicate_queued_or_running_rescans(nightly_updater):
     """Reuse a rescan that is already scheduled or in progress."""
     updater, _, _, queue = nightly_updater
@@ -90,6 +153,159 @@ def test_does_not_duplicate_queued_or_running_rescans(nightly_updater):
     updater.run()
 
     assert queue.queue == [queued]
+
+
+@pytest.mark.parametrize('running', [False, True])
+def test_season_update_blocks_duplicate_work_only_for_its_show(running):
+    queue = ShowQueue()
+    show = make_show(42)
+    other = make_show(42)
+    other.indexer = 4
+    update = queue.updateShow(show, season=[2])
+    if running:
+        queue.current_item = queue.queue.pop()
+
+    with pytest.raises(CantUpdateShowException):
+        queue.updateShow(show, season=[2])
+    assert queue.refreshShow(show, local_only=True) is None
+    accepted = queue.updateShow(other)
+    assert queue.queue == ([accepted] if running else [update, accepted])
+
+
+def test_file_checks_distinguish_same_id_on_different_indexers(nightly_updater):
+    updater, _, _, queue = nightly_updater
+    first, second = make_show(42), make_show(42)
+    second.indexer = 4
+    app.showList = [first, second]
+
+    updater.run()
+
+    assert [item.show for item in queue.queue] == [first, second]
+    assert all(item.local_only for item in queue.queue)
+
+
+def test_rejected_season_update_does_not_force_a_rescan(nightly_updater):
+    updater, indexer, _, queue = nightly_updater
+    show = make_show(42)
+    app.showList = [show]
+    indexer.get_last_updated_series.return_value = [42]
+    indexer.get_last_updated_seasons.return_value = {42: [1]}
+    pending = queue.updateShow(show)
+
+    updater.run()
+
+    assert queue.queue == [pending]
+    updater.update_cache.set_last_indexer_update.assert_not_called()
+
+
+def test_tmdb_repeated_changes_do_not_trigger_full_updates(nightly_updater, monkeypatch, requests_mock):
+    """TMDB's daily ID list can include edits already handled on an earlier run."""
+    updater, _, provider, queue = nightly_updater
+    show = make_show(2710)
+    show.indexer = 4
+    app.showList = [show]
+    now = datetime(2026, 12, 11, 10, tzinfo=timezone.utc)
+    show.last_update_indexer = int(now.replace(hour=0).timestamp())
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now.timestamp())
+    monkeypatch.setattr(tmdb_api, 'TMDB_API_KEY', 'test')
+    monkeypatch.setattr(tmdb_api.tmdb, 'API_KEY', 'test')
+    monkeypatch.setattr(tmdb_api.tmdb, 'REQUESTS_SESSION', None)
+    base = 'https://api.themoviedb.org/3'
+    requests_mock.get(base + '/configuration', json={'images': {}})
+    requests_mock.get(base + '/tv/changes', json={'page': 1, 'total_pages': 1, 'results': [{'id': 2710}]})
+    image = {'key': 'images', 'items': [{'action': 'added', 'time': '2026-12-11 00:45:42 UTC'}]}
+    season = {'key': 'season', 'items': [{'time': '2026-12-11 11:15:00 UTC', 'value': {'season_number': 18}}]}
+    details = requests_mock.get(base + '/tv/2710/changes', [
+        {'json': {'changes': [image]}}, {'json': {'changes': [image]}},
+        {'json': {'changes': [image, season]}}, {'json': {'changes': [image, season]}},
+    ])
+    provider.indexer.return_value = tmdb_api.Tmdb(session=Session())
+    updater.update_cache.get_last_indexer_update.return_value = int((now - timedelta(days=1)).timestamp())
+
+    def run():
+        updater.run()
+        actions = [item.action_id for item in queue.queue if not getattr(item, 'local_only', False)]
+        queue.queue.clear()
+        updater.update_cache.get_last_indexer_update.return_value = int(now.timestamp())
+        return actions
+
+    assert run() == [ShowQueueActions.UPDATE]
+    now += timedelta(hours=1)
+    assert run() == []
+    now += timedelta(hours=1)
+    assert run() == [ShowQueueActions.SEASON_UPDATE, ShowQueueActions.REFRESH]
+    now += timedelta(days=1)
+    assert run() == []
+    assert details.call_count == 4
+
+
+@pytest.mark.parametrize('new_episode', [False, True])
+def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, show_update_cache, monkeypatch, new_episode):
+    """A failed job retries and a successful import immediately covers the next check."""
+    updater, indexer, _, queue = nightly_updater
+    monkeypatch.setattr(show_updater.time, 'time', lambda: 1800000000)
+    show = make_show(472954)
+    show.indexer = INDEXER_IMDB
+    app.showList = [show]
+    monkeypatch.setattr(imdb_api.Show, 'find_by_id', Mock(return_value=show))
+    monkeypatch.setattr(show_queue.ws, 'Message', Mock())
+    monkeypatch.setattr(show_queue.QueueItemSeasonUpdate, 'finish', Mock())
+    indexer.get_last_updated_series.side_effect = IndexerShowUpdatesNotSupported()
+    imdb = imdb_api.Imdb(session=Session())
+    indexer.get_last_updated_seasons.side_effect = imdb.get_last_updated_seasons
+    imdb.imdb_api = Mock()
+    episodes = [{'season': 1, 'episode': 1}]
+    if new_episode:
+        episodes.append({'season': 1, 'episode': 2})
+    imdb.imdb_api.get_title_episodes.return_value = {'seasons': [{'season': 1, 'episodes': episodes}]}
+    show.get_all_episodes.return_value = [Mock(season=1, episode=1, airdate=datetime(2026, 12, 1).date())]
+    show.load_episodes_from_db.return_value = {}
+    show.load_episodes_from_indexer.side_effect = [IndexerUnavailable(), {1: {ep['episode']: True for ep in episodes}}]
+    updater.update_cache = show_update_cache
+
+    updater.run()
+    assert show_update_cache.get_last_update_season(INDEXER_IMDB, 472954, 1) == 0
+    queue.queue.pop(0).run()
+    assert show_update_cache.get_last_update_season(INDEXER_IMDB, 472954, 1) == 0
+    queue.queue.clear()
+
+    updater.run()
+    queue.queue.pop(0).run()
+    assert show_update_cache.get_last_update_season(INDEXER_IMDB, 472954, 1) == 1800000000
+    queue.queue.clear()
+    if new_episode:
+        show.get_all_episodes.return_value.append(Mock(season=1, episode=2, airdate=datetime(2026, 12, 2).date()))
+    updater.run()
+    assert all(item.local_only for item in queue.queue)
+
+
+def test_imdb_does_not_repeat_an_unchanged_partial_import(show_update_cache, monkeypatch):
+    """An incomplete episode can remain unimportable even after the job succeeds."""
+    now = 1800000000
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now)
+    show = make_show(472954)
+    show.indexer = INDEXER_IMDB
+    show.get_all_episodes.return_value = [Mock(season=1, episode=1, airdate=None)]
+    monkeypatch.setattr(imdb_api.Show, 'find_by_id', Mock(return_value=show))
+    client = imdb_api.Imdb(session=Session())
+    client.imdb_api = Mock()
+    episodes = [{'season': 1, 'episode': 1}, {'season': 1, 'episode': 2}]
+    client.imdb_api.get_title_episodes.return_value = {'seasons': [{'season': 1, 'episodes': episodes}]}
+
+    def check():
+        return client.get_last_updated_seasons([472954], cache=show_update_cache)
+
+    assert check() == {472954: [1]}
+    show_update_cache.finish_update(show, {1: {1: True}})
+    now += 3600
+    assert check() == {472954: []}
+    episodes.append({'season': 1, 'episode': 3})
+    assert check() == {472954: [1]}
+    assert check() == {472954: [1]}  # failed before saving
+    show_update_cache.finish_update(show, {1: {1: True}})
+    assert check() == {472954: []}
+    now += 2 * 86400
+    assert check() == {472954: [1]}
 
 
 def test_full_update_keeps_its_own_rescan(nightly_updater):
@@ -276,8 +492,6 @@ def test_repeated_manual_requests_reuse_pending_full_rescan():
 
 def test_weekly_batch_after_downtime_does_not_replay_missed_days(nightly_updater, monkeypatch):
     """Restarting schedules only today's bucket, without replaying missed weekdays."""
-    from datetime import datetime, timedelta
-
     updater, indexer, provider, queue = nightly_updater
     shows = [make_show(identifier, ended=True) for identifier in range(1, 141)]
     app.showList = shows
@@ -316,8 +530,6 @@ def test_weekly_batch_after_downtime_does_not_replay_missed_days(nightly_updater
 
 def test_nightly_weekly_batch_starts_without_daytime_delay(nightly_updater, monkeypatch):
     """The due weekday's jobs can start as soon as the nightly updater queues them."""
-    from datetime import datetime
-
     updater, _, _, queue = nightly_updater
     app.showList = [make_show(identifier, ended=True) for identifier in range(1, 141)]
     clock = Mock(wraps=time)

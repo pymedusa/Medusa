@@ -16,6 +16,43 @@ from shutil import rmtree
 from .core import ENOVAL, Cache
 
 
+class _IndexValuesView(ValuesView):
+    """Values view of an Index that skips items read as missing.
+
+    An item can disappear between listing its key and reading its value:
+    another process deleted it, or the disk treats an unreadable value as
+    missing.
+
+    """
+
+    def __iter__(self):
+        _cache = self._mapping._cache  # pylint: disable=protected-access
+        for key in self._mapping:
+            value = _cache.get(key, ENOVAL, retry=True)
+            if value is not ENOVAL:
+                yield value
+
+    def __contains__(self, value):
+        return any(item is value or item == value for item in self)
+
+
+class _IndexItemsView(ItemsView):
+    """Items view of an Index that skips items read as missing."""
+
+    def __iter__(self):
+        _cache = self._mapping._cache  # pylint: disable=protected-access
+        for key in self._mapping:
+            value = _cache.get(key, ENOVAL, retry=True)
+            if value is not ENOVAL:
+                yield key, value
+
+    def __contains__(self, item):
+        key, value = item
+        _cache = self._mapping._cache  # pylint: disable=protected-access
+        stored = _cache.get(key, ENOVAL, retry=True)
+        return stored is not ENOVAL and (stored is value or stored == value)
+
+
 def _make_compare(seq_op, doc):
     """Make compare method with Sequence semantics."""
 
@@ -75,7 +112,7 @@ class Deque(Sequence):
 
     """
 
-    def __init__(self, iterable=(), directory=None, maxlen=None):
+    def __init__(self, iterable=(), directory=None, maxlen=None, disk=None):
         """Initialize deque instance.
 
         If directory is None then temporary directory created. The directory
@@ -83,9 +120,13 @@ class Deque(Sequence):
 
         :param iterable: iterable of items to append to deque
         :param directory: deque directory (default None)
+        :param maxlen: max length (default None, no max)
+        :param disk: `Disk` type or subclass for serialization (default None,
+            the type :func:`default_disk <diskcache_community.default_disk>`
+            returns)
 
         """
-        self._cache = Cache(directory, eviction_policy='none')
+        self._cache = Cache(directory, disk=disk, eviction_policy='none')
         self._maxlen = float('inf') if maxlen is None else maxlen
         self._extend(iterable)
 
@@ -656,7 +697,7 @@ class Deque(Sequence):
 
         Transactions may be nested and may not be shared between threads.
 
-        >>> from diskcache import Deque
+        >>> from diskcache_community import Deque
         >>> deque = Deque()
         >>> deque += range(5)
         >>> with deque.transact():  # Atomically rotate elements.
@@ -679,7 +720,7 @@ class Index(MutableMapping):
     where items are stored.
 
     Hashing protocol is not used. Keys are looked up by their serialized
-    format. See ``diskcache.Disk`` for details.
+    format. See ``diskcache_community.Disk`` for details.
 
     >>> index = Index()
     >>> index.update([('a', 1), ('b', 2), ('c', 3)])
@@ -695,11 +736,18 @@ class Index(MutableMapping):
 
     """
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, disk=None, **kwargs):
         """Initialize index in directory and update items.
 
         Optional first argument may be string specifying directory where items
         are stored. When None or not given, temporary directory is created.
+
+        The keyword argument `disk` selects the :class:`Disk
+        <diskcache_community.Disk>` type or subclass used for serialization,
+        by default the type :func:`default_disk
+        <diskcache_community.default_disk>` returns. Every other keyword
+        argument is stored as an item, so an item named ``disk`` has to be set
+        after initialization.
 
         >>> index = Index({'a': 1, 'b': 2, 'c': 3})
         >>> len(index)
@@ -719,7 +767,7 @@ class Index(MutableMapping):
             if args and args[0] is None:
                 args = args[1:]
             directory = None
-        self._cache = Cache(directory, eviction_policy='none')
+        self._cache = Cache(directory, disk=disk, eviction_policy='none')
         self._update(*args, **kwargs)
 
     _update = MutableMapping.update
@@ -1071,7 +1119,7 @@ class Index(MutableMapping):
         :return: values view
 
         """
-        return ValuesView(self)
+        return _IndexValuesView(self)
 
     def items(self):
         """Set-like object providing a view of index items.
@@ -1085,7 +1133,7 @@ class Index(MutableMapping):
         :return: items view
 
         """
-        return ItemsView(self)
+        return _IndexItemsView(self)
 
     __hash__ = None  # type: ignore
 
@@ -1169,7 +1217,7 @@ class Index(MutableMapping):
         attribute. This is useful for introspection, for bypassing the cache,
         or for rewrapping the function with a different cache.
 
-        >>> from diskcache import Index
+        >>> from diskcache_community import Index
         >>> mapping = Index()
         >>> @mapping.memoize()
         ... def fibonacci(number):
@@ -1219,7 +1267,7 @@ class Index(MutableMapping):
 
         Transactions may be nested and may not be shared between threads.
 
-        >>> from diskcache import Index
+        >>> from diskcache_community import Index
         >>> mapping = Index()
         >>> with mapping.transact():  # Atomically increment two keys.
         ...     mapping['total'] = mapping.get('total', 0) + 123.4

@@ -286,12 +286,12 @@ wheels = [
 ]
 
 [[package]]
-name = "diskcache"
-version = "5.6.3"
+name = "diskcache-community"
+version = "5.8.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3f/21/1c1ffc1a039ddcc459db43cc108658f32c57d271d7289a2794e401d0fdb6/diskcache-5.6.3.tar.gz", hash = "sha256:2c3a3fa2743d8535d832ec61c2054a1641f41775aa7c556758a109941e33e4fc", size = 67916, upload-time = "2023-08-31T06:12:00.316Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/37/be/7d958592a9b2867896a464e5d9cfe7110b7f53ffa4bcfba330364fbbda06/diskcache_community-5.8.5.tar.gz", hash = "sha256:f9d771b4ab53606cd9a4111d6dd065370e6a42eb2a6c22ea22d6558b85e62f12", size = 141485, upload-time = "2026-11-11T09:12:23.402Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3f/27/4570e78fc0bf5ea0ca45eb1de3818a23787af9b390c0b0a0033a1b8236f9/diskcache-5.6.3-py3-none-any.whl", hash = "sha256:5e31b2d5fbad117cc363ebaf6b689474db18a1f6438bc82358b024abd4c2ca19", size = 45550, upload-time = "2023-08-31T06:11:58.822Z" },
+    { url = "https://files.pythonhosted.org/packages/72/3f/c585913b31d53560a521f792af2baec9f187e8bd624b36f0a980b45ba0c9/diskcache_community-5.8.5-py3-none-any.whl", hash = "sha256:a4f603839e2f802fb49a29f7239206017b12e001eb1e26a696af4fa0290cd7df", size = 83349, upload-time = "2026-11-11T09:12:22.088Z" },
 ]
 
 [[package]]
@@ -515,7 +515,7 @@ dependencies = [
     { name = "configobj" },
     { name = "contextlib2" },
     { name = "deluge-client" },
-    { name = "diskcache" },
+    { name = "diskcache-community" },
     { name = "dogpile-cache" },
     { name = "enzyme" },
     { name = "feedparser" },
@@ -564,7 +564,7 @@ requires-dist = [
     { name = "configobj", specifier = "==5.0.9" },
     { name = "contextlib2", specifier = "==21.6.0" },
     { name = "deluge-client", specifier = "==1.10.2" },
-    { name = "diskcache", specifier = "==5.6.3" },
+    { name = "diskcache-community", specifier = "==5.8.5" },
     { name = "dogpile-cache", specifier = "==1.3.4" },
     { name = "enzyme", specifier = "==0.5.2" },
     { name = "feedparser", specifier = "==6.0.12" },

@@ -9,25 +9,49 @@ import sqlite3
 import tempfile
 import time
 
-from .core import DEFAULT_SETTINGS, ENOVAL, Cache, Disk, Timeout
+from .core import (
+    DEFAULT_SETTINGS,
+    ENOVAL,
+    Cache,
+    Timeout,
+    _meta_result,
+    default_disk,
+)
 from .persistent import Deque, Index
+
+
+def _default_with_meta(default, expire_time, tag, store_time=False):
+    """Match Cache.get/pop: wrap default when metadata is requested."""
+    return _meta_result(default, expire_time, tag, store_time)
 
 
 class FanoutCache:
     """Cache that shards keys and values."""
 
     def __init__(
-        self, directory=None, shards=8, timeout=0.010, disk=Disk, **settings
+        self, directory=None, shards=8, timeout=0.010, disk=None, **settings
     ):
         """Initialize cache instance.
 
         :param str directory: cache directory
         :param int shards: number of shards to distribute writes
         :param float timeout: SQLite connection timeout
-        :param disk: `Disk` instance for serialization
+        :param disk: `Disk` type or subclass for serialization (default None,
+            the type :func:`default_disk
+            <diskcache_community.default_disk>` returns)
         :param settings: any of `DEFAULT_SETTINGS`
 
+        The cache directory, the shard directories and the directories of
+        sub-caches, deques and indexes are created with mode ``0o700`` like
+        :class:`Cache` directories; existing directories keep their mode.
+
         """
+        if disk is None:
+            disk = default_disk()
+
+        if 'dbname' in settings:
+            raise TypeError('FanoutCache does not take dbname')
+
         if directory is None:
             directory = tempfile.mkdtemp(prefix='diskcache-')
         directory = str(directory)
@@ -61,9 +85,14 @@ class FanoutCache:
         return self._directory
 
     def __getattr__(self, name):
+        # Raise AttributeError (not AssertionError) so builtins.hasattr() and
+        # introspection tools work. See GitHub issue #353.
         safe_names = {'timeout', 'disk'}
         valid_name = name in DEFAULT_SETTINGS or name in safe_names
-        assert valid_name, 'cannot access {} in cache shard'.format(name)
+        if not valid_name:
+            raise AttributeError(
+                'cannot access {} in cache shard'.format(name)
+            )
         return getattr(self._shards[0], name)
 
     @cl.contextmanager
@@ -262,11 +291,17 @@ class FanoutCache:
         expire_time=False,
         tag=False,
         retry=False,
+        store_time=False,
     ):
         """Retrieve value from cache. If `key` is missing, return `default`.
 
         If database timeout occurs then returns `default` unless `retry` is set
         to `True` (default `False`).
+
+        When `expire_time`, `tag` or `store_time` is true, the result is a
+        tuple of the value followed by the requested metadata in that order,
+        with `None` for metadata when the key is missing or the shard timed
+        out.
 
         :param key: key for item
         :param default: return value if key is missing (default None)
@@ -276,15 +311,19 @@ class FanoutCache:
             (default False)
         :param tag: if True, return tag in tuple (default False)
         :param bool retry: retry if database timeout occurs (default False)
+        :param bool store_time: if True, return store_time in tuple
+            (default False)
         :return: value for item if key is found else default
 
         """
         index = self._hash(key) % self._count
         shard = self._shards[index]
         try:
-            return shard.get(key, default, read, expire_time, tag, retry)
+            return shard.get(
+                key, default, read, expire_time, tag, retry, store_time
+            )
         except (Timeout, sqlite3.OperationalError):
-            return default
+            return _default_with_meta(default, expire_time, tag, store_time)
 
     def __getitem__(self, key):
         """Return corresponding value for `key` from cache.
@@ -350,7 +389,7 @@ class FanoutCache:
         try:
             return shard.pop(key, default, expire_time, tag, retry)
         except Timeout:
-            return default
+            return _default_with_meta(default, expire_time, tag)
 
     def delete(self, key, retry=False):
         """Delete corresponding item for `key` from cache.
@@ -607,14 +646,16 @@ class FanoutCache:
             temp = Cache(
                 directory=directory,
                 timeout=timeout,
-                disk=self._disk if disk is None else Disk,
+                disk=self._disk if disk is None else disk,
                 **settings,
             )
             _caches[name] = temp
             return temp
 
-    def deque(self, name, maxlen=None):
+    def deque(self, name, maxlen=None, disk=None):
         """Return Deque with given `name` in subdirectory.
+
+        If disk is none (default), uses the fanout cache disk.
 
         >>> cache = FanoutCache()
         >>> deque = cache.deque('test')
@@ -628,6 +669,7 @@ class FanoutCache:
 
         :param str name: subdirectory name for Deque
         :param maxlen: max length (default None, no max)
+        :param disk: Disk type or subclass for serialization
         :return: Deque with given name
 
         """
@@ -640,15 +682,17 @@ class FanoutCache:
             directory = op.join(self._directory, 'deque', *parts)
             cache = Cache(
                 directory=directory,
-                disk=self._disk,
+                disk=self._disk if disk is None else disk,
                 eviction_policy='none',
             )
             deque = Deque.fromcache(cache, maxlen=maxlen)
             _deques[name] = deque
             return deque
 
-    def index(self, name):
+    def index(self, name, disk=None):
         """Return Index with given `name` in subdirectory.
+
+        If disk is none (default), uses the fanout cache disk.
 
         >>> cache = FanoutCache()
         >>> index = cache.index('test')
@@ -664,6 +708,7 @@ class FanoutCache:
         456
 
         :param str name: subdirectory name for Index
+        :param disk: Disk type or subclass for serialization
         :return: Index with given name
 
         """
@@ -676,7 +721,7 @@ class FanoutCache:
             directory = op.join(self._directory, 'index', *parts)
             cache = Cache(
                 directory=directory,
-                disk=self._disk,
+                disk=self._disk if disk is None else disk,
                 eviction_policy='none',
             )
             index = Index.fromcache(cache)
