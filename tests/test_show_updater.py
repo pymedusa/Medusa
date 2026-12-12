@@ -198,6 +198,18 @@ def test_no_season_updates_for_stale_unchanged_show(env):
     env.cache.set_last_indexer_update.assert_not_called()
 
 
+def test_fallback_checks_episodes_once_per_change(env, monkeypatch):
+    """A failed series feed must not restart the episode check at midnight."""
+    env.api.get_last_updated_series.side_effect = module.IndexerUnavailable()
+    env.show.last_update_indexer = 9936000
+    env.api.get_last_updated_seasons.side_effect = lambda shows, from_time, **kw: {42: [2] if from_time < 9999500 else []}
+    env.worker.run()
+    env.cache.get_last_indexer_update.return_value = 10000000
+    monkeypatch.setattr(module.time, 'time', lambda: 10003600)
+    env.worker.run()
+    env.queue.updateShow.assert_called_once_with(env.show, season=[2], update_cache=env.cache)
+
+
 def test_other_http_error_is_contained(env):
     env.api.get_last_updated_series.side_effect = HTTPError(response=SimpleNamespace(status_code=500))
     env.worker.run()
