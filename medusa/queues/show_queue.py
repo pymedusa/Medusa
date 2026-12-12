@@ -203,7 +203,7 @@ class ShowQueue(generic_queue.GenericQueue):
             )
 
         if season is None:
-            queue_item_update_show = QueueItemUpdate(show)
+            queue_item_update_show = QueueItemUpdate(show, update_cache)
         else:
             queue_item_update_show = QueueItemSeasonUpdate(show, season, update_cache)
 
@@ -930,13 +930,14 @@ class QueueItemSubtitle(ShowQueueItem):
 
 
 class QueueItemUpdate(ShowQueueItem):
-    def __init__(self, show):
+    def __init__(self, show, update_cache=None):
         """Use QueueItem to perform full show updates.
 
         :param show: Show object to update.
         """
         ShowQueueItem.__init__(self, ShowQueueActions.UPDATE, show)
         self.priority = generic_queue.QueuePriorities.HIGH
+        self.update_cache = update_cache
 
     def run(self):
 
@@ -1083,6 +1084,9 @@ class QueueItemUpdate(ShowQueueItem):
                 {'id': self.show.series_id, 'error_msg': error}
             )
             log.error(traceback.format_exc())
+        else:
+            if self.update_cache is not None and episodes_from_indexer is not None:
+                self.update_cache.finish_update(self.show, episodes_from_indexer)
 
         # Replace the images in cache
         log.info(
@@ -1252,10 +1256,8 @@ class QueueItemSeasonUpdate(ShowQueueItem):
             )
             log.error(traceback.format_exc())
         else:
-            if self.update_cache is not None and self.show.indexer == INDEXER_IMDB and episodes_from_indexer:
-                for season in self.seasons:
-                    if episodes_from_indexer.get(season):
-                        self.update_cache.set_last_update_season(self.show.indexer, self.show.series_id, season)
+            if self.update_cache is not None and episodes_from_indexer is not None:
+                self.update_cache.finish_update(self.show, episodes_from_indexer)
 
         log.info(
             '{id}: Finished update of {show}',

@@ -29,6 +29,7 @@ def nightly_updater(monkeypatch):
     updater = show_updater.ShowUpdater.__new__(show_updater.ShowUpdater)
     updater.amActive = False
     updater.update_cache = Mock()
+    updater.update_cache.get_pending_updates.return_value = {}
     updater.update_cache.get_last_indexer_update.return_value = int(time.time()) - 86400
     indexer = Mock()
     indexer.get_last_updated_series.return_value = []
@@ -239,10 +240,11 @@ def test_tmdb_repeated_changes_do_not_trigger_full_updates(nightly_updater, monk
 
 
 @pytest.mark.parametrize('new_episode', [False, True])
-def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, monkeypatch, new_episode):
+def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, show_update_cache, monkeypatch, new_episode):
     """A failed job retries and a successful import immediately covers the next check."""
     updater, indexer, _, queue = nightly_updater
     monkeypatch.setattr(imdb_api, 'time', lambda: 1800000000)
+    monkeypatch.setattr(show_updater.time, 'time', lambda: 1800000000)
     show = make_show(472954)
     show.indexer = INDEXER_IMDB
     app.showList = [show]
@@ -260,22 +262,20 @@ def test_imdb_season_is_checked_only_after_a_successful_update(nightly_updater, 
     show.get_all_episodes.return_value = [Mock(season=1, episode=1, airdate=datetime(2026, 12, 1).date())]
     show.load_episodes_from_db.return_value = {}
     show.load_episodes_from_indexer.side_effect = [IndexerUnavailable(), {1: {ep['episode']: True for ep in episodes}}]
-    cache = updater.update_cache
-    cache.get_last_update_season.return_value = 0
+    updater.update_cache = show_update_cache
 
     updater.run()
-    cache.set_last_update_season.assert_not_called()
+    assert show_update_cache.get_last_update_season(INDEXER_IMDB, 472954, 1) == 0
     queue.queue.pop(0).run()
-    cache.set_last_update_season.assert_not_called()
+    assert show_update_cache.get_last_update_season(INDEXER_IMDB, 472954, 1) == 0
     queue.queue.clear()
 
     updater.run()
     queue.queue.pop(0).run()
-    cache.set_last_update_season.assert_called_once_with(INDEXER_IMDB, 472954, 1)
+    assert show_update_cache.get_last_update_season(INDEXER_IMDB, 472954, 1) == 1800000000
     queue.queue.clear()
     if new_episode:
         show.get_all_episodes.return_value.append(Mock(season=1, episode=2, airdate=datetime(2026, 12, 2).date()))
-    cache.get_last_update_season.return_value = 1800000000
     updater.run()
     assert all(item.local_only for item in queue.queue)
 

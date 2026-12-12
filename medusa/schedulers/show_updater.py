@@ -14,6 +14,7 @@ from medusa import app, db, network_timezones, ui
 from medusa.helper.exceptions import CantRefreshShowException, CantUpdateShowException
 from medusa.indexers.api import indexerApi
 from medusa.indexers.base import NO_SERIES_CHANGES
+from medusa.indexers.config import INDEXER_IMDB
 from medusa.indexers.exceptions import IndexerException, IndexerSeasonUpdatesNotSupported, IndexerShowUpdatesNotSupported, IndexerUnavailable
 from medusa.scene_exceptions import refresh_exceptions_cache
 from medusa.session.core import MedusaSession
@@ -69,6 +70,10 @@ class ShowUpdater(object):
         refresh_exceptions_cache()
 
         logger.info('Started periodic show updates')
+
+        started = int(time.time())
+        pending = self.update_cache.get_pending_updates()
+        new_updates = {}
 
         # Cache for the indexers list of updated show
         indexer_updated_shows = {}
@@ -145,9 +150,14 @@ class ShowUpdater(object):
 
             # Update shows that were updated in the last X weeks
             # or were not updated within the last X weeks
-            series_changed = show.indexerid in indexer_updated_shows.get(show.indexer, [])
+            key = show.indexer, show.series_id
+            series_changed = key in pending or show.indexerid in indexer_updated_shows.get(show.indexer, [])
+            since = pending.get(key, last_updates[indexer_name])
+            if series_changed and key not in pending:
+                new_updates[key] = since
             if not series_changed and show_updates_supported:
-                if show.last_update_indexer > time.time() - 604800 * update_max_weeks:
+                since = started - 604800 * update_max_weeks
+                if show.last_update_indexer > since:
                     logger.debug('Skipping show update for {show}. Show was not in the '
                                  'indexers {indexer_name} list with updated shows and it '
                                  'was updated within the last {weeks} weeks.', show=show.name,
@@ -157,7 +167,6 @@ class ShowUpdater(object):
             try:
                 # Get updated seasons and add them to the season update list.
                 try:
-                    since = last_updates[indexer_name] if series_changed else show.last_update_indexer
                     updated_seasons = indexer_api.get_last_updated_seasons(
                         [show.indexerid], from_time=since, weeks=update_max_weeks, cache=self.update_cache
                     )
@@ -181,6 +190,9 @@ class ShowUpdater(object):
 
                 seasons = updated_seasons.get(show.indexerid) if isinstance(updated_seasons, dict) else None
                 if seasons is NO_SERIES_CHANGES:
+                    new_updates.pop(key, None)
+                    if key in pending:
+                        self.update_cache.finish_update(show, {})
                     continue
                 if not isinstance(seasons, list):
                     logger.warning('Indexer {indexer_name} returned missing or invalid season updates for {show}; '
@@ -201,6 +213,10 @@ class ShowUpdater(object):
                 logger.debug('Adding the following show for full update to queue: {show}', show=show.name)
                 refresh_shows.append(show)
 
+        # A feed is shared by many shows. Keep each outstanding change retryable
+        # even if a different show advances the feed while this job is waiting.
+        if new_updates:
+            self.update_cache.start_updates(new_updates)
         pi_list = []
         scheduled_indexers = set()
         season_shows = set()
@@ -209,7 +225,7 @@ class ShowUpdater(object):
         for show in refresh_shows:
             logger.info('Full update on show: {show}', show=show.name)
             try:
-                pi_list.append(queue.updateShow(show))
+                pi_list.append(queue.updateShow(show, update_cache=self.update_cache))
                 scheduled_indexers.add(show.indexer)
             except (CantUpdateShowException, CantRefreshShowException) as e:
                 logger.warning('Automatic update failed. Error: {error}', error=e)
@@ -252,7 +268,7 @@ class ShowUpdater(object):
         if scheduled_indexers:
             for indexer in scheduled_indexers:
                 indexer_api = indexerApi(indexer)
-                self.update_cache.set_last_indexer_update(indexer_api.name)
+                self.update_cache.set_last_indexer_update(indexer_api.name, started)
                 logger.info('Updated lastUpdate timestamp for {indexer_name}', indexer_name=indexer_api.name)
             logger.info('Completed scheduling show updates and file rescans')
         else:
@@ -282,17 +298,34 @@ class UpdateCache(db.DBConnection):
         )
         return last_indexer_update[0]['time'] if last_indexer_update else None
 
-    def set_last_indexer_update(self, indexer):
-        """Set the last update timestamp from the lastUpdate table.
-
-        :param indexer:
-        :type indexer: string, name respresentation, like 'theTVDB'. Check the indexer_config's name attribute.
-        :return: epoch timestamp
-        :rtype: int
-        """
+    def set_last_indexer_update(self, indexer, timestamp=None):
+        """Resume from the start of the lookup so edits during the run are included."""
         return self.upsert('lastUpdate',
-                           {'time': int(time.time())},
+                           {'time': int(time.time()) if timestamp is None else timestamp},
                            {'provider': indexer})
+
+    def get_pending_updates(self):
+        """Rows without a season hold the original feed cutoff for unfinished series."""
+        rows = self.select('SELECT indexer, series_id, time FROM season_updates WHERE season IS NULL')
+        return {(row['indexer'], row['series_id']): row['time'] for row in rows}
+
+    def start_updates(self, updates):
+        """Save pending series in one transaction before publishing work to the queue."""
+        self.mass_action([
+            ('INSERT INTO season_updates (indexer, series_id, time) VALUES (?, ?, ?)', (indexer, series_id, since))
+            for (indexer, series_id), since in updates.items()
+        ])
+
+    def finish_update(self, show, episodes):
+        """Record imported IMDb seasons or clear a completed change from a series feed."""
+        if show.indexer == INDEXER_IMDB:
+            for season, imported in episodes.items():
+                if imported:
+                    self.set_last_update_season(show.indexer, show.series_id, season)
+            return
+
+        self.action('DELETE FROM season_updates WHERE indexer = ? AND series_id = ? AND season IS NULL',
+                    [show.indexer, show.series_id])
 
     def get_last_update_season(self, indexer, series_id, season):
         """Get the last update timestamp from the season_updates table.
