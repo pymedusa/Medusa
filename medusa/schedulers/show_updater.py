@@ -19,7 +19,7 @@ from medusa.indexers.exceptions import IndexerException, IndexerSeasonUpdatesNot
 from medusa.scene_exceptions import refresh_exceptions_cache
 from medusa.session.core import MedusaSession
 
-from requests.exceptions import HTTPError, RequestException
+from requests.exceptions import RequestException
 
 logger = logging.getLogger(__name__)
 
@@ -58,159 +58,97 @@ class ShowUpdater(object):
         finally:
             self.amActive = False
 
+    def _indexer_updates(self, indexer, started, weeks):
+        """Open one client and fetch one change list per indexer for this run."""
+        client = indexer.indexer(**indexer.api_params.copy())
+        since = self.update_cache.get_last_indexer_update(indexer.name)
+        if not since:
+            since = started - 86400
+        elif since < started - 604800 * weeks:
+            since = started - 604800
+
+        try:
+            changed = set(client.get_last_updated_series(since, weeks))
+        except IndexerShowUpdatesNotSupported:
+            changed = None
+        except IndexerUnavailable:
+            logger.warning('Could not get changes for {indexer}. Checking individual shows instead.',
+                           indexer=indexer.name)
+            changed = None
+        return client, since, changed
+
     def _run_updates(self):
         """Schedule metadata updates and local file checks."""
-        refresh_shows = []  # A list of shows, that need to be refreshed
-        season_updates = []  # A list of show seasons that have passed their next_update timestamp
+        refresh_shows = []
+        season_updates = []
         update_max_weeks = 12
 
         network_timezones.update_network_dict()
-
-        # Refresh the exceptions_cache from db.
         refresh_exceptions_cache()
-
         logger.info('Started periodic show updates')
 
         started = int(time.time())
+        oldest = started - 604800 * update_max_weeks
         pending = self.update_cache.get_pending_updates()
         new_updates = {}
+        indexers = {}
 
-        # Cache for the indexers list of updated show
-        indexer_updated_shows = {}
-        # Cache for the last indexer update timestamp
-        last_updates = {}
-
-        # Loop through the list of shows, and per show evaluate if we can use the .get_last_updated_seasons()
         for show in app.showList:
-            show_updates_supported = True
-
             if show.paused or show.status == 'Ended':
                 logger.debug('The show {show} is paused or ended, skipping metadata updates.', show=show.name)
                 continue
 
-            indexer_name = indexerApi(show.indexer).name
-            indexer_api_params = indexerApi(show.indexer).api_params.copy()
+            if show.indexer not in indexers:
+                indexer = indexerApi(show.indexer)
+                indexers[show.indexer] = None
+                try:
+                    indexers[show.indexer] = self._indexer_updates(indexer, started, update_max_weeks)
+                except (IndexerException, RequestException) as error:
+                    logger.warning('Could not check {indexer} for updates: {error}', indexer=indexer.name, error=error)
+                except Exception:
+                    logger.exception('Could not check {indexer} for updates.', indexer=indexer.name)
+
+            if indexers[show.indexer] is None:
+                continue
+            client, since, changed = indexers[show.indexer]
+            key = show.indexer, show.series_id
+            if key in pending:
+                since = max(pending[key], oldest)
+            elif changed is not None:
+                if show.series_id in changed:
+                    new_updates[key] = since
+                elif show.last_update_indexer > oldest:
+                    continue
+                else:
+                    since = oldest
+
             try:
-                indexer_api = indexerApi(show.indexer).indexer(**indexer_api_params)
-            except IndexerUnavailable:
-                logger.warning('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                               'connectivity issues. While trying to look for show updates on show: {show}',
-                               indexer_name=indexer_name, show=show.name)
+                updated = client.get_last_updated_seasons(
+                    [show.series_id], from_time=since, weeks=update_max_weeks, cache=self.update_cache
+                )
+            except IndexerSeasonUpdatesNotSupported:
+                refresh_shows.append(show)
+                continue
+            except (IndexerException, RequestException) as error:
+                logger.warning('Could not check seasons for {show} ({key}): {error}', show=show.name, key=key, error=error)
+                continue
+            except Exception:
+                logger.exception('Could not check seasons for {show} ({key}).', show=show.name, key=key)
                 continue
 
-            # Get the lastUpdate timestamp for this indexer.
-            if indexer_name not in last_updates:
-                last_indexer_update = self.update_cache.get_last_indexer_update(indexer_name)
-                if not last_indexer_update:
-                    last_updates[indexer_name] = int(time.time() - 86400)  # 1 day ago
-                elif last_indexer_update < time.time() - 604800 * update_max_weeks:
-                    last_updates[indexer_name] = int(time.time() - 604800)  # 1 week ago
-                else:
-                    last_updates[indexer_name] = last_indexer_update
-
-            # Get a list of updated shows from the indexer, since last update.
-            if show.indexer not in indexer_updated_shows:
-                try:
-                    indexer_updated_shows[show.indexer] = indexer_api.get_last_updated_series(
-                        last_updates[indexer_name], update_max_weeks
-                    )
-                except IndexerShowUpdatesNotSupported:
-                    logger.info('Could not get a list with updated shows from indexer {indexer_name},'
-                                ' as this is not supported. Attempting a regular update for show: {show}',
-                                indexer_name=indexer_name, show=show.name)
-                    show_updates_supported = False
-                except IndexerUnavailable:
-                    logger.warning('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                                   'connectivity issues while trying to look for show updates on show: {show}. '
-                                   'Attempting a regular update for show instead.',
-                                   indexer_name=indexer_name, show=show.name)
-                    show_updates_supported = False
-                except IndexerException as error:
-                    logger.warning('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                                   'issues while trying to get updates for show {show}. Cause: {cause!r}',
-                                   indexer_name=indexer_name, show=show.name, cause=error)
-                    continue
-                except RequestException as error:
-                    logger.warning('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                                   'issues while trying to get updates for show {show}. Cause: {cause!r}',
-                                   indexer_name=indexer_name, show=show.name, cause=error)
-
-                    if isinstance(error, HTTPError):
-                        if error.response.status_code == 503:
-                            logger.warning('API Service offline: '
-                                           'This service is temporarily offline, try again later.')
-                        elif error.response.status_code == 429:
-                            logger.warning('Your request count (#) is over the allowed limit of (40).')
-                    continue
-                except Exception as error:
-                    logger.exception('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                                     'issues while trying to get updates for show {show}. Cause: {cause!r}.',
-                                     indexer_name=indexer_name, show=show.name, cause=error)
-                    continue
-
-            # Update shows that were updated in the last X weeks
-            # or were not updated within the last X weeks
-            key = show.indexer, show.series_id
-            series_changed = key in pending or show.indexerid in indexer_updated_shows.get(show.indexer, [])
-            since = pending.get(key, last_updates[indexer_name])
-            if series_changed and key not in pending:
-                new_updates[key] = since
-            if not series_changed and show_updates_supported:
-                since = started - 604800 * update_max_weeks
-                if show.last_update_indexer > since:
-                    logger.debug('Skipping show update for {show}. Show was not in the '
-                                 'indexers {indexer_name} list with updated shows and it '
-                                 'was updated within the last {weeks} weeks.', show=show.name,
-                                 indexer_name=indexer_name, weeks=update_max_weeks)
-                    continue
-
-            try:
-                # Get updated seasons and add them to the season update list.
-                try:
-                    updated_seasons = indexer_api.get_last_updated_seasons(
-                        [show.indexerid], from_time=since, weeks=update_max_weeks, cache=self.update_cache
-                    )
-                except IndexerSeasonUpdatesNotSupported:
-                    raise
-                except IndexerUnavailable:
-                    logger.warning('Problem get_last_updated_seasonsrunning show_updater, Indexer {indexer_name} seems to be having '
-                                   'connectivity issues while trying to look for show updates for show: {show}',
-                                   indexer_name=indexer_name, show=show.name)
-                    continue
-                except IndexerException as error:
-                    logger.warning('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                                   'issues while trying to get updates for show {show}. Cause: {cause!r}',
-                                   indexer_name=indexer_name, show=show.name, cause=error)
-                    continue
-                except Exception as error:
-                    logger.exception('Problem running show_updater, Indexer {indexer_name} seems to be having '
-                                     'issues while trying to get updates for show {show}. Cause: {cause!r}',
-                                     indexer_name=indexer_name, show=show.name, cause=error)
-                    continue
-
-                seasons = updated_seasons.get(show.indexerid) if isinstance(updated_seasons, dict) else None
-                if seasons is NO_SERIES_CHANGES:
-                    new_updates.pop(key, None)
-                    if key in pending:
-                        self.update_cache.finish_update(show, {})
-                    continue
-                if not isinstance(seasons, list):
-                    logger.warning('Indexer {indexer_name} returned missing or invalid season updates for {show}; '
-                                   'skipping its metadata update.', indexer_name=indexer_name, show=show.name)
-                    continue
-
-                if seasons:
-                    logger.info('{show_name}: Adding the following seasons for update to queue: {seasons}',
-                                show_name=show.name, seasons=seasons)
-                    season_updates.append((show, seasons))
-                elif series_changed:
-                    # This show was marked to have an update, but it didn't get a season update. Let's fully
-                    # update the show anyway.
-                    logger.debug('Could not detect a season update, but an update is required. \n'
-                                 'Adding the following show for full update to queue: {show}', show=show.name)
-                    refresh_shows.append(show)
-            except IndexerSeasonUpdatesNotSupported:
-                logger.debug('Adding the following show for full update to queue: {show}', show=show.name)
+            seasons = updated.get(show.series_id) if isinstance(updated, dict) else None
+            if seasons is NO_SERIES_CHANGES:
+                new_updates.pop(key, None)
+                if key in pending:
+                    self.update_cache.finish_update(show, {})
+            elif not isinstance(seasons, list):
+                logger.warning('Missing or invalid season updates for {show} ({key}).', show=show.name, key=key)
+            elif seasons:
+                season_updates.append((show, seasons))
+                if key not in pending and show.indexer != INDEXER_IMDB:
+                    new_updates[key] = since
+            elif key in new_updates or key in pending:
+                # The series changed without a season edit.
                 refresh_shows.append(show)
 
         # A feed is shared by many shows. Keep each outstanding change retryable

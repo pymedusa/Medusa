@@ -127,8 +127,22 @@ def test_indexer_request_shared_across_shows(env, monkeypatch):
     monkeypatch.setattr(module.app, 'showList', [env.show, other])
     env.worker.run()
     env.api.get_last_updated_series.assert_called_once()
+    env.wrapper.indexer.assert_called_once()
     env.cache.get_last_indexer_update.assert_called_once()
     env.queue.updateShow.assert_called_once_with(env.show, season=[1, 2], update_cache=env.cache)
+
+
+def test_unavailable_feed_is_checked_once_and_each_episode_change_can_retry(env, monkeypatch):
+    other = Mock(indexer=1, indexerid=43, series_id=43, status='Continuing', paused=False, last_update_indexer=9999000)
+    monkeypatch.setattr(module.app, 'showList', [env.show, other])
+    env.api.get_last_updated_series.side_effect = module.IndexerUnavailable()
+    env.api.get_last_updated_seasons.return_value = {42: [1], 43: []}
+    env.worker.run()
+
+    env.api.get_last_updated_series.assert_called_once()
+    assert env.api.get_last_updated_seasons.call_count == 2
+    env.queue.updateShow.assert_called_once_with(env.show, season=[1], update_cache=env.cache)
+    env.cache.start_updates.assert_called_once_with({(1, 42): 9999000})
 
 
 def test_update_cache_round_trip(show_update_cache, monkeypatch):
