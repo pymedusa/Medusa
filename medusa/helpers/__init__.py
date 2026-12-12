@@ -91,6 +91,16 @@ def indent_xml(elem, level=0):
             elem.tail = i
 
 
+def is_in_sample_directory(path):
+    """Check for a parent directory named Sample with an optional numeric suffix."""
+    return re.search(r'(?:^|[/\\])sample\d*[/\\]', path, re.I) is not None
+
+
+def has_media_extension(file_path):
+    """Recognize a video extension even when the file is a preview or extra."""
+    return get_extension(file_path).lower() in media_extensions
+
+
 def is_media_file(filename):
     """Check if named file may contain media.
 
@@ -99,25 +109,23 @@ def is_media_file(filename):
     :return: True if this is a known media file, False if not
     :rtype: bool
     """
-    # ignore samples
     try:
+        if not has_media_extension(filename):
+            return False
+
+        # Ignore samples
         if re.search(r'(^|[\W_])(?<!shomin.)(sample\d*)[\W_]', filename, re.I):
             return False
 
-        # ignore RARBG release intro
+        # Ignore RARBG release intros
         if re.search(r'^RARBG(\.(com|to))?\.(txt|avi|mp4)$', filename, re.I):
             return False
 
-        # ignore MAC OS's retarded "resource fork" files
+        # Ignore macOS resource forks
         if filename.startswith('._'):
             return False
 
-        sep_file = filename.rpartition('.')
-
-        if re.search('extras?$', sep_file[0], re.I):
-            return False
-
-        return sep_file[2].lower() in media_extensions
+        return not re.search(r'extras?\.[^.]+$', filename, re.I)
     except TypeError as error:  # Not a string
         log.debug(u'Invalid filename. Filename must be a string. {error}',
                   {'error': error})
