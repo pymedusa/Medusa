@@ -6,7 +6,7 @@ import tempfile
 from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
-import diskcache
+import diskcache_community
 import requests
 from boto import provider
 from boto.auth import HmacAuthV4Handler
@@ -27,24 +27,29 @@ def _get_credentials():
 
 
 class Auth(object):
-
     SOON_EXPIRES_SECONDS = 60
     _CREDS_STORAGE_KEY = 'imdbpie-credentials'
 
-    def __init__(self, creds=None):
+    def __init__(self):
         self._cachedir = tempfile.gettempdir()
 
+    def _cache(self):
+        return diskcache_community.Cache(
+            directory=self._cachedir,
+            disk=diskcache_community.SafeDisk.with_options(on_error='miss'),
+        )
+
     def _get_creds(self):
-        with diskcache.Cache(directory=self._cachedir) as cache:
+        with self._cache() as cache:
             return cache.get(self._CREDS_STORAGE_KEY)
 
     def _set_creds(self, creds):
-        with diskcache.Cache(directory=self._cachedir) as cache:
+        with self._cache() as cache:
             cache[self._CREDS_STORAGE_KEY] = creds
         return creds
 
     def clear_cached_credentials(self):
-        with diskcache.Cache(directory=self._cachedir) as cache:
+        with self._cache() as cache:
             cache.delete(self._CREDS_STORAGE_KEY)
 
     def _creds_soon_expiring(self):

@@ -10,7 +10,7 @@ from imdbpie.exceptions import ImdbAPIError
 from medusa.indexers.exceptions import IndexerUnavailable
 from medusa.indexers.imdb.api import Imdb
 
-from mock.mock import MagicMock, patch
+from mock.mock import MagicMock
 
 import pytest
 
@@ -18,9 +18,7 @@ import pytest
 @pytest.fixture
 def imdb_api():
     """Return an Imdb indexer whose session and imdbpie client are mocked out."""
-    session = MagicMock()
-    with patch('medusa.indexers.imdb.api.imdbpie.Imdb'):
-        indexer = Imdb(session=session)
+    indexer = Imdb(session=MagicMock())
     indexer.imdb_api = MagicMock()
     return indexer
 

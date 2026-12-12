@@ -11,9 +11,9 @@ from datetime import datetime
 from itertools import chain
 from urllib.parse import urlsplit
 
-from imdbpie import ImdbAPIError, imdbpie
+from imdbpie import ImdbAPIError
 
-from medusa import app
+from medusa import app, imdb
 from medusa.indexers.base import (Actor, Actors, BaseIndexer)
 from medusa.indexers.exceptions import (
     IndexerError, IndexerShowIncomplete, IndexerShowNotFound, IndexerUnavailable
@@ -116,8 +116,7 @@ class Imdb(BaseIndexer):
 
         self.indexer = 10
 
-        # Initiate the imdbpie API
-        self.imdb_api = imdbpie.Imdb(session=self.config['session'])
+        self.imdb_api = imdb.Imdb(session=self.config['session'])
 
         self.config['artwork_prefix'] = '{base_url}{image_size}{file_path}'
 
