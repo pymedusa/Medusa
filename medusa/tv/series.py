@@ -235,7 +235,7 @@ class Series(TV):
         """
         super(Series, self).__init__(
             indexer, indexerid,
-            {'episodes', 'next_aired', 'release_groups', 'imdb_info'})
+            {'episodes', 'next_aired', 'release_groups', 'imdb_info', 'last_file_check'})
 
         self.show_id = None
         self.name = ''
@@ -260,6 +260,7 @@ class Series(TV):
         self.dvd_order = 0
         self.lang = lang
         self._last_update_indexer = 1
+        self.last_file_check = None
         self.sports = 0
         self.anime = 0
         self.scene = 0

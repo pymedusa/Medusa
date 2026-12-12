@@ -3,9 +3,11 @@
 from __future__ import unicode_literals
 
 import time
+from datetime import datetime, timedelta
 
 from medusa import app
 from medusa.indexers.exceptions import IndexerUnavailable
+from medusa.queues import show_queue
 from medusa.queues.generic_queue import QueuePriorities
 from medusa.queues.show_queue import QueueItemRefresh, ShowQueue, ShowQueueActions
 from medusa.schedulers import show_updater
@@ -78,6 +80,60 @@ def test_indexer_failure_still_schedules_file_rescans(nightly_updater):
 
     assert [item.show for item in queue.queue] == app.showList
     assert all(item.action_id == ShowQueueActions.REFRESH for item in queue.queue)
+
+
+def test_second_run_only_retries_incomplete_file_checks(nightly_updater, monkeypatch):
+    """Changing the update hour after the queue drains must not rescan the same shows."""
+    updater, _, _, queue = nightly_updater
+    now = datetime(2026, 12, 11, 11)
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now.timestamp())
+    active = make_show(1)
+    inactive = make_show(4589, paused=True, ended=True)
+    inactive.indexer = 4
+    retry = make_show(2)
+    retry.reconcile_local_files.side_effect = [False, True]
+    app.showList = [active, inactive, retry]
+    monkeypatch.setattr(show_queue.ws, 'Message', Mock())
+    monkeypatch.setattr(show_queue.QueueItemRefresh, 'finish', Mock())
+
+    updater.run()
+    assert [item.show for item in queue.queue] == app.showList
+    while queue.queue:
+        queue.queue.pop(0).run()
+
+    now += timedelta(hours=1)
+    updater.run()
+    assert [item.show for item in queue.queue] == [retry]
+    queue.queue.pop().run()
+    updater.run()
+    assert not queue.queue
+
+    now += timedelta(days=1)
+    updater.run()
+    assert [item.show for item in queue.queue] == [active, retry]
+    queue.queue.clear()
+    now += timedelta(days=6)
+    updater.run()
+    assert [item.show for item in queue.queue] == app.showList
+
+
+def test_full_rescan_also_covers_todays_automatic_check(nightly_updater, monkeypatch):
+    """A later manual refresh remains available after the automatic check is satisfied."""
+    updater, _, _, queue = nightly_updater
+    now = datetime(2026, 12, 11, 11)
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now.timestamp())
+    monkeypatch.setattr(show_queue.ws, 'Message', Mock())
+    monkeypatch.setattr(show_queue.scene_numbering, 'xem_refresh', Mock())
+    monkeypatch.setattr(show_queue.QueueItemRefresh, 'finish', Mock())
+    show = make_show(1)
+    app.showList = [show]
+    QueueItemRefresh(show, force=True).run()
+
+    updater.run()
+    assert not queue.queue
+    manual = queue.refreshShow(show, force=True)
+    assert queue.queue == [manual]
+    assert manual.force and not manual.local_only
 
 
 def test_does_not_duplicate_queued_or_running_rescans(nightly_updater):
@@ -276,8 +332,6 @@ def test_repeated_manual_requests_reuse_pending_full_rescan():
 
 def test_weekly_batch_after_downtime_does_not_replay_missed_days(nightly_updater, monkeypatch):
     """Restarting schedules only today's bucket, without replaying missed weekdays."""
-    from datetime import datetime, timedelta
-
     updater, indexer, provider, queue = nightly_updater
     shows = [make_show(identifier, ended=True) for identifier in range(1, 141)]
     app.showList = shows
@@ -316,8 +370,6 @@ def test_weekly_batch_after_downtime_does_not_replay_missed_days(nightly_updater
 
 def test_nightly_weekly_batch_starts_without_daytime_delay(nightly_updater, monkeypatch):
     """The due weekday's jobs can start as soon as the nightly updater queues them."""
-    from datetime import datetime
-
     updater, _, _, queue = nightly_updater
     app.showList = [make_show(identifier, ended=True) for identifier in range(1, 141)]
     clock = Mock(wraps=time)

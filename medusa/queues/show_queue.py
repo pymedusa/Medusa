@@ -20,6 +20,7 @@ from __future__ import unicode_literals
 import logging
 import traceback
 from builtins import object
+from datetime import date
 from json.decoder import JSONDecodeError
 
 from imdbpie.exceptions import ImdbAPIError
@@ -819,17 +820,14 @@ class QueueItemRefresh(ShowQueueItem):
         """Run QueueItemRefresh queue item."""
         ShowQueueItem.run(self)
 
-        log.info(
-            '{id}: Performing rescan on {show}',
-            {'id': self.show.series_id, 'show': self.show.name}
-        )
         ws.Message('QueueItemShow', self.to_json).push()
 
         try:
             if self.local_only:
                 self.success = self.show.reconcile_local_files() is not False
             else:
-                self.show.refresh_dir()
+                log.info('{id}: Performing rescan on {show}', {'id': self.show.series_id, 'show': self.show.name})
+                scanned = self.show.refresh_dir()
                 if self.force:
                     self.show.update_metadata()
                 self.show.write_metadata()
@@ -837,7 +835,10 @@ class QueueItemRefresh(ShowQueueItem):
 
                 # Load XEM data to DB for show only during a full rescan.
                 scene_numbering.xem_refresh(self.show, force=True)
-                self.success = True
+                self.success = scanned is not False
+
+            if self.success:
+                self.show.last_file_check = date.today()
         except IndexerException as error:
             log.warning(
                 '{id}: Unable to contact {indexer}. Aborting: {error_msg}',

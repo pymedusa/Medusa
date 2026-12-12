@@ -225,12 +225,13 @@ class ShowUpdater(object):
         file_check_pass_pending = queue.hasPendingFileChecks()
         season_shows = set(show[1] for show in season_updates)
         file_check_time = time.time()
+        file_check_day = datetime.fromtimestamp(file_check_time).date()
         for show in app.showList:
             try:
                 if show in season_shows:
                     if not queue.isBeingRefreshed(show) or queue.current_item.local_only:
                         queue.refreshShow(show, True)
-                elif not file_check_pass_pending:
+                elif not file_check_pass_pending and show.last_file_check != file_check_day:
                     if local_file_check_due(show, file_check_time):
                         queue.refreshShow(show, local_only=True)
             except CantRefreshShowException as e:
