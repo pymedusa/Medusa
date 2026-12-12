@@ -1733,8 +1733,10 @@ def title_to_imdb(title, start_year, imdb_api=None):
     if matches:
         return matches.pop() if len(matches) == 1 else None
 
-    # Suggestions can use a translated display title. Verify one candidate without
-    # fetching metadata for every show in an ambiguous search.
+    # IMDb may display a translated title. Check aliases only if exactly one
+    # series matches the start year. With multiple candidates, pop() would
+    # pick an arbitrary ID, and confirming a unique match would require
+    # fetching aliases for every candidate.
     if len(candidates) != 1:
         return
     imdb_id = candidates.pop()
