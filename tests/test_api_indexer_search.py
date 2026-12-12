@@ -5,8 +5,9 @@ from urllib.parse import quote
 
 from medusa import app
 from medusa.classes import AllShowsListUI
-from medusa.indexers.config import INDEXER_IMDB, indexerConfig, init_config
+from medusa.indexers.config import INDEXER_IMDB, INDEXER_TVDBV2, indexerConfig, init_config
 from medusa.indexers.imdb.api import Imdb
+from medusa.indexers.tvdbv2.api import TVDB_WEB_SEARCH_URL
 from medusa.server.api.v1.core import CMD_SearchIndexers
 from medusa.server.api.v2.internal import InternalHandler
 from medusa.session.core import IndexerSession
@@ -49,11 +50,16 @@ def test_v1_imdb_search_keeps_translated_title(imdb_search):
     assert imdb_search.call_count == 1
 
 
+def search_v2(query, language, indexer=INDEXER_IMDB):
+    """Run the search handler with the same arguments as the add-show page."""
+    params = {'query': query, 'indexerId': str(indexer), 'language': language}
+    handler = SimpleNamespace(get_argument=params.get, _ok=lambda data: data)
+    return InternalHandler.resource_search_indexers_for_show_name(handler)
+
+
 def test_v2_imdb_search_keeps_translated_title(imdb_search):
     """The add-show page receives IMDb suggestions without a metadata lookup."""
-    params = {'query': QUERY, 'indexerId': str(INDEXER_IMDB), 'language': 'ko'}
-    handler = SimpleNamespace(get_argument=params.get, _ok=lambda data: data)
-    data = InternalHandler.resource_search_indexers_for_show_name(handler)
+    data = search_v2(QUERY, 'ko')
 
     assert data == {
         'results': [('IMDb', INDEXER_IMDB, indexerConfig[INDEXER_IMDB]['show_url'], 10919420,
@@ -61,6 +67,44 @@ def test_v2_imdb_search_keeps_translated_title(imdb_search):
         'languageId': 32,
     }
     assert imdb_search.call_count == 1
+
+
+def test_v2_preserves_suggestion_order_across_search_terms(imdb_search):
+    """Keep the original ranking when the search without an article repeats a series."""
+    us = {'id': 'tt0386676', 'l': 'The Office', 'q': 'TV series', 'y': 2005}
+    uk = {'id': 'tt0290978', 'l': 'The Office', 'q': 'TV series', 'y': 2001}
+    imdb_search.get('https://v2.sg.media-imdb.com/suggestion/x/the%2Boffice.json', json={'d': [us, uk]})
+    imdb_search.get('https://v2.sg.media-imdb.com/suggestion/x/office.json', json={'d': [
+        dict(uk, y=None), us, {'id': 'tt34231110', 'l': 'The Office', 'q': 'TV series', 'y': 2026},
+    ]})
+
+    data = search_v2('The Office', 'en')
+
+    url = indexerConfig[INDEXER_IMDB]['show_url']
+    assert data['results'] == [
+        ('IMDb', INDEXER_IMDB, url, 386676, 'The Office', '2005', 'N/A', 'The Office', False),
+        ('IMDb', INDEXER_IMDB, url, 290978, 'The Office', '2001', 'N/A', 'The Office', False),
+        ('IMDb', INDEXER_IMDB, url, 34231110, 'The Office', '2026', 'N/A', 'The Office', False),
+    ]
+    assert imdb_search.call_count == 2
+
+
+def test_v2_keeps_same_numeric_id_from_different_indexers(imdb_search, monkeypatch):
+    """Searching all indexers must keep both results when their ID spaces overlap."""
+    tvdb = indexerConfig[INDEXER_TVDBV2]
+    monkeypatch.setitem(tvdb, 'enabled', True)
+    monkeypatch.setitem(tvdb, 'api_params', {'session': IndexerSession(), 'cache': False})
+    imdb_search.post(TVDB_WEB_SEARCH_URL, json={'results': [{'hits': [
+        {'id': 10919420, 'name': QUERY, 'year': 2021},
+    ]}]})
+
+    data = search_v2(QUERY, 'ko', indexer=0)
+
+    assert data['results'] == [
+        ('TVDBv2', INDEXER_TVDBV2, tvdb['show_url'], 10919420, QUERY, '2021', 'N/A', QUERY, False),
+        ('IMDb', INDEXER_IMDB, indexerConfig[INDEXER_IMDB]['show_url'], 10919420,
+         'Squid Game', '2021', 'N/A', 'Squid Game', False),
+    ]
 
 
 def test_imdb_picker_does_not_change_automatic_matching(requests_mock):
