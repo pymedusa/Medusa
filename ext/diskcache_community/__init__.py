@@ -14,8 +14,13 @@ from .core import (
     Disk,
     EmptyDirWarning,
     JSONDisk,
+    ReadOnlyError,
+    SafeDisk,
+    SafeJSONDisk,
     Timeout,
     UnknownFileWarning,
+    configure,
+    default_disk,
 )
 from .fanout import FanoutCache
 from .persistent import Deque, Index
@@ -44,10 +49,15 @@ __all__ = [
     'JSONDisk',
     'Lock',
     'RLock',
+    'ReadOnlyError',
+    'SafeDisk',
+    'SafeJSONDisk',
     'Timeout',
     'UNKNOWN',
     'UnknownFileWarning',
     'barrier',
+    'configure',
+    'default_disk',
     'memoize_stampede',
     'throttle',
 ]
@@ -60,9 +70,10 @@ except Exception:  # pylint: disable=broad-except  # pragma: no cover
     # Django not installed or not setup so ignore.
     pass
 
-__title__ = 'diskcache'
-__version__ = '5.6.3'
-__build__ = 0x050603
-__author__ = 'Grant Jenks'
+
+__title__ = 'diskcache-community'
+__version__ = '5.8.5'
+__build__ = 0x050805
+__author__ = 'August V.'
 __license__ = 'Apache 2.0'
-__copyright__ = 'Copyright 2016-2023 Grant Jenks'
+__copyright__ = 'Copyright 2026 August V.'

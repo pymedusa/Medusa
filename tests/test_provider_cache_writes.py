@@ -6,7 +6,12 @@ import threading
 from types import SimpleNamespace
 
 from medusa import db
+from medusa.helper.exceptions import AuthException
+from medusa.name_parser import parser
+from medusa.search import core
 from medusa.tv.cache import Cache
+
+from mock.mock import Mock
 
 import pytest
 
@@ -65,6 +70,42 @@ def entry(monkeypatch):
 def rows(cache):
     """Read cache contents including row identity."""
     return cache._get_db().select('SELECT rowid, * FROM [{0}] ORDER BY identifier'.format(cache.provider_id))
+
+
+@pytest.mark.parametrize('season, fallback, expected', [
+    pytest.param(3, None, False, id='other-season'),
+    pytest.param(5, None, True, id='matching-episode'),
+    pytest.param(5, [], True, id='empty-fallback'),
+    pytest.param(5, AuthException('Season search failed'), True, id='failed-fallback'),
+])
+def test_manual_search_matches_cached_episode(
+        monkeypatch, cache_factory, search_provider, create_tvshow, create_tvepisode, season, fallback, expected):
+    """Report success only when the requested episode is available in the provider cache."""
+    series = create_tvshow(indexer=1, indexerid=421076, name='On Patrol: Live')
+    episodes = [create_tvepisode(series, 5, 38)]
+    provider = search_provider(search_mode='eponly', search_fallback=fallback is not None)
+    provider.cache.provider_db = cache_factory(provider.get_id()).provider_db
+    monkeypatch.setattr(core, 'enabled_providers', lambda mode: [provider])
+    monkeypatch.setattr(core.name_cache, 'build_name_cache', lambda show: None)
+    monkeypatch.setattr(parser, 'name_parser_cache', parser.NameParserCache())
+    monkeypatch.setattr(parser.helpers, 'get_show', lambda name, try_indexers: series)
+    monkeypatch.setattr(parser.scene_numbering, 'get_custom_numbering', lambda *args: None)
+
+    release = f'On.Patrol.Live.S{season:02d}E38.720p.WEB.H.264-JFF.EZTV'
+    responses = [[{'title': release, 'link': 'https://example.invalid/release'}]]
+    if provider.search_fallback:
+        # An empty response for episode 39 triggers a season search.
+        episodes.append(create_tvepisode(series, 5, 39))
+        responses.extend([[], fallback])
+    provider.search = Mock(side_effect=responses)
+
+    success = core.search_providers(series, episodes, forced_search=True, down_cur_quality=True, manual_search=True)
+
+    assert provider.search.call_count == len(responses)
+    assert [row['season'] for row in rows(provider.cache)] == [season]
+    cached = provider.cache.get_results(show_slug=series.slug, season=5, episode=38)
+    assert [row['name'] for row in cached] == ([release] if expected else [])
+    assert success is expected
 
 
 def test_duplicate_identifiers_in_one_batch(cache_factory, entry):

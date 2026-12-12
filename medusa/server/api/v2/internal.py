@@ -243,11 +243,12 @@ class InternalHandler(BaseRequestHandler):
 
             log.debug('Searching for show with search term(s): {terms} on indexer: {indexer}',
                       {'terms': search_terms, 'indexer': indexer_api.name})
+            shows = results.setdefault(indexer, {})
             for search_term in search_terms:
                 try:
-                    indexer_results = indexer_api[search_term]
-                    # add search results
-                    results.setdefault(indexer, []).extend(indexer_results)
+                    # Preserve the indexer's ranking when alternate queries repeat a show.
+                    for show in indexer_api[search_term]:
+                        shows.setdefault(int(show['id']), show)
                 except IndexerException as error:
                     log.info('Error searching for show. term(s): {terms} indexer: {indexer} error: {error}',
                              {'terms': search_terms, 'indexer': indexer_api.name, 'error': error})
@@ -266,24 +267,18 @@ class InternalHandler(BaseRequestHandler):
 
         for indexer, shows in iteritems(results):
             indexer_api = indexerApi(indexer)
-            indexer_results_set = set()
-            for show in shows:
-                show_id = int(show['id'])
-                indexer_results_set.add(
-                    (
-                        indexer_api.name,
-                        indexer,
-                        indexer_api.config['show_url'].format(show_id),
-                        show_id,
-                        show['seriesname'],
-                        show['firstaired'] or 'N/A',
-                        show.get('network', '') or 'N/A',
-                        sanitize_filename(show['seriesname']),
-                        all_show_ids.get((indexer, show_id), False)
-                    )
-                )
-
-            final_results.extend(indexer_results_set)
+            for show_id, show in iteritems(shows):
+                final_results.append((
+                    indexer_api.name,
+                    indexer,
+                    indexer_api.config['show_url'].format(show_id),
+                    show_id,
+                    show['seriesname'],
+                    show['firstaired'] or 'N/A',
+                    show.get('network', '') or 'N/A',
+                    sanitize_filename(show['seriesname']),
+                    all_show_ids.get((indexer, show_id), False)
+                ))
 
         language_id = indexerApi().config['langabbv_to_id'][language]
         data = {

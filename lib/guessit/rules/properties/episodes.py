@@ -44,6 +44,9 @@ _CJK_DIGITS = {
     "九": 9,
 }
 
+_CREDITS_VALUES = ("Opening Credits", "Ending Credits")
+_SEPS_RE = re.compile(rf"[{re.escape(seps)}]+")
+
 # ASCII digits or Han numerals up to 99 (十一 -> 11, 二十三 -> 23, single digit otherwise).
 cjk_number = r"(?:\d{1,4}|[一二两三四五六七八九]?十[一二两三四五六七八九]?|[零一二两三四五六七八九])"
 
@@ -232,6 +235,9 @@ def episodes(config: dict[str, Any]) -> Rebulk:
     season_max_range = config["season_max_range"]
     max_range_gap = config["max_range_gap"]
 
+    season_ep_marker_pattern = build_or_pattern(season_ep_markers, name="episodeMarker")
+    asymmetric_season_ep_marker = r"(?!@" + build_or_pattern(season_ep_markers) + r"\d)"
+
     rebulk = (
         Rebulk()
         .regex_defaults(flags=re.IGNORECASE)
@@ -293,7 +299,9 @@ def episodes(config: dict[str, Any]) -> Rebulk:
         validator={"__parent__": and_(seps_surround, ordering_validator)},
         disabled=is_season_episode_disabled,
     ).defaults(tags=["SxxExx"]).regex(
-        r"(?P<season>\d+)@?" + build_or_pattern(season_ep_markers, name="episodeMarker") + r"@?(?P<episode>\d+)"
+        # A separator before the marker requires one after it too: "1x03" and "1 x 03" are episodes,
+        # while "1080.x264" is a number followed by a codec token (#933).
+        r"(?P<season>\d+)" + asymmetric_season_ep_marker + r"@?" + season_ep_marker_pattern + r"@?(?P<episode>\d+)"
     ).repeater("+")
 
     rebulk.chain(
@@ -302,7 +310,7 @@ def episodes(config: dict[str, Any]) -> Rebulk:
         validator={"__parent__": and_(seps_surround, ordering_validator)},
         disabled=is_season_episode_disabled,
     ).defaults(tags=["SxxExx"]).regex(
-        r"(?P<season>\d+)@?" + build_or_pattern(season_ep_markers, name="episodeMarker") + r"@?(?P<episode>\d+)"
+        r"(?P<season>\d+)" + asymmetric_season_ep_marker + r"@?" + season_ep_marker_pattern + r"@?(?P<episode>\d+)"
     ).regex(
         build_or_pattern(
             season_ep_markers + discrete_separators + range_separators, name="episodeSeparator", escape=True
@@ -375,13 +383,16 @@ def episodes(config: dict[str, Any]) -> Rebulk:
 
     # Non-English convention where the number precedes the keyword:
     #   "1ª Temporada", "3 сезон", "5-й сезон", "2.Sezon" (season); "24 серия", "7.Bölüm" (episode).
-    # An optional ordinal suffix (ª/º/°, Portuguese a/o, Russian -й/-я/…) may sit between the two.
+    # An optional ordinal suffix (ª/º/°, Portuguese a/o, Russian -й/-я/…) may sit between the two,
+    # and the total may follow the keyword ("5 серия из 12"), as it does in the word-first patterns.
+    of_count = r"(?:@?" + build_or_pattern(of_words) + r"@?(?P<count>\d+))?"
     rebulk.regex(
         r"(?P<season>\d{1,2})"
         + ordinal_suffix
         + r"@?@?"
         + build_or_pattern(season_words_numfirst, name="seasonMarker")
-        + r"(?![^\W\d_])",
+        + r"(?![^\W\d_])"
+        + of_count,
         tags=["SxxExx", "numfirst"],
         formatter={"season": parse_numeral},
         disabled=is_season_episode_disabled,
@@ -391,7 +402,8 @@ def episodes(config: dict[str, Any]) -> Rebulk:
         + ordinal_suffix
         + r"@?@?"
         + build_or_pattern(episode_words_numfirst, name="episodeMarker")
-        + r"(?![^\W\d_])",
+        + r"(?![^\W\d_])"
+        + of_count,
         tags=["SxxExx", "numfirst"],
         formatter={"episode": parse_numeral},
         disabled=lambda context: is_disabled(context, "episode"),
@@ -409,8 +421,12 @@ def episodes(config: dict[str, Any]) -> Rebulk:
         disabled=lambda context: context.get("type") == "episode" or is_disabled(context, "episode"),
     )
 
+    # A roman numeral can be read out of the letters a longer marker continues with ("Ep" then
+    # "i" of "Episodio"), so the marker only counts when it ends on a word boundary. The digit
+    # variant above needs no such guard: a letter can never start its number.
     rebulk.regex(
         build_or_pattern(episode_words, name="episodeMarker")
+        + r"(?![^\W\d_])"
         + r"-?-?(?:(?:№|#)-?)?(?P<episode>"
         + numeral
         + ")"
@@ -531,14 +547,18 @@ def episodes(config: dict[str, Any]) -> Rebulk:
     )
 
     rebulk.rules(
+        RemoveGroupIdSeasonEpisode,
         NumberFirstConflict(seps),
         WeakConflictSolver,
         RemoveInvalidSeason,
         RemoveInvalidEpisode,
         SeePatternRange([*range_separators, "_"]),
+        SeasonWordDashEpisode(range_separators),
+        ParenthesizedSeasonRangeAsEpisode,
         EpisodeNumberSeparatorRange(range_separators),
         SeasonSeparatorRange(range_separators),
-        RemoveWeakIfMovie,
+        RemoveWeakIfMovie(episode_words),
+        RemoveMisleadingLoneDigitEpisode,
         RemoveWeakIfSxxExx,
         RemoveWeakDuplicate,
         EpisodeDetailValidator,
@@ -552,6 +572,54 @@ def episodes(config: dict[str, Any]) -> Rebulk:
     )
 
     return rebulk
+
+
+class RemoveGroupIdSeasonEpisode(Rule):
+    """
+    A leading ``[0x<hex>]`` bracket (e.g. ``[0x539]``) is a release-group hex id, not season 0
+    x episode (#875). Left alone, the "N x EE" marker convention matches it and wins the
+    match-conflict resolution (it carries an "x" in its raw text) over a real ``S01E01``-style
+    match later in the name, corrupting both the season/episode and the release group.
+
+    Restricted to season 0 -- the hallmark of a "0x..." hex id -- and requires another
+    real season/episode match elsewhere, so a genuine bracketed "0x05" used as the only
+    season/episode indicator is left untouched.
+    """
+
+    priority = PRE_PROCESS + 1
+    consequence = RemoveMatch
+
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        to_remove: list[Match] = []
+        for filepart in matches.markers.named("path"):
+            # Closure consumed within this iteration; late binding (B023) is intentional and safe.
+            group = matches.markers.range(
+                filepart.start,
+                filepart.end,
+                lambda m: m.name == "group" and m.start == filepart.start,  # noqa: B023
+                0,
+            )
+            if not group:
+                continue
+            seasons = matches.range(
+                group.start,
+                group.end,
+                lambda m: m.name == "season" and m.value == 0 and "SxxExx" in m.tags,
+            )
+            if not seasons:
+                continue
+            other_season = matches.range(
+                group.end, filepart.end, lambda m: m.name == "season" and not m.private and "SxxExx" in m.tags, 0
+            )
+            if not other_season:
+                continue
+            for season in seasons:
+                initiator = season.initiator
+                if initiator.start != group.start + 1 or initiator.end != group.end - 1:
+                    continue
+                to_remove.append(initiator)
+                to_remove.extend(initiator.children)
+        return to_remove
 
 
 class NumberFirstConflict(Rule):
@@ -676,7 +744,7 @@ class WeakConflictSolver(Rule):
         if matches.named("version") or matches.named("crc32"):
             return True
 
-        if matches.named("other", predicate=lambda m: m.value in ("Opening Credits", "Ending Credits")):
+        if matches.named("other", predicate=lambda m: m.value in _CREDITS_VALUES):
             return True
 
         for group in matches.markers.named("group"):
@@ -759,17 +827,29 @@ class CountValidator(Rule):
         season_count: list[Match] = []
 
         for count in matches.named("count"):
-            previous = matches.previous(count, lambda match: match.name in ["episode", "season"], 0)
-            if previous:
-                if previous.name == "episode":
-                    episode_count.append(count)
-                elif previous.name == "season":
-                    season_count.append(count)
-            else:
+            numbered = self._numbered_by(matches, count)
+            if numbered is None:
                 to_remove.append(count)
+            elif numbered.name == "episode":
+                episode_count.append(count)
+            else:
+                season_count.append(count)
         if to_remove or episode_count or season_count:
             return to_remove, episode_count, season_count
         return False
+
+    @staticmethod
+    def _numbered_by(matches: Matches, count: Match) -> Match | None:
+        """The episode or season the count belongs to: the last one its own match holds.
+
+        Scoped to the count's match rather than to the nearest neighbour, because another property
+        can sit on the linking word itself — "de" is the German language code as much as it is the
+        Spanish "of" — and would then hide the number the count completes.
+        """
+        numbers = matches.range(
+            count.initiator.start, count.start, predicate=lambda match: match.name in ("episode", "season")
+        )
+        return numbers[-1] if numbers else None
 
 
 class SeePatternRange(Rule):
@@ -952,25 +1032,153 @@ class SeasonSeparatorRange(AbstractSeparatorRange):
         super().__init__(range_separators, "season")
 
 
+class AbstractSeasonSeparatorAsEpisode(Rule):
+    """
+    Shared machinery for reinterpreting a single-hop "season <sep> season" chain as
+    season=N, episode=M rather than a season range N..M (#875).
+
+    A subclass supplies the structural evidence (:meth:`applies`) that decides when a given
+    ``seasonSeparator`` hop is really an anime "absolute/season - episode" annotation rather
+    than a genuine season range/list; this base handles the shared single-hop guard and the
+    season -> episode rename once that evidence holds.
+    """
+
+    priority = 132
+    consequence = [RemoveMatch, RenameMatch("episode")]
+
+    def candidates(self, matches: Matches) -> Any:
+        """The ``seasonSeparator`` matches this subclass cares about."""
+        return matches.named("seasonSeparator")
+
+    def applies(self, matches: Matches, separator: Match, next_season: Match) -> bool:
+        """Whether this single-hop separator should be reinterpreted as season/episode."""
+        raise NotImplementedError
+
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        to_remove: list[Match] = []
+        to_rename: list[Match] = []
+        for separator in self.candidates(matches):
+            initiator = separator.initiator
+            if len(initiator.children.named("season")) != 2:
+                continue
+            next_season = matches.next(separator, lambda m: m.name == "season", 0)
+            if not next_season:
+                continue
+            if not self.applies(matches, separator, next_season):
+                continue
+            to_remove.append(separator)
+            to_rename.append(next_season)
+        return to_remove, to_rename
+
+
+class SeasonWordDashEpisode(AbstractSeasonSeparatorAsEpisode):
+    """
+    Reinterpret a season-word chain's "Season N - EE" as season=N, episode=EE rather than a
+    season range N..EE (#875).
+
+    A dash glued directly to both digits ("Season.1-3") keeps reading as a genuine season
+    range/list (a common box-set naming convention); a dash surrounded by real separators on
+    both sides ("Season 2 - 08") is the anime convention where the number after the dash is the
+    episode, not another season bound. Restricted to anime releases: this convention clashes
+    with the equally common western box-set range ("The Wire Season 1 - 5"), so it only applies
+    when other anime signals (see :meth:`WeakConflictSolver.is_anime`) are present (#920).
+    """
+
+    def __init__(self, range_separators: list[str]) -> None:
+        super().__init__()
+        self.range_separators = range_separators
+
+    def candidates(self, matches: Matches) -> Any:
+        return matches.named("seasonSeparator", lambda m: "SxxExx" not in m.tags)
+
+    def applies(self, matches: Matches, separator: Match, next_season: Match) -> bool:
+        if separator.value not in self.range_separators:
+            return False
+        # A word separator ("to", "a") always needs surrounding separators to tokenize at
+        # all ("Season 1 to 3"): it's never "tight", so it always reads as a genuine range.
+        if (separator.value or "").isalpha():
+            return False
+        previous_season = matches.previous(separator, lambda m: m.name == "season", 0)
+        if not previous_season:
+            return False
+        input_string = matches.input_string or ""
+        if not input_string[previous_season.end : separator.start]:
+            return False  # tight dash: a genuine season range/list
+        if not input_string[separator.end : next_season.start]:
+            return False
+        return WeakConflictSolver.is_anime(matches)
+
+
+class ParenthesizedSeasonRangeAsEpisode(AbstractSeasonSeparatorAsEpisode):
+    """
+    A parenthesized "(S<n>-<nn>)" directly after an absolute episode number is season n,
+    episode nn, not a season range n..nn (#875): "87 (S4-24)" -- 24 is the per-season episode
+    number annotating the absolute count 87, a convention distinct from a bracketed season-pack
+    range such as "[S01-07]" (upstream keeps that one a season list).
+
+    Restricted to round parentheses right after a bare episode-like number: a square-bracketed
+    "[S01-07]" or a parenthesized range with nothing in front of it is a genuine season range.
+    """
+
+    def candidates(self, matches: Matches) -> Any:
+        return matches.named("seasonSeparator", lambda m: "SxxExx" in m.tags)
+
+    def applies(self, matches: Matches, separator: Match, next_season: Match) -> bool:
+        initiator = separator.initiator
+        group = matches.markers.at_match(initiator, lambda m: m.name == "group", 0)
+        # EnlargeGroupMatches (processors.py) has already grown the chain match to the
+        # group's own span by this priority, so the bracket-wrapped case reads as equal
+        # spans rather than the raw off-by-one.
+        if not group or group.start != initiator.start or group.end != initiator.end:
+            return False
+        if (group.raw or "")[:1] != "(" or (group.raw or "")[-1:] != ")":
+            return False
+        absolute_number = matches.previous(group, lambda m: not m.private and "weak-episode" in m.tags, 0)
+        return bool(absolute_number and not (matches.input_string or "")[absolute_number.end : group.start].strip())
+
+
 class RemoveWeakIfMovie(Rule):
     """
     Remove weak-episode tagged matches if it seems to be a movie.
+
+    A year in the part is a movie signal strong enough to drop the weak readings, whatever the
+    requested type: forcing `type=episode` must not turn the leading number of a title into an
+    episode ("12.Angry.Men.1957" stays "12 Angry Men" + year 1957). Weak matches carrying an
+    explicit marker ("Episodio 13") are numbered on purpose and stay (#939).
     """
 
     priority = 64
     consequence = RemoveMatch
 
-    def enabled(self, context: dict[str, Any] | None) -> bool:
-        return bool(context and context.get("type") != "episode")
+    def __init__(self, episode_words: list[str]) -> None:
+        super().__init__()
+        self.episode_words = episode_words
+
+    def _is_numbered_on_purpose(self, matches: Matches, match: Match) -> bool:
+        """Whether the number carries an explicit marker ("Episodio 13", "S01E02")."""
+        initiator = match.initiator
+        if initiator is not None and (
+            initiator.children.named("episodeMarker") or initiator.children.named("seasonMarker")
+        ):
+            return True
+
+        # The word must sit in the same filepart: a parent directory named "Episode" says nothing
+        # about a number in the filename below it.
+        filepart = matches.markers.at_match(match, lambda marker: marker.name == "path", 0)
+        start = filepart.start if filepart else 0
+        preceding = (match.input_string or "")[start : match.start].strip(seps)
+        if not preceding:
+            return False
+        return _SEPS_RE.split(preceding)[-1].lower() in self.episode_words
 
     def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
         to_remove: list[Match] = []
         to_ignore: set[Match] = set()
-        remove = False
+        parts_with_year: list[Match] = []
         for filepart in matches.markers.named("path"):
             year = matches.range(filepart.start, filepart.end, predicate=lambda m: m.name == "year", index=0)
             if year:
-                remove = True
+                parts_with_year.append(filepart)
                 next_match = matches.range(year.end, filepart.end, predicate=lambda m: m.private, index=0)
                 if (
                     next_match
@@ -986,10 +1194,19 @@ class RemoveWeakIfMovie(Rule):
                 )
 
                 to_remove.extend(matches.conflicting(year))
-        if remove:
+        if parts_with_year:
             to_remove.extend(
                 matches.tagged(
-                    "weak-episode", predicate=(lambda m: m.initiator not in to_ignore and "anime" not in m.tags)
+                    "weak-episode",
+                    predicate=(
+                        lambda m: (
+                            m.initiator not in to_ignore
+                            and "anime" not in m.tags
+                            # A year in a series folder must not suppress an episode number in the filename.
+                            and any(part.start <= m.start < part.end for part in parts_with_year)
+                            and not self._is_numbered_on_purpose(matches, m)
+                        )
+                    ),
                 )
             )
 
@@ -1051,6 +1268,108 @@ class RemoveWeak(Rule):
         if to_remove or to_append:
             return to_remove, to_append
         return False
+
+
+class RemoveMisleadingLoneDigitEpisode(Rule):
+    """
+    Remove a lone digit read as an episode while it plainly numbers something else.
+
+    Only a forced `type=episode` reads a single digit as an episode, and that pattern fires
+    wherever a digit sits — including inside a release group, in a parent directory, or in the
+    tail of a title — where it then evicts whatever owned that span. Such a digit is discarded
+    when it cannot be part of the episode numbering: quoted in a bracketed group, sitting in a
+    non-final path part, behind the dot of a decimal number, or unable to extend a marked episode
+    list (a list grows rightwards from its marker and stays glued to it, as in "E01 02 03")
+    (#943, #948).
+
+    Runs before anything is carved out of the name (rebulk executes rules by decreasing priority),
+    so the freed span goes back to the title instead of leaving a hole behind.
+    """
+
+    priority = PRE_PROCESS + 1
+    consequence = RemoveMatch
+
+    def enabled(self, context: dict[str, Any] | None) -> bool:
+        return bool(context and context.get("type") == "episode")
+
+    def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
+        to_remove: list[Match] = []
+        fileparts = matches.markers.named("path")
+        for index, filepart in enumerate(fileparts):
+            episodes_ = sorted(
+                matches.range(filepart.start, filepart.end, predicate=lambda m: m.name == "episode"),
+                key=lambda m: (m.start, m.end),
+            )
+            in_final_part = index == len(fileparts) - 1
+            misplaced = [
+                episode
+                for episode in episodes_
+                if self._is_lone_digit(episode)
+                and (
+                    self._numbers_something_else(matches, episode, in_final_part)
+                    or self._fraction_of_a_number(matches, episode)
+                )
+            ]
+            kept = [episode for episode in episodes_ if episode not in misplaced]
+            misplaced.extend(self._detached_from_list(kept))
+
+            for episode in misplaced:
+                to_remove.extend(self._whole_match(matches, episode))
+
+        return to_remove
+
+    @staticmethod
+    def _is_lone_digit(episode: Match) -> bool:
+        return "weak-episode" in episode.tags and len(episode.raw or "") == 1
+
+    @staticmethod
+    def _numbers_something_else(matches: Matches, episode: Match, in_final_part: bool) -> bool:
+        """A digit numbering a parent directory ("/Volumes/data-1/…") or a quoted group ("[t.3.3.d]")."""
+        quoted = matches.markers.at_match(episode, lambda marker: marker.name == "group", 0)
+        return not in_final_part or bool(quoted)
+
+    @staticmethod
+    def _fraction_of_a_number(matches: Matches, episode: Match) -> bool:
+        """A digit behind the dot of a decimal number ("02.5"): a half episode, not a second one.
+        Not when the number in front of the dot belongs to a title (#966): an expected_title can
+        match up to that number ("Foo.2" titled "Foo 2"), and the digit behind the dot then
+        numbers the episode, not the fraction of the title's own number."""
+        before = (episode.input_string or "")[: episode.start]
+        if not (len(before) > 1 and before[-1] == "." and before[-2].isdigit()):
+            return False
+        return not matches.at_index(episode.start - 2, predicate=lambda m: m.name == "title")
+
+    @classmethod
+    def _detached_from_list(cls, episodes_: list[Match]) -> list[Match]:
+        """Lone digits that cannot extend the marked episode list of their filepart."""
+        anchor = next((episode for episode in episodes_ if "weak-episode" not in episode.tags), None)
+        if anchor is None:
+            return []
+
+        detached: list[Match] = []
+        previous = anchor
+        for episode in episodes_:
+            if episode.end <= anchor.start:
+                if cls._is_lone_digit(episode):
+                    detached.append(episode)
+                continue
+
+            between = (episode.input_string or "")[previous.end : episode.start].strip(seps)
+            if between and cls._is_lone_digit(episode):
+                detached.append(episode)
+            else:
+                previous = episode
+
+        return detached
+
+    @staticmethod
+    def _whole_match(matches: Matches, episode: Match) -> list[Match]:
+        """The match and the private ones holding its span, so the freed text becomes a hole again."""
+        return matches.range(
+            episode.start,
+            episode.end,
+            predicate=lambda m: "weak-episode" in m.tags and m.start >= episode.start and m.end <= episode.end,
+        )
 
 
 class RemoveWeakIfSxxExx(Rule):
@@ -1190,9 +1509,23 @@ class EpisodeDetailValidator(Rule):
 
 class RemoveDetachedEpisodeNumber(Rule):
     """
-    If multiple episode are found, remove those that are not detached from a range and less than 10.
+    If multiple episodes are found, remove the ones that don't belong.
 
-    Fairy Tail 2 - 16-20, 2 should be removed.
+    A single digit standing before every other number and not consecutive to the next one is a
+    part/season digit glued to the title (Fairy Tail 2 - 16-20), not an episode.
+
+    Then, when exactly two isolated numbers remain and the release is anime, the larger one is
+    removed: it's either a number embedded in the title (Mob Psycho 100 - 09) or a duplicated
+    absolute episode count in parentheses (Fairy Tail 2 - 52 (227)). Outside anime, two isolated
+    non-consecutive numbers are a legitimate two-episode list (Show 12 - 24).
+
+    Both checks run in sequence so the result doesn't depend on whether the title digit was
+    matched as an episode, which only happens when the type is forced to episode.
+
+    A number glued to the title and followed by a dash then a creditless opening/ending marker
+    ends the title (86 - NCOP01, Mob Psycho 100 - NCED01): the marker holds the episode slot, so
+    the number has no episode to number. A number behind its own dash (Show - 12 - NCED) keeps
+    the episode slot.
     """
 
     priority = 64
@@ -1210,16 +1543,48 @@ class RemoveDetachedEpisodeNumber(Rule):
                 episode_values.add(match.value)
 
         episode_numbers = sorted(episode_numbers, key=lambda m: m.value)
+
+        outliers: list[Match] = [match for match in episode_numbers if self._ends_title_before_credits(matches, match)]
+        episode_numbers = [match for match in episode_numbers if match not in outliers]
+        if self._is_title_digit(episode_numbers):
+            outliers.append(episode_numbers.pop(0))
         if (
-            len(episode_numbers) > 1
-            and episode_numbers[0].value < 10
+            len(episode_numbers) == 2
             and episode_numbers[1].value - episode_numbers[0].value != 1
+            and WeakConflictSolver.is_anime(matches)
         ):
-            parent: Match | None = episode_numbers[0]
+            outliers.append(episode_numbers[1])
+
+        for outlier in outliers:
+            parent: Match | None = outlier
             while parent:
                 ret.append(parent)
                 parent = parent.parent
         return ret
+
+    @staticmethod
+    def _ends_title_before_credits(matches: Matches, episode: Match) -> bool:
+        input_string = episode.input_string or ""
+        credits = matches.next(episode, predicate=lambda m: m.name == "other" and m.value in _CREDITS_VALUES, index=0)
+        if not credits:
+            return False
+        gap = input_string[episode.end : credits.start]
+        if gap.strip(seps) or "-" not in gap:
+            return False
+        filepart = matches.markers.at_match(episode, lambda marker: marker.name == "path", 0)
+        before = input_string[filepart.start if filepart else 0 : episode.start]
+        return not before.rstrip(seps.replace("-", "")).endswith("-")
+
+    @staticmethod
+    def _is_title_digit(episode_numbers: list[Match]) -> bool:
+        if len(episode_numbers) < 2:
+            return False
+        smallest, following = episode_numbers[0], episode_numbers[1]
+        return (
+            len(smallest.raw or "") == 1
+            and following.value - smallest.value != 1
+            and all(smallest.start < match.start for match in episode_numbers[1:])
+        )
 
 
 class VersionValidator(Rule):

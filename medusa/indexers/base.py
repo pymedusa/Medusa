@@ -13,7 +13,7 @@ import warnings
 from operator import itemgetter
 
 from medusa import statistics as stats
-from medusa.helpers.utils import gen_values_by_key
+from medusa.helpers.utils import gen_values_by_key, normalize_title, search_result_titles
 from medusa.indexers.exceptions import (
     IndexerAttributeNotFound,
     IndexerEpisodeNotFound,
@@ -32,6 +32,10 @@ from six import integer_types, itervalues, string_types, text_type, viewitems
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
+
+# A date-based feed can include an already processed change. An empty season
+# list can still mean the series metadata needs updating.
+NO_SERIES_CHANGES = object()
 
 
 class BaseIndexer(object):
@@ -225,27 +229,6 @@ class BaseIndexer(object):
         if normalized_id.isdigit():
             return int(normalized_id)
 
-    @staticmethod
-    def _normalize_title(title):
-        """Normalize a title for conservative exact matching."""
-        return ' '.join(text_type(title or '').split()).casefold()
-
-    @classmethod
-    def _search_result_titles(cls, result):
-        """Return normalized titles and aliases from an indexer search result."""
-        titles = set()
-        for key in ('seriesname', 'name', 'title', 'aliasnames', 'aliases'):
-            value = result.get(key)
-            if isinstance(value, dict):
-                values = value.values()
-            elif isinstance(value, (list, tuple, set)):
-                values = value
-            else:
-                values = text_type(value or '').split('|')
-
-            titles.update(cls._normalize_title(title) for title in values if title)
-        return titles
-
     @classmethod
     def _search_result_imdb_ids(cls, result):
         """Return normalized IMDb IDs from an indexer search result."""
@@ -271,7 +254,7 @@ class BaseIndexer(object):
             results = [results]
 
         expected_imdb_id = cls._normalize_imdb_id(imdb_id)
-        normalized_title = cls._normalize_title(show)
+        normalized_title = normalize_title(show)
         imdb_matches = set()
         title_year_matches = set()
 
@@ -303,7 +286,7 @@ class BaseIndexer(object):
             except (TypeError, ValueError):
                 continue
 
-            if result_year == expected_year and normalized_title in cls._search_result_titles(result):
+            if result_year == expected_year and normalized_title in search_result_titles(result):
                 title_year_matches.add(series_id)
 
         if len(imdb_matches) == 1:

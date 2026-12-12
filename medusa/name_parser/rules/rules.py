@@ -473,10 +473,12 @@ class FixTitlesThatExistOfYearNumbers(Rule):
             year = matches.range(filepart.start, filepart.end, predicate=lambda match: match.name == 'year', index=0)
             episode = matches.range(filepart.start, filepart.end, predicate=lambda match: match.name == 'episode', index=0)
 
-            # The parts are evaluated from the files release name to season to show title.
-            # /1923/Season 01/1923.S01E01.720p.WEB.h264-Group.mkv
-            # If we already "fixed" the title by getting it from the release name
-            # Then we don't want to use (or correct) the "year" from the folder name.
+            # GuessIt may already have recognized a numeric title in the filename.
+            # In /1923/Season 01/1923.S01E01.mkv the folder repeats that title.
+            if old_title and episode and not year:
+                new_title = old_title
+                continue
+
             if not old_title and new_title and year and str(year.value) == new_title.value:
                 to_remove.append(year)
                 continue
@@ -2091,12 +2093,13 @@ class SeasonDashEpisodeNumbers(Rule):
             "type": "episode"
         }
 
-    The rule is skipped when an episode number is already present (S02E01),
-    when the show is anime, or when the pattern season disagrees with a season
-    already guessed from the folder (S9-05 inside a S10 folder).
+    Skip explicit episode numbers and anime. A season folder can distinguish
+    S7-10 from a season range. If the folder and filename disagree, keep
+    the folder season without assigning an episode.
     """
 
-    priority = POST_PROCESS
+    # Check the folder before GuessIt discards conflicting season matches.
+    priority = POST_PROCESS + 1
     consequence = [RemoveMatch, AppendMatch]
     pattern = re.compile(r'(?i)(?<![A-Za-z0-9])S(\d{1,2})-(\d{1,2})(?!\d)')
     title_prefix = re.compile(r'^(0*)(\d+)\s*-\s*')
@@ -2126,32 +2129,32 @@ class SeasonDashEpisodeNumbers(Rule):
         else:
             search_spans = [(0, len(matches.input_string))]
 
-        found = None
         for start, end in search_spans:
             match = self.pattern.search(matches.input_string, start, end)
             if match:
-                found = match
                 break
-
-        if not found:
+        else:
             return
 
-        match = found
         season_number = int(match.group(1))
         episode_number = int(match.group(2))
 
-        existing_seasons = {int(item.value) for item in matches.named('season')}
-        # Season ranges like "s01-04" already expand to several seasons; do not
-        # treat the second number as an episode.
-        if len(existing_seasons) > 1:
-            return
-        if existing_seasons and season_number not in existing_seasons:
+        seasons = matches.named('season')
+        folder_seasons = {int(s.value) for s in seasons if s.end <= start}
+        to_remove = []
+        if len(folder_seasons) == 1:
+            # GuessIt can expand S7-10 into seasons 7 through 10. Keep the
+            # folder season and discard only matches from the ambiguous token.
+            to_remove = [s for s in seasons if match.start() <= s.start < match.end()]
+            if season_number not in folder_seasons:
+                return to_remove, []
+        elif any(int(s.value) != season_number for s in seasons):
+            # Without a single folder season, leave ranges such as S01-04 intact.
             return
 
-        to_remove = []
         to_append = []
 
-        template = matches.named('season') or matches.named('title') or matches.named('episode_title')
+        template = seasons or matches.named('title') or matches.named('episode_title')
         if not template:
             return
 
@@ -2162,7 +2165,7 @@ class SeasonDashEpisodeNumbers(Rule):
         episode.end = match.end(2)
         to_append.append(episode)
 
-        if not existing_seasons:
+        if not seasons:
             season = copy.copy(template[0])
             season.name = 'season'
             season.value = season_number
