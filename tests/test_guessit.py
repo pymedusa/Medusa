@@ -94,6 +94,23 @@ def test_pre_configured_guessit():
     assert sut.guessit == guessit.guessit
 
 
+def test_expected_title_repeated_in_path(tvshow, monkeypatch):
+    """A year in the show folder must not corrupt matches in the season folder or filename."""
+    tvshow.name = '42, la réponse à presque tout'
+    monkeypatch.setattr(app, 'showList', [tvshow])
+    path = (
+        f'/tv/{tvshow.name} (2021)/{tvshow.name} S02/{tvshow.name} - 2x28 - '
+        'Comment tout se termine-t-il (N. Nau BR 2022) - ARTE 2023-03-26 (28m19s) [1024x576]'
+    )
+
+    result = sut.guessit(path, cached=False)
+
+    assert result['title'] == tvshow.name
+    assert result['season'] == 2
+    assert result['episode'] == 28
+    assert result['episode_title'] == 'Comment tout se termine-t-il'
+
+
 @pytest.mark.parametrize('release_name,expected', _parameters())
 def test_guess(monkeypatch, show_list, release_name, expected):
     # Given
