@@ -3,11 +3,12 @@
 from __future__ import unicode_literals
 
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from medusa import app
 from medusa.helper.exceptions import CantUpdateShowException
 from medusa.indexers.exceptions import IndexerUnavailable
+from medusa.indexers.tmdb import api as tmdb_api
 from medusa.queues import show_queue
 from medusa.queues.generic_queue import QueuePriorities
 from medusa.queues.show_queue import QueueItemRefresh, ShowQueue, ShowQueueActions
@@ -16,6 +17,8 @@ from medusa.schedulers import show_updater
 from mock.mock import Mock
 
 import pytest
+
+from requests import Session
 
 
 @pytest.fixture
@@ -190,6 +193,47 @@ def test_rejected_season_update_does_not_force_a_rescan(nightly_updater):
 
     assert queue.queue == [pending]
     updater.update_cache.set_last_indexer_update.assert_not_called()
+
+
+def test_tmdb_repeated_changes_do_not_trigger_full_updates(nightly_updater, monkeypatch, requests_mock):
+    """TMDB's daily ID list can include edits already handled on an earlier run."""
+    updater, _, provider, queue = nightly_updater
+    show = make_show(2710)
+    show.indexer = 4
+    app.showList = [show]
+    now = datetime(2026, 12, 11, 10, tzinfo=timezone.utc)
+    show.last_update_indexer = int(now.replace(hour=0).timestamp())
+    monkeypatch.setattr(show_updater.time, 'time', lambda: now.timestamp())
+    monkeypatch.setattr(tmdb_api, 'TMDB_API_KEY', 'test')
+    monkeypatch.setattr(tmdb_api.tmdb, 'API_KEY', 'test')
+    monkeypatch.setattr(tmdb_api.tmdb, 'REQUESTS_SESSION', None)
+    base = 'https://api.themoviedb.org/3'
+    requests_mock.get(base + '/configuration', json={'images': {}})
+    requests_mock.get(base + '/tv/changes', json={'page': 1, 'total_pages': 1, 'results': [{'id': 2710}]})
+    image = {'key': 'images', 'items': [{'action': 'added', 'time': '2026-12-11 00:45:42 UTC'}]}
+    season = {'key': 'season', 'items': [{'time': '2026-12-11 11:15:00 UTC', 'value': {'season_number': 18}}]}
+    details = requests_mock.get(base + '/tv/2710/changes', [
+        {'json': {'changes': [image]}}, {'json': {'changes': [image]}},
+        {'json': {'changes': [image, season]}}, {'json': {'changes': [image, season]}},
+    ])
+    provider.indexer.return_value = tmdb_api.Tmdb(session=Session())
+    updater.update_cache.get_last_indexer_update.return_value = int((now - timedelta(days=1)).timestamp())
+
+    def run():
+        updater.run()
+        actions = [item.action_id for item in queue.queue if not getattr(item, 'local_only', False)]
+        queue.queue.clear()
+        updater.update_cache.get_last_indexer_update.return_value = int(now.timestamp())
+        return actions
+
+    assert run() == [ShowQueueActions.UPDATE]
+    now += timedelta(hours=1)
+    assert run() == []
+    now += timedelta(hours=1)
+    assert run() == [ShowQueueActions.SEASON_UPDATE, ShowQueueActions.REFRESH]
+    now += timedelta(days=1)
+    assert run() == []
+    assert details.call_count == 4
 
 
 def test_full_update_keeps_its_own_rescan(nightly_updater):

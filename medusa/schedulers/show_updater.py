@@ -13,6 +13,7 @@ from datetime import datetime
 from medusa import app, db, network_timezones, ui
 from medusa.helper.exceptions import CantRefreshShowException, CantUpdateShowException
 from medusa.indexers.api import indexerApi
+from medusa.indexers.base import NO_SERIES_CHANGES
 from medusa.indexers.exceptions import IndexerException, IndexerSeasonUpdatesNotSupported, IndexerShowUpdatesNotSupported, IndexerUnavailable
 from medusa.scene_exceptions import refresh_exceptions_cache
 from medusa.session.core import MedusaSession
@@ -144,7 +145,8 @@ class ShowUpdater(object):
 
             # Update shows that were updated in the last X weeks
             # or were not updated within the last X weeks
-            if show.indexerid not in indexer_updated_shows.get(show.indexer, []) and show_updates_supported:
+            series_changed = show.indexerid in indexer_updated_shows.get(show.indexer, [])
+            if not series_changed and show_updates_supported:
                 if show.last_update_indexer > time.time() - 604800 * update_max_weeks:
                     logger.debug('Skipping show update for {show}. Show was not in the '
                                  'indexers {indexer_name} list with updated shows and it '
@@ -155,8 +157,9 @@ class ShowUpdater(object):
             try:
                 # Get updated seasons and add them to the season update list.
                 try:
+                    since = last_updates[indexer_name] if series_changed else show.last_update_indexer
                     updated_seasons = indexer_api.get_last_updated_seasons(
-                        [show.indexerid], from_time=show.last_update_indexer, weeks=update_max_weeks, cache=self.update_cache
+                        [show.indexerid], from_time=since, weeks=update_max_weeks, cache=self.update_cache
                     )
                 except IndexerSeasonUpdatesNotSupported:
                     raise
@@ -177,6 +180,8 @@ class ShowUpdater(object):
                     continue
 
                 seasons = updated_seasons.get(show.indexerid) if isinstance(updated_seasons, dict) else None
+                if seasons is NO_SERIES_CHANGES:
+                    continue
                 if not isinstance(seasons, list):
                     logger.warning('Indexer {indexer_name} returned missing or invalid season updates for {show}; '
                                    'skipping its metadata update.', indexer_name=indexer_name, show=show.name)
@@ -186,7 +191,7 @@ class ShowUpdater(object):
                     logger.info('{show_name}: Adding the following seasons for update to queue: {seasons}',
                                 show_name=show.name, seasons=seasons)
                     season_updates.append((show, seasons))
-                elif show.indexerid in indexer_updated_shows.get(show.indexer, []):
+                elif series_changed:
                     # This show was marked to have an update, but it didn't get a season update. Let's fully
                     # update the show anyway.
                     logger.debug('Could not detect a season update, but an update is required. \n'

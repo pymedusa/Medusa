@@ -33,6 +33,10 @@ from six import integer_types, itervalues, string_types, text_type, viewitems
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
+# A date-based feed can include an already processed change. An empty season
+# list can still mean the series metadata needs updating.
+NO_SERIES_CHANGES = object()
+
 
 class BaseIndexer(object):
     """Base class for indexer api's."""
