@@ -185,7 +185,7 @@ class ShowUpdater(object):
                 if seasons:
                     logger.info('{show_name}: Adding the following seasons for update to queue: {seasons}',
                                 show_name=show.name, seasons=seasons)
-                    season_updates.append((show.indexer, show, seasons))
+                    season_updates.append((show, seasons))
                 elif show.indexerid in indexer_updated_shows.get(show.indexer, []):
                     # This show was marked to have an update, but it didn't get a season update. Let's fully
                     # update the show anyway.
@@ -197,21 +197,26 @@ class ShowUpdater(object):
                 refresh_shows.append(show)
 
         pi_list = []
+        scheduled_indexers = set()
+        season_shows = set()
+        queue = app.show_queue_scheduler.action
         # Full refreshes
         for show in refresh_shows:
             logger.info('Full update on show: {show}', show=show.name)
             try:
-                pi_list.append(app.show_queue_scheduler.action.updateShow(show))
+                pi_list.append(queue.updateShow(show))
+                scheduled_indexers.add(show.indexer)
             except (CantUpdateShowException, CantRefreshShowException) as e:
                 logger.warning('Automatic update failed. Error: {error}', error=e)
             except Exception as e:
                 logger.error('Automatic update failed: Error: {error}', error=e)
 
-        # Only update expired season
-        for show in season_updates:
-            logger.info('Updating season {season} for show: {show}.', season=show[2], show=show[1].name)
+        for show, seasons in season_updates:
+            logger.info('Updating season {season} for show: {show}.', season=seasons, show=show.name)
             try:
-                pi_list.append(app.show_queue_scheduler.action.updateShow(show[1], season=show[2]))
+                pi_list.append(queue.updateShow(show, season=seasons))
+                scheduled_indexers.add(show.indexer)
+                season_shows.add(show)
             except CantUpdateShowException as e:
                 logger.warning('Automatic update failed. Error: {error}', error=e)
             except Exception as e:
@@ -221,9 +226,7 @@ class ShowUpdater(object):
 
         # Season updates retain their full rescan. Other shows receive local-only checks.
         # A previous automatic pass must drain before another whole-library pass starts.
-        queue = app.show_queue_scheduler.action
         file_check_pass_pending = queue.hasPendingFileChecks()
-        season_shows = set(show[1] for show in season_updates)
         file_check_time = time.time()
         file_check_day = datetime.fromtimestamp(file_check_time).date()
         for show in app.showList:
@@ -241,8 +244,8 @@ class ShowUpdater(object):
                 logger.error('Show rescan on show {show_name} failed: Unexpected Error: {error}',
                              show_name=show.name, error=e)
 
-        if refresh_shows or season_updates:
-            for indexer in set([s.indexer for s in refresh_shows] + [s[1].indexer for s in season_updates]):
+        if scheduled_indexers:
+            for indexer in scheduled_indexers:
                 indexer_api = indexerApi(indexer)
                 self.update_cache.set_last_indexer_update(indexer_api.name)
                 logger.info('Updated lastUpdate timestamp for {indexer_name}', indexer_name=indexer_api.name)

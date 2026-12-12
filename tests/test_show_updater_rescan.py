@@ -6,6 +6,7 @@ import time
 from datetime import datetime, timedelta
 
 from medusa import app
+from medusa.helper.exceptions import CantUpdateShowException
 from medusa.indexers.exceptions import IndexerUnavailable
 from medusa.queues import show_queue
 from medusa.queues.generic_queue import QueuePriorities
@@ -146,6 +147,49 @@ def test_does_not_duplicate_queued_or_running_rescans(nightly_updater):
     updater.run()
 
     assert queue.queue == [queued]
+
+
+@pytest.mark.parametrize('running', [False, True])
+def test_season_update_blocks_duplicate_work_only_for_its_show(running):
+    queue = ShowQueue()
+    show = make_show(42)
+    other = make_show(42)
+    other.indexer = 4
+    update = queue.updateShow(show, season=[2])
+    if running:
+        queue.current_item = queue.queue.pop()
+
+    with pytest.raises(CantUpdateShowException):
+        queue.updateShow(show, season=[2])
+    assert queue.refreshShow(show, local_only=True) is None
+    accepted = queue.updateShow(other)
+    assert queue.queue == ([accepted] if running else [update, accepted])
+
+
+def test_file_checks_distinguish_same_id_on_different_indexers(nightly_updater):
+    updater, _, _, queue = nightly_updater
+    first, second = make_show(42), make_show(42)
+    second.indexer = 4
+    app.showList = [first, second]
+
+    updater.run()
+
+    assert [item.show for item in queue.queue] == [first, second]
+    assert all(item.local_only for item in queue.queue)
+
+
+def test_rejected_season_update_does_not_force_a_rescan(nightly_updater):
+    updater, indexer, _, queue = nightly_updater
+    show = make_show(42)
+    app.showList = [show]
+    indexer.get_last_updated_series.return_value = [42]
+    indexer.get_last_updated_seasons.return_value = {42: [1]}
+    pending = queue.updateShow(show)
+
+    updater.run()
+
+    assert queue.queue == [pending]
+    updater.update_cache.set_last_indexer_update.assert_not_called()
 
 
 def test_full_update_keeps_its_own_rescan(nightly_updater):

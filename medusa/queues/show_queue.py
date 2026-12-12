@@ -115,17 +115,20 @@ class ShowQueue(generic_queue.GenericQueue):
         generic_queue.GenericQueue.__init__(self)
         self.queue_name = 'SHOWQUEUE'
 
-    def _isInQueue(self, show, actions):
-        if not show:
-            return False
+    @staticmethod
+    def _matches_show(item, show):
+        return (item.show is not None and item.show.indexer == show.indexer
+                and item.show.series_id == show.series_id)
 
-        return show.series_id in [x.show.series_id if x.show else 0 for x in self.queue if x.action_id in actions]
+    def _isInQueue(self, show, actions):
+        return show is not None and any(item.action_id in actions and self._matches_show(item, show) for item in self.queue)
 
     def _isBeingSomethinged(self, show, actions):
-        return self.current_item is not None and show == self.current_item.show and self.current_item.action_id in actions
+        item = self.current_item
+        return show is not None and item is not None and item.action_id in actions and self._matches_show(item, show)
 
     def isInUpdateQueue(self, show):
-        return self._isInQueue(show, (ShowQueueActions.UPDATE,))
+        return self._isInQueue(show, (ShowQueueActions.UPDATE, ShowQueueActions.SEASON_UPDATE))
 
     def isInRefreshQueue(self, show):
         return self._isInQueue(show, (ShowQueueActions.REFRESH,))
@@ -143,7 +146,7 @@ class ShowQueue(generic_queue.GenericQueue):
         return self._isBeingSomethinged(show, (ShowQueueActions.ADD,))
 
     def isBeingUpdated(self, show):
-        return self._isBeingSomethinged(show, (ShowQueueActions.UPDATE,))
+        return self._isBeingSomethinged(show, (ShowQueueActions.UPDATE, ShowQueueActions.SEASON_UPDATE))
 
     def isBeingRefreshed(self, show):
         return self._isBeingSomethinged(show, (ShowQueueActions.REFRESH,))
@@ -229,7 +232,7 @@ class ShowQueue(generic_queue.GenericQueue):
         if not local_only:
             with self.lock:
                 for item in self.queue:
-                    if item.action_id == ShowQueueActions.REFRESH and item.show == show:
+                    if item.action_id == ShowQueueActions.REFRESH and self._matches_show(item, show):
                         item.local_only = False
                         item.force = item.force or force
                         item.priority = generic_queue.QueuePriorities.HIGH
