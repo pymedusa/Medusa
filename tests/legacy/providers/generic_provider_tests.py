@@ -213,7 +213,7 @@ class GenericProviderTests(unittest.TestCase):
                 self.assertEqual(GenericProvider.make_id(name), result)
 
     def test_seed_ratio(self):
-        self.assertEqual(GenericProvider('Test Provider').seed_ratio(), '')
+        self.assertIsNone(GenericProvider('Test Provider').seed_ratio)
 
     def test__check_auth(self):
         self.assertTrue(GenericProvider('Test Provider')._check_auth())

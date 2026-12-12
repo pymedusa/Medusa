@@ -66,7 +66,9 @@ class GenericQueueScheduler(generic_queue.GenericQueue):
 
     def is_action_active(self, action_id):
         """Check if the queue_item is already running."""
-        return self.current_item is not None and self.current_item.action_id == action_id
+        return (self.current_item is not None
+                and self.current_item.action_id == action_id
+                and self.current_item.is_alive())
 
     def add_recommended_show_update(self, action):
         """Queue a new recommended show update."""
@@ -99,30 +101,24 @@ class RecommendedShowUpdateScheduler(object):
             if not app.CACHE_RECOMMENDED_SHOWS:
                 return
 
-            if app.CACHE_RECOMMENDED_TRAKT and app.USE_TRAKT:
-                app.generic_queue_scheduler.action.add_recommended_show_update(
-                    GenericQueueActions.UPDATE_RECOMMENDED_LIST_TRAKT
-                )
-
-            if app.CACHE_RECOMMENDED_IMDB:
-                app.generic_queue_scheduler.action.add_recommended_show_update(
-                    GenericQueueActions.UPDATE_RECOMMENDED_LIST_IMDB
-                )
-
-            if app.CACHE_RECOMMENDED_ANIDB:
-                app.generic_queue_scheduler.action.add_recommended_show_update(
-                    GenericQueueActions.UPDATE_RECOMMENDED_LIST_ANIDB
-                )
-
-            if app.CACHE_RECOMMENDED_ANILIST:
-                app.generic_queue_scheduler.action.add_recommended_show_update(
-                    GenericQueueActions.UPDATE_RECOMMENDED_LIST_ANILIST
-                )
+            updates = (
+                (app.CACHE_RECOMMENDED_TRAKT and app.USE_TRAKT, GenericQueueActions.UPDATE_RECOMMENDED_LIST_TRAKT),
+                (app.CACHE_RECOMMENDED_IMDB, GenericQueueActions.UPDATE_RECOMMENDED_LIST_IMDB),
+                (app.CACHE_RECOMMENDED_ANIDB, GenericQueueActions.UPDATE_RECOMMENDED_LIST_ANIDB),
+                (app.CACHE_RECOMMENDED_ANILIST, GenericQueueActions.UPDATE_RECOMMENDED_LIST_ANILIST),
+            )
+            for enabled, action in updates:
+                if not enabled:
+                    continue
+                try:
+                    app.generic_queue_scheduler.action.add_recommended_show_update(action)
+                except CantUpdateRecommendedShowsException as error:
+                    log.debug('Skipping recommended show update: {error}', {'error': error})
 
         except Exception as error:
             log.exception('Recommended show queue item Exception, error: {error}', {'error': error})
-
-        self.amActive = True
+        finally:
+            self.amActive = False
 
 
 class RecommendedShowQueueItem(generic_queue.QueueItem):

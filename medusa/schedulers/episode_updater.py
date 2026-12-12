@@ -1,11 +1,12 @@
 # coding=utf-8
+"""Update episode eligibility after airing."""
 
 from __future__ import unicode_literals
 
 import logging
 import threading
 from builtins import object
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from math import ceil
 
 from medusa import app, common
@@ -14,13 +15,13 @@ from medusa.helper.common import try_int
 from medusa.helper.exceptions import MultipleShowObjectsException
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.network_timezones import (
-    app_timezone,
     network_dict,
     parse_date_time,
     update_network_dict,
 )
 from medusa.session.core import MedusaSession
 from medusa.show.show import Show
+from medusa.tv.series import commit_episode_changes
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
@@ -35,7 +36,13 @@ class EpisodeUpdater(object):
     def run(self, force=False):
 
         self.amActive = True
+        try:
+            self._run()
+        finally:
+            self.amActive = False
 
+    def _run(self):
+        """Update unaired episodes whose airtime and search offset have passed."""
         if not network_dict:
             update_network_dict()
 
@@ -53,7 +60,7 @@ class EpisodeUpdater(object):
             log.debug('Using an airdate offset of {min_offset_show} as we found show(s) with an airdate'
                       ' offset configured.', {'min_offset_show': min_offset_show[0]['min_offset']})
 
-        cur_time = datetime.now(app_timezone)
+        cur_time = datetime.now(timezone.utc)
 
         cur_date = (
             date.today() + timedelta(days=1 if network_dict else 2) + timedelta(days=additional_search_offset)
@@ -67,21 +74,20 @@ class EpisodeUpdater(object):
         )
 
         new_releases = []
+        updated_shows = {}
         series_obj = None
 
         for db_episode in episodes_from_db:
             indexer_id = db_episode['indexer']
             series_id = db_episode['showid']
             try:
-                if not series_obj or series_id != series_obj.indexerid:
+                if not series_obj or (series_obj.indexer, series_obj.indexerid) != (indexer_id, series_id):
                     series_obj = Show.find_by_id(app.showList, indexer_id, series_id)
 
                 # for when there is orphaned series in the database but not loaded into our show list
                 if not series_obj:
                     continue
 
-                # update previous and next episode cache
-                series_obj.prev_airdate
                 series_obj.next_airdate
 
                 # update xem_numbering
@@ -98,9 +104,9 @@ class EpisodeUpdater(object):
             cur_ep = series_obj.get_episode(db_episode['season'], db_episode['episode'])
 
             if series_obj.airs and series_obj.network:
-                # This is how you assure it is always converted to local time
                 show_air_time = parse_date_time(db_episode['airdate'], series_obj.airs, series_obj.network)
-                end_time = show_air_time.astimezone(app_timezone) + timedelta(minutes=try_int(series_obj.runtime, 60))
+                # Runtime and search offsets are elapsed time, including across clock changes.
+                end_time = show_air_time.astimezone(timezone.utc) + timedelta(minutes=try_int(series_obj.runtime, 60))
 
                 if series_obj.airdate_offset != 0:
                     log.debug(
@@ -127,9 +133,7 @@ class EpisodeUpdater(object):
                     }
                 )
                 new_releases.append(cur_ep.get_sql())
+                updated_shows[(indexer_id, series_id)] = series_obj
 
         if new_releases:
-            main_db_con = DBConnection()
-            main_db_con.mass_action(new_releases)
-
-        self.amActive = False
+            commit_episode_changes(main_db_con, new_releases, updated_shows.values())

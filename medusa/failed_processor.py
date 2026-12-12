@@ -51,6 +51,13 @@ class FailedProcessor(object):
 
         self.log(logger.DEBUG, 'Parsed info: {result}'.format(result=parse_result))
 
+        if parse_result.season_number is None:
+            message = ('Unable to determine a season for failed release: {release}. '
+                       "Check the show's episode numbering and scene exceptions before retrying.").format(
+                           release=release_name)
+            self.log(logger.WARNING, message)
+            raise FailedPostProcessingFailedException(message)
+
         segment = []
         if not parse_result.episode_numbers:
             # Get all episode objects from that season

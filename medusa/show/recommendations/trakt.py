@@ -20,6 +20,8 @@ from medusa.show.recommendations.recommended import (
     RecommendedShow,
 )
 
+from requests.exceptions import RequestException
+
 from six import iteritems
 
 from trakt import sync
@@ -132,10 +134,9 @@ class TraktPopular(BasePopular):
     def fetch_popular_shows(self, trakt_list=None):
         """Get a list of popular shows from different Trakt lists based on a provided trakt_list.
 
-        :param page_url: the page url opened to the base api url, for retreiving a specific list
         :param trakt_list: a description of the trakt list
-        :return: A list of RecommendedShow objects, an empty list of none returned
-        :throw: ``Exception`` if an Exception is thrown not handled by the libtrats exceptions
+        :return: A tuple of blacklist status, saved recommendations, and removed show IDs
+        :raises Exception: If fetching or saving recommendations fails
         """
         recommended_shows = []
 
@@ -187,8 +188,12 @@ class TraktPopular(BasePopular):
                 {'error': error}
             )
             raise
+        except RequestException as error:
+            log.warning('Could not connect to Trakt service: {0}', error)
+            raise
         except Exception as error:
             log.exception('Could not connect to Trakt service: {0}', error)
+            raise
 
         return blacklist, recommended_shows, removed_from_medusa
 

@@ -28,7 +28,7 @@ import re
 import sys
 from builtins import object
 from builtins import range
-from collections import deque, OrderedDict
+from collections import OrderedDict, deque
 from logging import (
     CRITICAL,
     DEBUG,
@@ -213,8 +213,11 @@ def read_loglines(log_file=None, modification_time=None, start_index=0, max_line
 
     if traceback_lines:
         message = traceback_lines[-1]
-        logline = LogLine(message, message=message,
-                         traceback_lines=tuple(reversed(list(traceback_lines)[:-1])))
+        logline = LogLine(
+            message,
+            message=message,
+            traceback_lines=tuple(reversed(list(traceback_lines)[:-1])),
+        )
 
         if not predicate(logline):
             return
@@ -453,7 +456,9 @@ class LogLine(object):
             min_level is None or min_level <= LOGGING_LEVELS[self.level_name])
 
     def get_context_loglines(self, max_lines=75, timedelta=datetime.timedelta(seconds=45)):
-        """Return the n log lines before current log line or log lines within the timedelta specified.
+        """Return up to max_lines dated entries in chronological order, ending at this entry.
+
+        Include entries at the start of the time window and any tracebacks attached to them.
 
         :param max_lines:
         :type max_lines: int
@@ -464,20 +469,17 @@ class LogLine(object):
         """
         if not self.timestamp:
             raise ValueError('Log line does not have timestamp: {logline}'.format(logline=text_type(self)))
+        if max_lines <= 0:
+            return iter(())
 
         start_timestamp = self.timestamp - timedelta if timedelta else self.timestamp
 
         result = []
-        found = False
         for logline in read_loglines(modification_time=start_timestamp):
-            if not found:
-                if logline.timestamp == self.timestamp and logline.message == self.message:
-                    found = True
-                    result.append(logline)
+            if logline.timestamp is None:
                 continue
-            if logline.timestamp < start_timestamp:
-                break
-
+            if not result and (logline.timestamp != self.timestamp or logline.message != self.message):
+                continue
             result.append(logline)
             if len(result) >= max_lines:
                 break

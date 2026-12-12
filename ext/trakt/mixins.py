@@ -49,6 +49,8 @@ class IdsMixin:
         as well as the trakt.tv slug
         """
         ids = {k: getattr(self, k, None) for k in self.__ids}
+        if self.tvdb is not None:
+            ids['tvdb'] = self.tvdb
         return {
             'ids': ids
         }

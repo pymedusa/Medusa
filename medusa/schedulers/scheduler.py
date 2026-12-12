@@ -6,7 +6,6 @@ from __future__ import unicode_literals
 import datetime
 import logging
 import threading
-import time
 
 from medusa import exception_handler
 from medusa.logger.adapters.style import BraceAdapter
@@ -16,6 +15,8 @@ log.logger.addHandler(logging.NullHandler())
 
 
 class Scheduler(threading.Thread):
+    """Run an action on a schedule. Actions expose their busy state through amActive."""
+
     def __init__(self, action, cycleTime=datetime.timedelta(minutes=10), start_time=None,
                  threadName='ScheduledThread', silent=True):
         super(Scheduler, self).__init__()
@@ -37,20 +38,20 @@ class Scheduler(threading.Thread):
 
         :return: timedelta
         """
-        if self.is_alive():
-            if self.start_time is None:
-                return self.cycleTime - (datetime.datetime.now() - self.lastRun)
-            else:
-                last_run = self.lastRun
-                start_time_next = datetime.datetime.combine(last_run.date(), self.start_time)
-                if last_run > start_time_next:
-                    start_time_next += self.cycleTime
-
-                return start_time_next - datetime.datetime.now()
-        else:
+        if not self.is_alive():
             return datetime.timedelta(seconds=0)
 
+        last_run = self.lastRun
+        if self.start_time is None:
+            return self.cycleTime - (datetime.datetime.now() - last_run)
+
+        next_run = datetime.datetime.combine(last_run.date(), self.start_time)
+        if next_run <= last_run:
+            next_run += self.cycleTime
+        return next_run - datetime.datetime.now()
+
     def forceRun(self):
+        """Request a run on the next enabled scheduler tick if the action is idle."""
         if not self.action.amActive:
             self.force = True
             return True
@@ -61,28 +62,26 @@ class Scheduler(threading.Thread):
         try:
             while not self.stop.is_set():
                 if self.enable:
-                    should_run = False
-                    time_left = self.timeLeft()
-
-                    # Is self.force enable
-                    if self.force:
-                        should_run = True
-
-                    # check if interval has passed
-                    elif time_left.total_seconds() <= 0:
-                        should_run = True
-
-                    if should_run:
-                        if not self.silent:
-                            log.debug('Starting new thread: {name}', {'name': self.name})
-                        self.action.run(self.force)
-                        self.lastRun = datetime.datetime.now()
-
-                    if self.force:
-                        self.force = False
-
-                time.sleep(1)
-            # exiting thread
+                    self._run_if_due()
+                self.stop.wait(1)
             self.stop.clear()
         except Exception as e:
             exception_handler.handle(e)
+
+    def _run_if_due(self):
+        force = self.force
+        if force:
+            # Consume this request before running so a later forceRun() stays pending.
+            self.force = False
+        elif self.timeLeft().total_seconds() > 0:
+            return
+
+        if not self.silent:
+            log.debug('Starting scheduled task: {name}', {'name': self.name})
+        try:
+            self.action.run(force)
+        except Exception as error:
+            self.action.amActive = False
+            exception_handler.handle(error)
+        finally:
+            self.lastRun = datetime.datetime.now()

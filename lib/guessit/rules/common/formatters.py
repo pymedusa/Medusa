@@ -1,20 +1,27 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 Formatters
 """
+
+from __future__ import annotations
+
+from typing import cast
+
 from rebulk.formatters import formatters
 from rebulk.remodule import re
+
 from . import seps
 
-_excluded_clean_chars = ',:;-/\\'
+_excluded_clean_chars = ",:;-/\\"
 clean_chars = ""
 for sep in seps:
     if sep not in _excluded_clean_chars:
         clean_chars += sep
 
+_decimal_re = re.compile(r"(?<![\d.])\d+(?:\.\d+)+(?![\d.])")
 
-def _potential_before(i, input_string):
+
+def _potential_before(i: int, input_string: str) -> bool:
     """
     Check if the character at position i can be a potential single char separator considering what's before it.
 
@@ -25,10 +32,15 @@ def _potential_before(i, input_string):
     :return:
     :rtype: bool
     """
-    return i - 1 >= 0 and input_string[i] in seps and input_string[i - 2] in seps and input_string[i - 1] not in seps
+    return (
+        i - 1 >= 0
+        and input_string[i] in seps
+        and (i - 2 < 0 or input_string[i - 2] in seps)
+        and input_string[i - 1] not in seps
+    )
 
 
-def _potential_after(i, input_string):
+def _potential_after(i: int, input_string: str) -> bool:
     """
     Check if the character at position i can be a potential single char separator considering what's after it.
 
@@ -39,11 +51,10 @@ def _potential_after(i, input_string):
     :return:
     :rtype: bool
     """
-    return i + 2 >= len(input_string) or \
-           input_string[i + 2] == input_string[i] and input_string[i + 1] not in seps
+    return i + 2 >= len(input_string) or (input_string[i + 2] in seps and input_string[i + 1] not in seps)
 
 
-def cleanup(input_string):
+def cleanup(input_string: str) -> str:
     """
     Removes and strip separators from input_string (but keep ',;' characters)
 
@@ -56,7 +67,7 @@ def cleanup(input_string):
     """
     clean_string = input_string
     for char in clean_chars:
-        clean_string = clean_string.replace(char, ' ')
+        clean_string = clean_string.replace(char, " ")
 
     # Restore input separator if they separate single characters.
     # Useful for Mavels Agents of S.H.I.E.L.D.
@@ -64,7 +75,7 @@ def cleanup(input_string):
 
     indices = [i for i, letter in enumerate(clean_string) if letter in seps]
 
-    dots = set()
+    dots: set[str] = set()
     if indices:
         clean_list = list(clean_string)
 
@@ -77,22 +88,38 @@ def cleanup(input_string):
         replace_indices = []
 
         for potential_index in potential_indices:
-            if potential_index - 2 in potential_indices or potential_index + 2 in potential_indices:
+            # A trailing separator after a digit ends a number ("M3GAN.2.0." -> "M3GAN 2.0"), it is
+            # not the closing dot of an abbreviation ("S.H.I.E.L.D.").
+            if input_string[potential_index - 1].isdigit() and not input_string[potential_index + 1 :].strip(seps):
+                continue
+            char = input_string[potential_index]
+            if any(
+                neighbor in potential_indices and input_string[neighbor] == char
+                for neighbor in (potential_index - 2, potential_index + 2)
+            ):
                 replace_indices.append(potential_index)
 
         if replace_indices:
             for replace_index in replace_indices:
                 dots.add(input_string[replace_index])
                 clean_list[replace_index] = input_string[replace_index]
-            clean_string = ''.join(clean_list)
+            clean_string = "".join(clean_list)
 
-    clean_string = strip(clean_string, ''.join([c for c in seps if c not in dots]))
+    # A dotted number that touches no other dot is a decimal in a name separated by something else
+    # ("M3GAN 2.0 (2025)" -> "M3GAN 2.0"), not a run of dot separators ("M3GAN.2.0.2025").
+    decimal_dots = [n.start() + i for n in _decimal_re.finditer(input_string) for i, c in enumerate(n[0]) if c == "."]
+    if decimal_dots:
+        clean_list = list(clean_string)
+        for i in decimal_dots:
+            clean_list[i] = "."
+        clean_string = "".join(clean_list)
 
-    clean_string = re.sub(' +', ' ', clean_string)
-    return clean_string
+    clean_string = strip(clean_string, "".join([c for c in seps if c not in dots]))
+
+    return cast("str", re.sub(" +", " ", clean_string))
 
 
-def strip(input_string, chars=seps):
+def strip(input_string: str, chars: str = seps) -> str:
     """
     Strip separators from input_string
     :param input_string:
@@ -104,7 +131,7 @@ def strip(input_string, chars=seps):
     return input_string.strip(chars)
 
 
-def raw_cleanup(raw):
+def raw_cleanup(raw: str) -> str:
     """
     Cleanup a raw value to perform raw comparison
     :param raw:
@@ -112,10 +139,10 @@ def raw_cleanup(raw):
     :return:
     :rtype:
     """
-    return formatters(cleanup, strip)(raw.lower())
+    return cast("str", formatters(cleanup, strip)(raw.lower()))
 
 
-def reorder_title(title, articles=('the',), separators=(',', ', ')):
+def reorder_title(title: str, articles: tuple[str, ...] = ("the",), separators: tuple[str, ...] = (",", ", ")) -> str:
     """
     Reorder the title
     :param title:
@@ -131,6 +158,6 @@ def reorder_title(title, articles=('the',), separators=(',', ', ')):
     for article in articles:
         for separator in separators:
             suffix = separator + article
-            if ltitle[-len(suffix):] == suffix:
-                return title[-len(suffix) + len(separator):] + ' ' + title[:-len(suffix)]
+            if ltitle[-len(suffix) :] == suffix:
+                return title[-len(suffix) + len(separator) :] + " " + title[: -len(suffix)]
     return title

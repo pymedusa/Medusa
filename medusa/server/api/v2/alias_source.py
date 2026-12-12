@@ -16,7 +16,8 @@ def find_alias_sources(predicate=None):
     mapping = {'local': 'custom_exceptions'}
     for identifier in ('local', 'xem', 'anidb'):
         if not predicate or predicate(identifier):
-            last_refresh = get_last_refresh(mapping.get(identifier, identifier))[0]['last_refreshed']
+            rows = get_last_refresh(mapping.get(identifier, identifier))
+            last_refresh = (rows[0]['last_refreshed'] or 0) if rows else 0
             data.append({'id': identifier, 'lastRefresh': last_refresh})
 
     return data

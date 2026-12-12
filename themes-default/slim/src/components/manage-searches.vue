@@ -244,7 +244,7 @@ export default {
          * Get total number current scene exceptions per source. Will request medusa, xem and anidb name exceptions.
          * @param {Object[]} exceptions - A list of exception types with their last updates.
          * @param {string} exceptions[].id - The name of the scene exception source.
-         * @param {number} exceptions[].lastRefresh - The last update of the scene exception source as a timestamp.
+         * @param {number} exceptions[].lastRefresh - The last update timestamp, or zero if never refreshed.
          */
         updateExceptionData(exceptions) {
             const { sceneExceptions, sceneRefresh } = this;
@@ -252,7 +252,8 @@ export default {
             for (const type of ['local', 'xem', 'anidb']) {
                 const data = exceptions.find(obj => obj.id === type);
                 const exception = sceneExceptions.find(item => item.id === type);
-                exception.lastRefresh = new Date(data.lastRefresh * 1000).toLocaleDateString();
+                exception.lastRefresh = data && data.lastRefresh > 0 ?
+                    new Date(data.lastRefresh * 1000).toLocaleDateString() : 'Never refreshed';
             }
 
             sceneRefresh.inProgress = false;

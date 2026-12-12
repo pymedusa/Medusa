@@ -1,10 +1,11 @@
 # coding=utf-8
-"""Tests for medusa/test_list_associated_files.py."""
+"""Test anime release numbering with scene aliases, XEM and indexer fallbacks."""
 from __future__ import unicode_literals
+
+import guessit
 
 from medusa.name_parser.parser import NameParser
 
-import guessit
 import pytest
 
 
@@ -19,7 +20,7 @@ import pytest
         'indexer_incorrect_absolute_ep_episodes': 8,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 78),
+            ('medusa.scene_numbering.get_abs_number', 78),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (4, [8]))
         ],
         'series_info':{
@@ -38,7 +39,7 @@ import pytest
         'indexer_incorrect_absolute_ep_episodes': 8,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 78),
+            ('medusa.scene_numbering.get_abs_number', 78),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (4, [8]))
         ],
         'series_info': {
@@ -57,7 +58,7 @@ import pytest
         'indexer_incorrect_absolute_ep_episodes': 8,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', None),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 8),
+            ('medusa.scene_numbering.get_abs_number', 8),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (1, [8]))
         ],
         'series_info': {
@@ -73,7 +74,7 @@ import pytest
         'indexer': 262954,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', None),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 26),
+            ('medusa.scene_numbering.get_abs_number', 26),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (1, [26]))
         ],
         'series_info': {
@@ -89,7 +90,7 @@ import pytest
         'indexer': 262954,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 3),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 52),
+            ('medusa.scene_numbering.get_abs_number', 52),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (2, [26]))
         ],
         'series_info': {
@@ -105,7 +106,7 @@ import pytest
         'indexer': 262954,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 4),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 100),
+            ('medusa.scene_numbering.get_abs_number', 100),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (3, [26]))
         ],
         'series_info': {
@@ -121,11 +122,11 @@ import pytest
         'indexer': 300835,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', None),
-            ('medusa.scene_numbering.get_indexer_numbering', (2, 13)),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 26),
+            ('medusa.scene_numbering.get_numbering', (2, 13)),
+            ('medusa.scene_numbering.get_abs_number', 26),
         ],
         'series_info': {
-            'name': u"Ajin",
+            'name': 'Ajin',
             'is_scene': True
         },
         'expected': ([13], [2], [26]),
@@ -137,11 +138,11 @@ import pytest
         'indexer': 300835,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', None),
-            ('medusa.scene_numbering.get_indexer_numbering', (2, 13)),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 26),
+            ('medusa.scene_numbering.get_numbering', (2, 13)),
+            ('medusa.scene_numbering.get_abs_number', 26),
         ],
         'series_info': {
-            'name': u"Ajin",
+            'name': 'Ajin',
             'is_scene': True
         },
         'expected': ([13], [2], [26]),
@@ -153,11 +154,11 @@ import pytest
         'indexer': 295068,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', None),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 2),
+            ('medusa.scene_numbering.get_abs_number', 2),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (1, [2]))
         ],
         'series_info': {
-            'name': u"Dragon Ball Super",
+            'name': 'Dragon Ball Super',
             'is_scene': False
         },
         'expected': ([2], [1], [2]),
@@ -169,7 +170,7 @@ import pytest
         'indexer': 262954,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 38),
+            ('medusa.scene_numbering.get_abs_number', 38),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (2, [12])),
         ],
         'series_info': {
@@ -184,7 +185,7 @@ import pytest
         'indexer': 262954,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 38),
+            ('medusa.scene_numbering.get_abs_number', 38),
             ('medusa.helpers.get_all_episodes_from_absolute_number', (2, [12])),
         ],
         'series_info': {
@@ -196,13 +197,13 @@ import pytest
     # Anime show, season scene name with two aliases because it's parsing the full path inc the show folder,
     # with scene numbering. Using the season scene name.
     {
-        'name': u"JoJo's Bizarre Adventure (2012)\Season 02\[HorribleSubs] JoJo's Bizarre Adventure - Stardust Crusaders - 12 [1080p].mkv",
+        'name': r"JoJo's Bizarre Adventure (2012)\Season 02\[HorribleSubs] JoJo's Bizarre Adventure - Stardust Crusaders - 12 [1080p].mkv",
         'indexer_id': 1,
         'indexer': 262954,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_numbering', (2, 12)),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 38),
+            ('medusa.scene_numbering.get_numbering', (2, 12)),
+            ('medusa.scene_numbering.get_abs_number', 38),
         ],
         'series_info': {
             'name': u"JoJo's Bizarre Adventure",
@@ -212,16 +213,16 @@ import pytest
     },
     # Anime show, released as pseudo-absolute by scene
     {
-        'name': u"One.Piece.S01E43.iTALiAN.PDTV.x264-iDiB",
+        'name': 'One.Piece.S01E43.iTALiAN.PDTV.x264-iDiB',
         'indexer_id': 1,
         'indexer': 81797,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', None),
-            ('medusa.scene_numbering.get_indexer_numbering', (3, 13)),
-            ('medusa.scene_numbering.get_indexer_abs_numbering', 43),
+            ('medusa.scene_numbering.get_numbering', (3, 13)),
+            ('medusa.scene_numbering.get_abs_number', 43),
         ],
         'series_info': {
-            'name': u"One Piece",
+            'name': 'One Piece',
             'is_scene': True
         },
         'expected': ([13], [3], [43]),
@@ -229,15 +230,8 @@ import pytest
 
 ])
 def test_anime_parsing(p, create_tvshow, monkeypatch_function_return):
-    """Test the function medusa.name_parser.NameParser().parser, for a number of (scene/non-scene) numbered
-    anime shows.
-
-    :p: List of parameters to test with.
-    :create_tvshow: Fixture injected for creating a mock TvShow object. Found in conftest.py.
-    :monkeypatch_function_return: Fixture to monkeypatch a list of tuples (configured through
-    the pytest.mark.parameterize config)
-    """
-    monkeypatch_function_return(p['mocks'])
+    """Parse release names using the configured fallbacks when there is no manual override."""
+    monkeypatch_function_return([('medusa.scene_numbering.get_custom_numbering', None)] + p['mocks'])
 
     parser = NameParser()
     guess = guessit.guessit(p['name'], dict(show_type='anime'))

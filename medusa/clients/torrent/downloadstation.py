@@ -11,16 +11,22 @@ from __future__ import unicode_literals
 
 import logging
 import os
+import posixpath
 import re
+from hashlib import sha256
 
 from medusa import app
 from medusa.clients.torrent.generic import GenericClient
+from medusa.helper.common import sanitize_filename
+from medusa.helper.exceptions import DownloadClientConnectionException
 from medusa.logger.adapters.style import BraceAdapter
 
 from requests.compat import urljoin
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
+
+TASK_ID_PATTERN = re.compile(r'dbid_[0-9]+')
 
 
 class DownloadStationAPI(GenericClient):
@@ -59,9 +65,19 @@ class DownloadStationAPI(GenericClient):
             408: 'File does not exist'
         }
         self.url = self.host
+        # Task numbers can repeat on another NAS or account.
+        identity = '{0}\0{1}'.format(self.host.rstrip('/'), self.username)
+        self.task_id_prefix = 'downloadstation:{0}:'.format(sha256(identity.encode('utf-8')).hexdigest()[:16])
+        self._shares = None
         app.TORRENT_PATH = re.sub(r'^/volume\d*/', '', app.TORRENT_PATH)
 
         self._get_auth()
+
+    def _error_message(self, code, error_map=None):
+        """Describe API errors without discarding unrecognized codes."""
+        messages = self.error_map if error_map is None else error_map
+        description = messages.get(code, self.error_map.get(code, 'Unknown error'))
+        return '{description} (code {code})'.format(description=description, code=code)
 
     def _check_path(self):
         """Validate the destination."""
@@ -83,7 +99,7 @@ class DownloadStationAPI(GenericClient):
         jdata = self.response.json()
         if not jdata['success']:
             err_code = jdata.get('error', {}).get('code', 100)
-            self.message = f'Could not get the list of shares from {self.name}: {self.error_map[err_code]}'
+            self.message = f'Could not get the list of shares from {self.name}: {self._error_message(err_code)}'
             log.warning(self.message)
             return False
 
@@ -135,7 +151,7 @@ class DownloadStationAPI(GenericClient):
             self.auth = True
         else:
             err_code = jdata.get('error', {}).get('code', 100)
-            self.message = f'{self.name} login error: {errmap[err_code]}'
+            self.message = f'{self.name} login error: {self._error_message(err_code, errmap)}'
             log.warning(self.message)
             self.auth = False
         return self.auth
@@ -151,7 +167,7 @@ class DownloadStationAPI(GenericClient):
             'type': '"url"',
             'url': result.url
         }
-        return self._add_torrent(params)
+        return self._add_torrent(result, params)
 
     def _add_torrent_file(self, result):
         # Parameters "type" and "file" must be individually coded as a json string so we add double quotes to those parameters
@@ -165,24 +181,169 @@ class DownloadStationAPI(GenericClient):
             'type': '"file"',
             'file': '["torrent"]'
         }
-        torrent_file = {'torrent': (f'{result.name}.torrent', result.content)}
-        return self._add_torrent(params, torrent_file)
+        filename = sanitize_filename(result.name) or 'torrent'
+        torrent_file = {'torrent': (f'{filename}.torrent', result.content)}
+        return self._add_torrent(result, params, torrent_file)
 
-    def _add_torrent(self, params, torrent_file=None):
-        """Add a torrent to DownloadStation."""
-        self.url = urljoin(app.TORRENT_HOST, 'webapi/entry.cgi')
+    def _add_torrent(self, result, params, torrent_file=None):
+        """Return whether the NAS accepted the download, recording a task ID when available."""
+        self.url = urljoin(self.host, 'webapi/entry.cgi')
         if not self._request(method='post', data=params, files=torrent_file):
             return False
-        jdata = self.response.json()
-        if jdata['success']:
-            log.info('Torrent added as task {task_id} to {self_name}', {
-                'task_id': jdata['data']['task_id'], 'self_name': self.name
-            })
+        response = self.response.json()
+        if not response['success']:
+            code = response.get('error', {}).get('code', 100)
+            log.warning('Add torrent error: {error}', {'error': self._error_message(code)})
+            return False
+
+        data = response.get('data')
+        task_id = data.get('task_id') if isinstance(data, dict) else None
+        if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
+            # The download was accepted. Do not submit it twice, but do not
+            # invent an ID that could target a different task either.
+            log.warning('Download Station accepted the torrent but returned no usable task ID; '
+                        'the download handler cannot track it.')
             return True
-        log.warning('Add torrent error: {error}', {
-            'error': self.error_map[jdata.get('error', {}).get('code', 100)]
-        })
-        return False
+        result.client_id = self.task_id_prefix + task_id
+        log.info('Torrent added as task {task_id} to {name}', {'task_id': task_id, 'name': self.name})
+        return True
+
+    def _task_id(self, identifier):
+        """Accept only task IDs recorded for this NAS and account."""
+        task_id = ''
+        if isinstance(identifier, str) and identifier.startswith(self.task_id_prefix):
+            task_id = identifier[len(self.task_id_prefix):]
+        if not TASK_ID_PATTERN.fullmatch(task_id):
+            raise DownloadClientConnectionException(
+                'Download Station cannot track this older download or a task from another NAS/account. '
+                'Only downloads submitted with Download Station task tracking can be monitored.'
+            )
+        return task_id
+
+    def _handler_request(self, api, method, **params):
+        """Request handler data without confusing API errors with missing tasks."""
+        if not self.auth:
+            raise DownloadClientConnectionException('Download Station authentication failed.')
+        for attempt in range(2):
+            path = 'webapi/DownloadStation/task.cgi' if api == 'SYNO.DownloadStation.Task' else 'webapi/entry.cgi'
+            self.url = urljoin(self.host, path)
+            if not self._request(method='get', params=dict(api=api, version=1, method=method, **params)):
+                raise DownloadClientConnectionException('Download Station request failed: {0}'.format(method))
+            try:
+                response = self.response.json()
+                if response.get('success') is True:
+                    return response['data']
+                code = response.get('error', {}).get('code', 100)
+            except (ValueError, KeyError, TypeError, AttributeError) as error:
+                raise DownloadClientConnectionException('Invalid Download Station response.') from error
+            if code in (106, 107, 119) and attempt == 0 and self._get_auth():
+                continue
+            if code == 404 and api == 'SYNO.DownloadStation.Task' and method == 'getinfo':
+                return {'tasks': []}
+            raise DownloadClientConnectionException('Download Station {0} failed (error {1}).'.format(method, code))
+
+    def _task(self, identifier):
+        """Fetch one task, returning None only when it is explicitly absent."""
+        task_id = self._task_id(identifier)
+        data = self._handler_request('SYNO.DownloadStation.Task', 'getinfo',
+                                     id=task_id, additional='detail,transfer')
+        if not isinstance(data, dict) or not isinstance(data.get('tasks'), list):
+            raise DownloadClientConnectionException('Invalid Download Station task list.')
+        tasks = data['tasks']
+        if not tasks:
+            return None
+        if len(tasks) != 1 or not isinstance(tasks[0], dict) or tasks[0].get('id') != task_id:
+            raise DownloadClientConnectionException('Download Station returned a different task.')
+        task = tasks[0]
+        if task.get('error') == 404:
+            return None
+        if task.get('error') or str(task.get('type', '')).lower() != 'bt':
+            raise DownloadClientConnectionException('Download Station did not return a valid torrent task.')
+        return task
+
+    def _destination(self, destination):
+        """Map the task's shared directory to the configured local download directory or NAS volume."""
+        if not isinstance(destination, str) or not destination or '\\' in destination:
+            raise DownloadClientConnectionException('Download Station returned no usable download directory.')
+        destination = destination.strip('/')
+        parts = destination.split('/')
+        if any(part in ('', '.', '..') for part in parts):
+            raise DownloadClientConnectionException('Download Station returned an invalid download directory.')
+        if app.TV_DOWNLOAD_DIR:
+            configured = re.sub(r'^/volume\d+/', '', self.torrent_path or '').strip('/')
+            if configured and destination != configured:
+                prefix = configured + '/'
+                if not destination.startswith(prefix):
+                    raise DownloadClientConnectionException(
+                        'Download Station task directory does not match the configured torrent directory.'
+                    )
+                return os.path.join(app.TV_DOWNLOAD_DIR, *destination[len(prefix):].split('/'))
+            return app.TV_DOWNLOAD_DIR
+        if self._shares is None:
+            data = self._handler_request('SYNO.Core.Share', 'list')
+            if not isinstance(data, dict) or not isinstance(data.get('shares'), list):
+                raise DownloadClientConnectionException('Download Station share paths are unavailable.')
+            self._shares = data['shares']
+        for share in self._shares:
+            if share.get('name') == parts[0] and isinstance(share.get('vol_path'), str):
+                return posixpath.join(share['vol_path'], *parts)
+        raise DownloadClientConnectionException(
+            'Cannot resolve Download Station directory. Configure the local post-processing directory.'
+        )
+
+    def get_status(self, info_hash):
+        """Translate Download Station task state and transfer totals for the download handler."""
+        from medusa.schedulers.download_handler import ClientStatus
+
+        task = self._task(info_hash)
+        if task is None:
+            return None
+        try:
+            detail = task['additional']['detail']
+            transfer = task['additional']['transfer']
+            size = max(0, int(task['size']))
+            downloaded = max(0, int(transfer['size_downloaded']))
+            uploaded = max(0, int(transfer['size_uploaded']))
+            state = task['status']
+            resource = task['title']
+            if not isinstance(resource, str) or resource in ('', '.', '..') or any(c in resource for c in ('/', '\\', '\0')):
+                raise ValueError('Invalid torrent title')
+        except (KeyError, TypeError, ValueError) as error:
+            raise DownloadClientConnectionException('Incomplete Download Station task data.') from error
+
+        status = ClientStatus()
+        states = {'downloading': 'Downloading', 'paused': 'Paused', 'extracting': 'Extracting',
+                  'error': 'Failed', 'seeding': 'Completed', 'finished': 'Completed'}
+        if state in states:
+            status.set_status_string(states[state])
+        status.progress = min(100, int(downloaded * 100 / size)) if size else 0
+        status.ratio = uploaded / downloaded if downloaded else 0
+        status.resource = resource
+        if state in ('seeding', 'finished'):
+            status.progress = 100
+        if state in ('seeding', 'finished', 'error'):
+            status.destination = self._destination(detail.get('destination'))
+        return status
+
+    def _task_action(self, identifier, method):
+        """Perform an action and check its per-task result before reporting success."""
+        task_id = self._task_id(identifier)
+        params = {'id': task_id}
+        if method == 'delete':
+            params['force_complete'] = 'false'
+        data = self._handler_request('SYNO.DownloadStation.Task', method, **params)
+        if (not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict)
+                or data[0].get('id') != task_id or data[0].get('error') != 0):
+            raise DownloadClientConnectionException('Download Station did not confirm task {0}.'.format(method))
+        return True
+
+    def pause_torrent(self, info_hash):
+        """Pause the tracked task after reaching the configured seed ratio."""
+        return self._task_action(info_hash, 'pause')
+
+    def remove_torrent(self, info_hash):
+        """Remove the tracked task without requesting deletion of destination files."""
+        return self._task_action(info_hash, 'delete')
 
 
 api = DownloadStationAPI

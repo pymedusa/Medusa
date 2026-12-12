@@ -302,3 +302,9 @@ Medusa is licensed under the GNU General Public License v3.0. See [COPYING.txt](
 Service icons are sourced from [Simple Icons](https://simpleicons.org/) and are used only to identify their respective services.
 
 Medusa can use [MediaInfo](https://mediaarea.net/en/MediaInfo) to improve video metadata extraction. MediaInfo is optional for source installations and is included in the official Docker image.
+
+### Nix / NixOS
+
+Build or run Medusa with `nix build` / `nix run . -- --datadir=/path/to/data`.
+The flake also includes a NixOS service with declarative support for all
+`config.ini` settings. See [Nix installation and configuration](nix/README.md).

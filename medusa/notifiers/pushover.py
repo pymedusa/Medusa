@@ -3,8 +3,12 @@
 """Pushover notifier module."""
 from __future__ import unicode_literals
 
+import json
 import logging
 import time
+from contextlib import closing
+from http.client import HTTPException, HTTPSConnection
+from urllib.parse import urlencode
 
 from medusa import app
 from medusa.common import (
@@ -18,14 +22,33 @@ from medusa.common import (
 )
 from medusa.logger.adapters.style import BraceAdapter
 
-from requests.compat import urlencode
-
-from six.moves.http_client import HTTPSConnection
-
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 API_URL = 'https://api.pushover.net/1/messages.json'
+
+
+def _notification_accepted(response):
+    """Check Pushover's acknowledgement and log the reason for a rejected notification."""
+    if response.status == 200:
+        try:
+            if json.load(response)['status'] == 1:
+                return True
+        except (ValueError, KeyError, TypeError):
+            log.warning('Pushover returned an invalid acknowledgement.')
+            return False
+        log.warning('Pushover did not accept the notification.')
+    elif response.status == 400:
+        log.error('Pushover rejected the notification parameters (HTTP 400).')
+    elif response.status == 401:
+        log.error('Pushover authentication failed. Check the API token and user key.')
+    elif response.status == 404:
+        log.warning('Pushover notification endpoint returned HTTP 404.')
+    elif response.status == 429:
+        log.error('Pushover account message limit reached (HTTP 429).')
+    else:
+        log.error('Pushover notification failed. HTTP response code: {0}', response.status)
+    return False
 
 
 class Notifier(object):
@@ -92,44 +115,19 @@ class Notifier(object):
         log.debug('PUSHOVER: Sending notice with details: title="{0}" message="{1}", priority={2}, sound={3}',
                   title, msg, priority, sound)
 
-        conn = HTTPSConnection('api.pushover.net:443')
-        conn.request('POST', '/1/messages.json',
-                     urlencode(args), {'Content-type': 'application/x-www-form-urlencoded'})
-        conn_resp = conn.getresponse()
+        try:
+            with closing(HTTPSConnection('api.pushover.net:443', timeout=30)) as conn:
+                conn.request('POST', '/1/messages.json',
+                             urlencode(args), {'Content-type': 'application/x-www-form-urlencoded'})
+                with closing(conn.getresponse()) as response:
+                    accepted = _notification_accepted(response)
+        except (OSError, HTTPException) as error:
+            log.warning('Unable to send Pushover notification: {error}', {'error': error}, exc_info=False)
+            return False
 
-        if conn_resp.status == 200:
+        if accepted:
             log.info('Pushover notification successful.')
-            return True
-
-        # HTTP status 404 if the provided email address isn't a Pushover user.
-        elif conn_resp.status == 404:
-            log.warning('Username is wrong/not a pushover email. Pushover will send an email to it')
-            return False
-
-        # For HTTP status code 401's, it is because you are passing in either an invalid token, or the user has not added your service.
-        elif conn_resp.status == 401:
-            # HTTP status 401 if the user doesn't have the service added
-            subscribe_note = self._send_pushover(msg, title, sound=sound, user_key=user_key, api_key=api_key)
-            if subscribe_note:
-                log.debug('Subscription sent')
-                return True
-            else:
-                log.error('Subscription could not be sent')
-
-        # If you receive an HTTP status code of 400, it is because you failed to send the proper parameters
-        elif conn_resp.status == 400:
-            log.error('Wrong keys sent to pushover')
-            return False
-
-        # If you receive a HTTP status code of 429, it is because the message limit has been reached (free limit is 7,500)
-        elif conn_resp.status == 429:
-            log.error('Pushover API message limit reached - try a different API key')
-            return False
-
-        # Something else has gone wrong... who knows what's really happening
-        else:
-            log.error('Pushover notification failed. HTTP response code: {0}', conn_resp.status)
-            return False
+        return accepted
 
     def notify_snatch(self, title, message, **kwargs):
         """

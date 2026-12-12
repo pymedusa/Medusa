@@ -19,6 +19,7 @@
 from __future__ import unicode_literals
 
 import fnmatch
+import logging
 import os
 import re
 import stat
@@ -38,6 +39,7 @@ from medusa import (
     history,
     logger,
     notifiers,
+    ws,
 )
 from medusa.common import (
     ARCHIVED,
@@ -62,31 +64,23 @@ from medusa.helpers import is_subtitle, verify_freespace
 from medusa.helpers.anidb import set_up_anidb_connection
 from medusa.helpers.ffmpeg import FfMpeg, FfprobeBinaryException
 from medusa.helpers.utils import generate
+from medusa.logger.adapters.style import BraceAdapter
 from medusa.name_parser.parser import (
     InvalidNameException,
     InvalidShowException,
     NameParser,
 )
 from medusa.show import naming
-from medusa.subtitles import from_code, from_ietf_code, get_subtitles_dir
+from medusa.subtitles import get_subtitles_dir, split_subtitle_suffix
+from medusa.tv import series as tv_series
 
 import rarfile
 from rarfile import Error as RarError, NeedFirstVolume
 
 from six import viewitems
 
-# Most common language tags from IETF
-# https://datahub.io/core/language-codes#resource-ietf-language-tags
-LANGUAGE_TAGS = {
-    'en-us': 'en-US',
-    'en-gb': 'en-GB',
-    'en-au': 'en-AU',
-    'pt-br': 'pt-BR',
-    'pt-pt': 'pt-PT',
-    'es-mx': 'es-MX',
-    'zh-cn': 'zh-CN',
-    'zh-tw': 'zh-TW',
-}
+log = BraceAdapter(logging.getLogger(__name__))
+log.logger.addHandler(logging.NullHandler())
 
 
 class PostProcessor(object):
@@ -204,7 +198,7 @@ class PostProcessor(object):
         For a given file path search for associated files and return their absolute paths.
 
         :param file_path: path of the file to check for associated files
-        :param subfolders: also check subfolders while searching files
+        :param subfolders: also search visible subfolders for associated files
         :param subtitles_only: list only associated subtitles
         :param refine: refine the associated files with additional options
         :return: A list containing all files which are associated to the given file
@@ -215,7 +209,9 @@ class PostProcessor(object):
         processed_file_name = os.path.splitext(os.path.basename(file_path))[0].lower()
 
         processed_names = (processed_file_name,)
-        processed_names += tuple((_f for _f in (self._rar_basename(file_path, files),) if _f))
+        archive_basename = self._rar_basename(file_path, files)
+        if archive_basename:
+            processed_names += (archive_basename,)
 
         associated_files = set()
         for found_file in files:
@@ -280,7 +276,7 @@ class PostProcessor(object):
 
         :param path: path to file or folder (folder paths must end with slashes)
         :param pattern: pattern used to match the files
-        :param subfolders: search for files in subfolders
+        :param subfolders: recurse into visible subfolders of the starting directory
         :param basename_only: only match files with the same name
         :param sort: return files sorted by size
         :return: list with found files or empty list
@@ -308,11 +304,12 @@ class PostProcessor(object):
             pattern = new_pattern + pattern
 
         files = []
-        for root, _, filenames in os.walk(directory):
+        for root, directories, filenames in os.walk(directory):
             for filename in fnmatch.filter(filenames, pattern):
                 files.append(os.path.join(root, filename))
             if not subfolders:
                 break
+            directories[:] = [name for name in directories if not helpers.is_hidden_folder(os.path.join(root, name))]
 
         if sort:
             files = sorted(files, key=os.path.getsize, reverse=True)
@@ -321,21 +318,18 @@ class PostProcessor(object):
 
     @staticmethod
     def _rar_basename(file_path, files):
-        """Return the lowercase basename of the source rar archive if found."""
-        videofile = os.path.basename(file_path)
-        rars = (x for x in files if os.path.isfile(x) and rarfile.is_rarfile(x))
-
-        for rar in rars:
+        """Return the matching archive's lowercase basename with a trailing dot, or None."""
+        video_name = os.path.basename(file_path)
+        for path in files:
             try:
-                content = rarfile.RarFile(rar).namelist()
+                if not os.path.isfile(path) or not rarfile.is_rarfile(path):
+                    continue
+                if video_name in rarfile.RarFile(path).namelist():
+                    return os.path.splitext(os.path.basename(path))[0].lower() + '.'
             except NeedFirstVolume:
                 continue
-            except RarError as error:
-                logger.log(u'An error occurred while reading the following RAR file: {name}. '
-                           u'Error: {message}'.format(name=rar, message=error), logger.WARNING)
-                continue
-            if videofile in content:
-                return os.path.splitext(os.path.basename(rar))[0].lower() + '.'
+            except (OSError, RarError) as error:
+                log.warning('Unable to inspect {path} as a RAR archive: {error}', {'path': path, 'error': error})
 
     def _delete(self, files, associated_files=False):
         """
@@ -376,44 +370,23 @@ class PostProcessor(object):
                 notifiers.synoindex_notifier.deleteFile(filename)
 
     @staticmethod
-    def rename_associated_file(new_path, new_basename, filepath):
+    def rename_associated_file(new_path, new_basename, filepath, media_basename=''):
         """Rename associated file using media basename.
 
         :param new_path: full show folder path where the file will be moved|copied|linked to
         :param new_basename: the media base filename (no extension) to use during the rename
         :param filepath: full path of the associated file
+        :param media_basename: original media basename, which may itself end in a language code
         :return: renamed full file path
         """
-        # file extension without leading dot
-        extension = helpers.get_extension(filepath)
-        # initially set current extension as new extension
-        new_extension = extension
-
-        # replace nfo with nfo-orig to avoid conflicts
-        if extension == 'nfo' and app.NFO_RENAME:
-            new_extension = 'nfo-orig'
-
+        stem, extension = os.path.splitext(os.path.basename(filepath))
+        if extension == '.nfo' and app.NFO_RENAME:
+            extension = '.nfo-orig'
         elif is_subtitle(filepath):
-            split_path = filepath.rsplit('.', 2)
-            # len != 3 means we have a subtitle without language
-            if len(split_path) == 3:
-                sub_code = split_path[1]
-                code = sub_code.lower().replace('_', '-')
-                if from_code(code, unknown='') or from_ietf_code(code, unknown=''):
-                    code = LANGUAGE_TAGS.get(code, code)
-                    new_extension = code + '.' + extension
-                    extension = sub_code + '.' + extension
+            stem, suffix, _ = split_subtitle_suffix(stem, (media_basename.lower(),))
+            extension = suffix + extension
 
-        # rename file with new basename
-        if new_basename:
-            new_filename = new_basename + '.' + new_extension
-        else:
-            # current file name including extension
-            new_filename = os.path.basename(filepath)
-            # if we're not renaming we still want to change the extension sometimes
-            if extension != new_extension:
-                new_filename = new_filename.replace(extension, new_extension)
-
+        new_filename = new_basename + (extension or '.') if new_basename else stem + extension
         new_filepath = os.path.join(new_path, new_filename)
         if is_subtitle(new_filepath):
             new_filepath = os.path.join(get_subtitles_dir(new_filepath), new_filename)
@@ -453,8 +426,9 @@ class PostProcessor(object):
                      (file_path), logger.DEBUG)
             return
 
+        media_basename = os.path.splitext(os.path.basename(file_path))[0]
         for cur_associated_file in file_list:
-            new_file_path = self.rename_associated_file(new_path, new_basename, cur_associated_file)
+            new_file_path = self.rename_associated_file(new_path, new_basename, cur_associated_file, media_basename)
 
             # If subtitle was downloaded from Medusa it can't be in the torrent folder, so we move it.
             # Otherwise when torrent+data gets removed, the folder won't be deleted because of subtitle
@@ -1290,6 +1264,7 @@ class PostProcessor(object):
             raise EpisodePostProcessingFailedException('Unable to move the files to their new home')
 
         sql_l = []
+        episode_updates = []
         # download subtitles
         for cur_ep in [ep_obj] + ep_obj.related_episodes:
             with cur_ep.lock:
@@ -1307,13 +1282,20 @@ class PostProcessor(object):
                 except Exception:
                     logger.log(u'Could not create/update meta files. Continuing with post-processing...')
 
-                sql_l.append(cur_ep.get_sql())
+                ep_sql = cur_ep.get_sql()
+                if ep_sql:
+                    sql_l.append(ep_sql)
+                    episode_updates.append(cur_ep.to_json())
 
         # now that processing has finished, we can put the info in the DB.
         # If we do it earlier, then when processing fails, it won't try again.
         if sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(sql_l)
+            results = tv_series.commit_episode_changes(main_db_con, sql_l, [ep_obj.series])
+            if results and all(result is not None for result in results):
+                # Refresh open UIs only after all processed episodes have been saved.
+                for episode_data in episode_updates:
+                    ws.Message('episodeUpdated', episode_data).push()
 
         # log it to history episode and related episodes (multi-episode for example)
         for cur_ep in [ep_obj] + ep_obj.related_episodes:

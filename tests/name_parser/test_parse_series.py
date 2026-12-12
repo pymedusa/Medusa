@@ -15,7 +15,7 @@ import pytest
         'indexer_id': 1,
         'indexer': 188401,
         'mocks': [
-            ('medusa.scene_numbering.get_indexer_numbering', (6, 28))
+            ('medusa.scene_numbering.get_numbering', (6, 28))
         ],
         'series_info': {
             'name': u'Regular Show',
@@ -28,7 +28,7 @@ import pytest
         'indexer_id': 1,
         'indexer': 307007,
         'mocks': [
-            ('medusa.scene_numbering.get_indexer_numbering', (8, 4))
+            ('medusa.scene_numbering.get_numbering', (8, 4))
         ],
         'series_info': {
             'name': u'Inside West Coast Customs',
@@ -41,7 +41,7 @@ import pytest
         'indexer_id': 1,
         'indexer': 307007,
         'mocks': [
-            ('medusa.scene_numbering.get_indexer_numbering', (None, None))
+            ('medusa.scene_numbering.get_numbering', (None, None))
         ],
         'series_info': {
             'name': u'The 100',
@@ -54,7 +54,7 @@ import pytest
         'indexer_id': 1,
         'indexer': 73141,
         'mocks': [
-            ('medusa.scene_numbering.get_indexer_numbering', (15, 1))
+            ('medusa.scene_numbering.get_numbering', (15, 1))
         ],
         'series_info': {
             'name': u'American Dad',
@@ -68,7 +68,7 @@ import pytest
         'indexer': 260586,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_numbering', (2, 12))
+            ('medusa.scene_numbering.get_numbering', (2, 12))
         ],
         'series_info': {
             'name': u'Universe (2014)',
@@ -82,7 +82,7 @@ import pytest
         'indexer': 260586,
         'mocks': [
             ('medusa.scene_exceptions.get_season_from_name', 2),
-            ('medusa.scene_numbering.get_indexer_numbering', (2, 12))
+            ('medusa.scene_numbering.get_numbering', (2, 12))
         ],
         'series_info': {
             'name': u'Universe (2014)',

@@ -62,6 +62,17 @@ video_key = u'{name}:video|{{video_path}}'.format(name=__name__)
 
 episode_refiners = ('metadata', 'release', 'tvepisode', 'tvdb', 'omdb')
 
+LANGUAGE_TAGS = {
+    'en-us': 'en-US',
+    'en-gb': 'en-GB',
+    'en-au': 'en-AU',
+    'pt-br': 'pt-BR',
+    'pt-pt': 'pt-PT',
+    'es-mx': 'es-MX',
+    'zh-cn': 'zh-CN',
+    'zh-tw': 'zh-TW',
+}
+
 PROVIDER_URLS = {
     'addic7ed': 'http://www.addic7ed.com',
     'argenteam': 'https://argenteam.net',
@@ -751,6 +762,32 @@ def get_video(tv_episode, video_path, subtitles_dir=None, subtitles=True, embedd
         return video
 
 
+def split_subtitle_suffix(stem, media_basenames=()):
+    """Split off a subtitle language and optional marker, respecting known lowercase video basenames."""
+    title, dot, last = stem.rpartition('.')
+    if not dot or stem.lower() in media_basenames:
+        return stem, '', None
+
+    # HI and SDH are language codes themselves unless another language precedes them.
+    if last.lower() in ('hi', 'sdh') and title.lower() not in media_basenames:
+        prefix, sep, tag = title.rpartition('.')
+        if sep:
+            code, language = _subtitle_language(tag)
+            if language:
+                return prefix, '.' + code + '.' + last.lower(), language
+
+    code, language = _subtitle_language(last)
+    if language:
+        return title, '.' + code, language
+    return stem, '', None
+
+
+def _subtitle_language(tag):
+    code = tag.lower().replace('_', '-')
+    language = from_code(code, unknown=None) or from_ietf_code(code, unknown=None)
+    return LANGUAGE_TAGS.get(code, code), language
+
+
 def search_external_subtitles(path, directory=None):
     """Search for external subtitles from a video `path` and their associated language.
 
@@ -775,21 +812,16 @@ def search_external_subtitles(path, directory=None):
             continue
 
         # extract the potential language code
-        language_code = p[len(fileroot):-len(os.path.splitext(p)[1])].replace(fileext, '').replace('_', '-')[1:]
+        language_code = os.path.splitext(p)[0][len(fileroot):].replace(fileext, '')[1:].replace('_', '-')
         if not language_code:
             continue
 
-        language = Language('und')
-        try:
-            language = Language.fromietf(language_code)
-        except (ValueError, LanguageReverseError):
-            logger.info('Cannot parse language code using default fromietf table %r', language_code)
-
-        if language == Language('und'):
+        remainder, _, language = split_subtitle_suffix('.' + language_code)
+        if remainder or not language:
             try:
-                # Try parsing by language name.
                 language = Language.fromname(language_code)
             except (ValueError, LanguageReverseError):
+                language = Language('und')
                 logger.debug('Cannot parse language code %r', language_code)
 
         subtitles[p] = language
@@ -832,29 +864,34 @@ def get_subtitles(video):
     :return: sorted list of opensubtitles code for the given video
     :rtype: list of str
     """
-    result_list = [l.opensubtitles for l in video.subtitle_languages if hasattr(l, 'opensubtitles') and l.opensubtitles]
-    return sorted(result_list)
+    return sorted(language.opensubtitles for language in video.subtitle_languages
+                  if getattr(language, 'opensubtitles', None))
 
 
-def delete_unwanted_subtitles(dirpath, filename):
+def delete_unwanted_subtitles(dirpath, filename, media_basenames=()):
     """Delete unwanted subtitles for the given filename in the specified dirpath.
 
     :param dirpath: the directory path to be used
     :type dirpath: str
     :param filename: the subtitle filename
-    :type dirpath: str
+    :type filename: str
+    :param media_basenames: lowercase video basenames in the same directory
     """
     if not app.SUBTITLES_MULTI or not app.SUBTITLES_KEEP_ONLY_WANTED or \
             filename.rpartition('.')[2] not in subtitle_extensions:
         return
 
-    code = filename.rsplit('.', 2)[1].lower().replace('_', '-')
-    language = from_code(code, unknown='') or from_ietf_code(code)
-    found_language = None
+    stem = os.path.splitext(os.path.basename(filename))[0]
+    _, _, language = split_subtitle_suffix(stem, media_basenames)
+    if not language:
+        if '.' not in stem or stem.lower() in media_basenames:
+            return
+        language = Language('und')
     try:
         found_language = language.opensubtitles
     except LanguageConvertError:
-        logger.info(u"Unable to convert language code '%s' for: %s", code, filename)
+        logger.info(u"Unable to convert language '%s' for: %s", language, filename)
+        return
 
     if found_language and found_language not in app.SUBTITLES_LANGUAGES:
         try:
@@ -906,11 +943,13 @@ class SubtitlesFinder(object):
             # Skip folders that are being used for unpacking
             if u'_UNPACK' in root.upper():
                 continue
+            media_files = {name for name in files if is_media_file(name)}
+            media_basenames = {os.path.splitext(name)[0].lower() for name in media_files}
             for filename in sorted(files):
                 # Delete unwanted subtitles before downloading new ones
-                delete_unwanted_subtitles(root, filename)
+                delete_unwanted_subtitles(root, filename, media_basenames)
 
-                if not is_media_file(filename):
+                if filename not in media_files:
                     continue
 
                 video_path = os.path.join(root, filename)

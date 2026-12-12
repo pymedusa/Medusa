@@ -147,7 +147,7 @@ class NameParser(object):
             season = season_number
             episode = episode_number
 
-            (idx_season, idx_episode) = scene_numbering.get_indexer_numbering(
+            (idx_season, idx_episode) = scene_numbering.get_numbering(
                 result.series,
                 episode_number,
                 season_number
@@ -165,115 +165,58 @@ class NameParser(object):
 
     @staticmethod
     def _parse_anime(result):
-        """
-        Parse anime season episode results.
-
-        Translate scene episode and season numbering to indexer numbering,
-        using anime scen episode/season translation tables to indexer episode/season.
-
-        :param result: Guessit parse result object.
-        :return: tuple of found indexer episode numbers and indexer season numbers
-        """
-        log.debug('Series {name} is anime', {'name': result.series.name})
-
-        new_episode_numbers = []
-        new_season_numbers = []
-        new_absolute_numbers = []
-
-        # Try to translate the scene series name to a scene number.
-        # For example Jojo's bizarre Adventure - Diamond is unbreakable, will use xem, to translate the
-        # "diamond is unbreakable" exception back to season 4 of it's "master" table. This will be used later
-        # to translate it to an absolute number, which in turn can be translated to an indexer SxEx.
-        # For example Diamond is unbreakable - 26 -> Season 4 -> Absolute number 100 -> tvdb S03E26
+        """Resolve each release number to its indexer episode, season and absolute number."""
+        series = result.series
+        scene_season = result.season_number
         season_exception = None
-        if result.season_number is None:
-            season_exception = scene_exceptions.get_season_from_name(result.series, result.series_name)
+        if scene_season is None:
+            season_exception = scene_exceptions.get_season_from_name(series, result.series_name)
 
-        if result.ab_episode_numbers:
-            for absolute_episode in result.ab_episode_numbers:
-                abs_ep = absolute_episode
+        release_numbers = result.ab_episode_numbers or result.episode_numbers
+        if not release_numbers:
+            season = season_exception if season_exception is not None else scene_season
+            return [], [season], []
 
-                # Don't assume that scene_exceptions season is the same as indexer season.
-                # E.g.: [HorribleSubs] Cardcaptor Sakura Clear Card - 08 [720p].mkv thetvdb s04, thexem s02
-                if season_exception is not None or result.series.is_scene:
-                    # Get absolute number from custom numbering (1), XEM (2) or indexer (3)
-                    idx_abs_ep = scene_numbering.get_indexer_abs_numbering(
-                        result.series, abs_ep, season=season_exception
-                    )
-                    if idx_abs_ep is not None:
-                        abs_ep = idx_abs_ep
+        episodes, seasons, absolutes = [], [], []
+        absolute_release = bool(result.ab_episode_numbers)
+        used_override = False
+        for number in release_numbers:
+            # For absolute releases, a scene alias can identify a season within the parent show.
+            lookup_season = season_exception if absolute_release else scene_season
+            target = scene_numbering.get_custom_numbering(series, number, lookup_season)
+            if target is not None:
+                used_override = True
+                season, episode, absolute = target
+                log.debug('Manual mapping for {show} {scene}: {target}', {
+                    'show': series.name, 'scene': episode_num(lookup_season, number), 'target': target,
+                })
+            elif absolute_release:
+                absolute = scene_numbering.get_abs_number(series, number, lookup_season)
+                if absolute is None:
+                    absolute = number
+                season, matches = helpers.get_all_episodes_from_absolute_number(series, [absolute])
+                episode = matches[0] if matches else None
+            else:
+                absolute = scene_numbering.get_abs_number(series, number, scene_season)
+                season, episode = scene_numbering.get_numbering(series, number, scene_season, check_custom=False)
+                if episode is None:
+                    season, episode = scene_season, number
 
-                new_absolute_numbers.append(abs_ep)
+            if episode is not None:
+                episodes.append(episode)
+            if season is not None:
+                seasons.append(season)
+            if absolute is not None:
+                absolutes.append(absolute)
 
-                # Translate the absolute episode number, back to the indexers season and episode.
-                (season, episodes) = helpers.get_all_episodes_from_absolute_number(result.series, [abs_ep])
-                if season and episodes:
+        # An unmapped release can contain both an absolute and a regular GuessIt number.
+        # Only preserve the raw numbers when no manual target supersedes them.
+        if not used_override and absolute_release:
+            episodes = episodes or result.episode_numbers
+            if not seasons and scene_season is not None:
+                seasons.append(scene_season)
 
-                    new_episode_numbers.extend(episodes)
-                    new_season_numbers.append(season)
-
-                    if season_exception is not None:
-                        log.debug(
-                            'Detected a season scene exception [{series_name} -> {scene_season}] without a '
-                            'season number in the title, '
-                            'translating the episode #{abs} to indexer #{indexer_absolute}: {ep}',
-                            {'series_name': result.series_name, 'scene_season': season_exception,
-                             'abs': absolute_episode, 'indexer_absolute': abs_ep,
-                             'ep': episode_num(season, episodes[0])}
-                        )
-                    elif result.series.is_scene:
-                        log.debug(
-                            'Scene numbering enabled anime series {name} using indexer numbering #{absolute}: {ep}',
-                            {'name': result.series.name, 'season': season, 'absolute': abs_ep,
-                             'ep': episode_num(season, episodes[0])}
-                        )
-                    else:
-                        log.debug(
-                            'Anime series {name} using indexer numbering #{absolute}: {ep}',
-                            {'name': result.series.name, 'season': season, 'absolute': abs_ep,
-                             'ep': episode_num(season, episodes[0])}
-                        )
-
-        # It's possible that we map a parsed result to an anime series,
-        # but the result is not detected/parsed as an anime. In that case, we're using the result.episode_numbers.
-        elif result.episode_numbers:
-            for episode_number in result.episode_numbers:
-                season = result.season_number
-                episode = episode_number
-
-                idx_abs_ep = scene_numbering.get_indexer_abs_numbering(result.series, episode, season=season)
-                if idx_abs_ep is not None:
-                    new_absolute_numbers.append(idx_abs_ep)
-
-                (idx_season, idx_episode) = scene_numbering.get_indexer_numbering(
-                    result.series,
-                    episode_number,
-                    result.season_number
-                )
-
-                if idx_season is not None:
-                    season = idx_season
-                if idx_episode is not None:
-                    episode = idx_episode
-
-                new_season_numbers.append(season)
-                new_episode_numbers.append(episode)
-
-                if result.series.is_scene:
-                    log.debug(
-                        'Scene numbering enabled anime {name} using indexer numbering: {ep}',
-                        {'name': result.series.name, 'absolute': idx_abs_ep, 'ep': episode_num(season, episode)}
-                    )
-                else:
-                    log.debug(
-                        'Anime series {name} using using indexer numbering #{absolute}: {ep}',
-                        {'name': result.series.name, 'absolute': idx_abs_ep, 'ep': episode_num(season, episode)}
-                    )
-        else:
-            # Treat it as a season pack.
-            new_season_numbers.append(season_exception or result.season_number)
-
-        return new_episode_numbers, new_season_numbers, new_absolute_numbers
+        return episodes, seasons, absolutes
 
     @staticmethod
     def _parse_series(result):
@@ -294,7 +237,7 @@ class NameParser(object):
                 season = ex_season
                 episode = episode_number
 
-                (idx_season, idx_episode) = scene_numbering.get_indexer_numbering(
+                (idx_season, idx_episode) = scene_numbering.get_numbering(
                     result.series,
                     episode_number,
                     ex_season
@@ -370,6 +313,7 @@ class NameParser(object):
         new_season_numbers = []
         new_absolute_numbers = []
 
+        parsed_anime = False
         # Try to map special episodes without an episode number using the episode title.
         if result.is_episode_special and not result.episode_numbers:
             new_episode_numbers, new_season_numbers = self._parse_special(result)
@@ -380,6 +324,7 @@ class NameParser(object):
             new_episode_numbers, new_season_numbers = self._parse_air_by_date(result)
 
         elif result.series.is_anime or result.is_anime:
+            parsed_anime = True
             new_episode_numbers, new_season_numbers, new_absolute_numbers = self._parse_anime(result)
 
         else:
@@ -406,14 +351,12 @@ class NameParser(object):
         # maybe even duplicate absolute numbers so why not do them as well
         new_absolute_numbers = sorted(set(new_absolute_numbers))
 
-        if new_absolute_numbers:
+        if parsed_anime or new_absolute_numbers:
             result.ab_episode_numbers = new_absolute_numbers
-
-        if new_episode_numbers:
+        if parsed_anime or new_episode_numbers:
             result.episode_numbers = new_episode_numbers
-
-        if new_season_numbers:
-            result.season_number = new_season_numbers[0]
+        if parsed_anime or new_season_numbers:
+            result.season_number = new_season_numbers[0] if new_season_numbers else None
 
         # For anime that we still couldn't get a season, let's assume we should use 1.
         if result.series.is_anime and result.season_number is None and result.episode_numbers:

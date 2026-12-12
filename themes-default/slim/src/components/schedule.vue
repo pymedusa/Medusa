@@ -30,7 +30,7 @@
                 </div>
 
                 <div class="pull-left subscribe">
-                    <app-link class="btn-medusa btn-inline forceBacklog" :href="`webcal://${location.hostname}:${location.port}/calendar`">
+                    <app-link class="btn-medusa btn-inline forceBacklog" :href="calendarSubscribeUrl">
                         <i class="icon-calendar icon-white" />
                         Subscribe
                     </app-link>
@@ -130,12 +130,9 @@ export default {
             const { layout } = this;
             return layout.themeName === 'dark' ? '-dark' : '';
         },
-        /**
-         * Wrapper to get access to window.location in template.
-         * @returns {object} - returns window.location object.
-         */
-        location() {
-            return location;
+        calendarSubscribeUrl() {
+            const calendarUrl = new URL('calendar', document.baseURI);
+            return calendarUrl.href.replace(/^https?:/, 'webcal:');
         }
     },
     mounted() {

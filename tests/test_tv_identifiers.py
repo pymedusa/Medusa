@@ -7,6 +7,7 @@ from datetime import datetime
 from medusa.tv.episode import AbsoluteNumber, AirByDateNumber, EpisodeNumber, RelativeNumber
 from medusa.tv.indexer import Indexer
 from medusa.tv.series import SeriesIdentifier
+
 import pytest
 
 
@@ -189,3 +190,10 @@ def test_episode_identifier(p):
         assert actual
         assert expected == actual
         assert slug != actual
+
+
+def test_episode_slug_prefix_matching():
+    """Only callers requesting a complete identifier reject a suffix."""
+    slug = 's01e02-extra'
+    assert EpisodeNumber.from_slug(slug) == RelativeNumber(1, 2)
+    assert EpisodeNumber.from_slug(slug, strict=True) is None

@@ -3,8 +3,10 @@
 from __future__ import unicode_literals
 
 import logging
+from operator import attrgetter, methodcaller
 
 from medusa import app, ws
+from medusa.common import IGNORED, SKIPPED, WANTED
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import (
     BaseRequestHandler,
@@ -51,12 +53,9 @@ class SeriesHandler(BaseRequestHandler):
         if not series_slug:
             detailed = self._parse_boolean(self.get_argument('detailed', default=False))
             episodes = self._parse_boolean(self.get_argument('episodes', default=False))
-            data = [
-                s.to_json(detailed=detailed, episodes=episodes)
-                for s in Series.find_series(predicate=filter_series)
-            ]
-
-            return self._paginate(data, sort='title')
+            shows = Series.find_series(predicate=filter_series)
+            return self._paginate(shows, sort='title', sort_keys={'title': attrgetter('title')},
+                                  serialize=methodcaller('to_json', detailed=detailed, episodes=episodes))
 
         identifier = SeriesIdentifier.from_slug(series_slug)
         if not identifier:
@@ -98,6 +97,10 @@ class SeriesHandler(BaseRequestHandler):
 
         data_options = data.get('options', {})
 
+        status_after = data_options.get('statusAfter')
+        if status_after is not None and status_after not in (WANTED, SKIPPED, IGNORED):
+            return self._bad_request(f'Invalid statusAfter, allowed values are {WANTED} (Wanted), {SKIPPED} (Skipped) or {IGNORED} (Ignored)')
+
         try:
             options = {
                 'default_status': data_options.get('status'),
@@ -110,7 +113,7 @@ class SeriesHandler(BaseRequestHandler):
                 'paused': data_options.get('paused'),
                 'blacklist': data_options['release'].get('blacklist', []) if data_options.get('release') else None,
                 'whitelist': data_options['release'].get('whitelist', []) if data_options.get('release') else None,
-                'default_status_after': None,
+                'default_status_after': status_after,
                 'root_dir': data_options.get('rootDir'),
                 'show_lists': data_options.get('showLists')
             }

@@ -125,6 +125,8 @@ class DelugeAPI(GenericClient):
         self._get_auth()
 
     def _get_auth(self):
+        self.auth = None
+        self.message = None
         post_data = json.dumps({
             'method': 'auth.login',
             'params': [
@@ -139,7 +141,16 @@ class DelugeAPI(GenericClient):
         except RequestException:
             return None
 
-        self.auth = self.response.json()['result']
+        login = self.response.json()
+        self.auth = login['result']
+        if not self.auth or login.get('error'):
+            self.auth = False
+            if login['result'] is False and not login.get('error'):
+                self.message = 'Error: Deluge WebUI rejected the password. Check the WebUI password in Medusa.'
+            else:
+                self.message = 'Error: Deluge WebUI authentication failed. Check the Deluge WebUI logs.'
+            log.warning('{message}', {'message': self.message})
+            return False
 
         post_data = json.dumps({
             'method': 'web.connected',
@@ -414,84 +425,14 @@ class DelugeAPI(GenericClient):
         return not self.response.json()['error']
 
     def _set_torrent_ratio(self, result):
-
-        ratio = result.ratio
-        if not ratio:
-            return
-
-        # blank is default client ratio, so we also shouldn't set ratio
-        if float(ratio) >= 0:
-            if self.version >= (2, 0):
-                post_data = json.dumps({
-                    'method': 'core.set_torrent_options',
-                    'params': [
-                        result.hash,
-                        {'stop_at_ratio': True},
-                    ],
-                    'id': 5,
-                })
-            else:
-                post_data = json.dumps({
-                    'method': 'core.set_torrent_stop_ratio',
-                    'params': [
-                        result.hash,
-                        True,
-                    ],
-                    'id': 6,
-                })
-
-            self._request(method='post', data=post_data)
-
-            # if unable to set_torrent_options return False
-            # No reason to set ratio.
-            if self.response.json()['error']:
-                return False
-
-            if self.version >= (2, 0):
-                post_data = json.dumps({
-                    'method': 'core.set_torrent_options',
-                    'params': [
-                        result.hash,
-                        {'stop_ratio': float(ratio)},
-                    ],
-                    'id': 5,
-                })
-            else:
-                post_data = json.dumps({
-                    'method': 'core.set_torrent_stop_ratio',
-                    'params': [
-                        result.hash,
-                        float(ratio),
-                    ],
-                    'id': 5,
-                })
-
-            self._request(method='post', data=post_data)
-
-            return not self.response.json()['error']
-
-        elif float(ratio) == -1:
-            # Disable stop at ratio to seed forever
-            if self.version >= (2, 0):
-                post_data = json.dumps({
-                    'method': 'core.set_torrent_options',
-                    'params': [
-                        result.hash,
-                        {'stop_at_ratio': False},
-                    ],
-                    'id': 5,
-                })
-            else:
-                post_data = json.dumps({
-                    'method': 'core.set_torrent_stop_at_ratio',
-                    'params': [result.hash, False],
-                    'id': 5
-                })
-
-            self._request(method='post', data=post_data)
-
-            return not self.response.json()['error']
-
+        ratio = float(result.ratio)
+        if ratio > 0:
+            post_data = json.dumps({
+                'method': 'core.set_torrent_options',
+                'params': [[result.hash], {'stop_at_ratio': True, 'stop_ratio': ratio}],
+                'id': 5,
+            })
+            return self._request(method='post', data=post_data) and not self.response.json()['error']
         return True
 
     def _set_torrent_path(self, result):

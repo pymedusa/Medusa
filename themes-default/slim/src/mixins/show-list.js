@@ -195,12 +195,12 @@ export const showlistTableMixin = {
             const { stateLayout } = this;
             const { sortArticle } = stateLayout;
 
-            let titleX = x;
-            let titleY = y;
+            let titleX = x.toLowerCase();
+            let titleY = y.toLowerCase();
 
             if (!sortArticle) {
-                titleX = titleX.replace(/^((?:a(?!\s+to)n?)|the)\s/i, '').toLowerCase();
-                titleY = titleY.replace(/^((?:a(?!\s+to)n?)|the)\s/i, '').toLowerCase();
+                titleX = titleX.replace(/^((?:a(?!\s+to)n?)|the)\s/i, '');
+                titleY = titleY.replace(/^((?:a(?!\s+to)n?)|the)\s/i, '');
             }
 
             return (titleX < titleY ? -1 : (titleX > titleY ? 1 : 0));

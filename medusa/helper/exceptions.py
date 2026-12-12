@@ -50,19 +50,37 @@ class AuthException(ApplicationException):
     """
 
 
-class CantRefreshShowException(ApplicationException):
+class ShowActionException(ApplicationException):
+    """An error from looking up or acting on a show."""
+
+    default_message = 'Show action failed'
+
+    def __str__(self):
+        """Format the action message and the lookup identifiers for display."""
+        if self.args and isinstance(self.args[-1], tuple) and len(self.args[-1]) == 2:
+            indexer_id, series_id = self.args[-1]
+            message = self.args[0] if len(self.args) > 1 else self.default_message
+            return f'{message} (indexer {indexer_id}, series {series_id})'
+        return super().__str__()
+
+
+class CantFindShowException(ShowActionException):
+    """A library lookup could not resolve a single show."""
+
+
+class CantRefreshShowException(ShowActionException):
     """
     The show can't be refreshed right now
     """
 
 
-class CantRemoveShowException(ApplicationException):
+class CantRemoveShowException(ShowActionException):
     """
     The show can't be removed right now
     """
 
 
-class CantUpdateShowException(ApplicationException):
+class CantUpdateShowException(ShowActionException):
     """
     The show can't be updated right now
     """
@@ -120,10 +138,12 @@ class MultipleShowsInDatabaseException(ApplicationException):
     """
 
 
-class MultipleShowObjectsException(ApplicationException):
+class MultipleShowObjectsException(CantFindShowException):
     """
     Multiple objects for the same show were found! Something is very wrong
     """
+
+    default_message = 'Multiple shows match'
 
 
 class NoNFOException(ApplicationException):
@@ -158,3 +178,11 @@ class CantUpdateRecommendedShowsException(Exception):
 
 class DownloadClientConnectionException(Exception):
     """Connection exception raised while trying to communicate with the client api."""
+
+
+class DownloadClientSubmissionConnectionError(DownloadClientConnectionException):
+    """A connection failure prevented confirmation of a download submission."""
+
+
+class DownloadClientSubmissionTimeout(Exception):
+    """The client did not confirm whether a download submission was accepted."""

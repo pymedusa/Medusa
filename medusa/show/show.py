@@ -18,7 +18,6 @@
 
 from __future__ import unicode_literals
 
-import logging
 from builtins import object
 from datetime import date
 
@@ -34,16 +33,9 @@ from medusa.common import (
 )
 from medusa.db import DBConnection
 from medusa.helper.exceptions import (
-    CantRefreshShowException,
-    CantRemoveShowException,
+    CantFindShowException,
     MultipleShowObjectsException,
-    ex,
 )
-from medusa.logger.adapters.style import BraceAdapter
-
-
-log = BraceAdapter(logging.getLogger(__name__))
-log.logger.addHandler(logging.NullHandler())
 
 
 class Show(object):
@@ -58,59 +50,11 @@ class Show(object):
         :param indexer_id: The unique id of the indexer, used to add the show.
         :param series_id: The unique id of the series.
         :param remove_files: ``True`` to remove the files associated with the show, ``False`` otherwise
-        :return: A tuple containing:
-         - an error message if the show could not be deleted, ``None`` otherwise
-         - the show object that was deleted, if it exists, ``None`` otherwise
+        :return: The matching show.
         """
-        error, show = Show._validate_indexer_id(indexer_id, series_id)
-
-        if error is not None:
-            return error, show
-
-        if show:
-            try:
-                app.show_queue_scheduler.action.removeShow(show, bool(remove_files))
-            except CantRemoveShowException as exception:
-                return ex(exception), show
-
-        return None, show
-
-    @staticmethod
-    def find(shows, indexer_id, indexer=None):
-        """
-        Find a show by its indexer id in the provided list of shows.
-
-        :param shows: The list of shows to search in
-        :param indexer_id: The indexer id of the desired show
-        :param indexer: The indexer to be used
-        :return: The desired show if found, ``None`` if not found
-        :throw: ``MultipleShowObjectsException`` if multiple shows match the provided ``indexer_id``
-        """
-        log.warning(
-            'Please use show.show.find_by_id() with indexer_id and series_id instead.',
-            DeprecationWarning,
-        )
-
-        from medusa.indexers.config import EXTERNAL_IMDB, EXTERNAL_TRAKT
-        if indexer_id is None or shows is None or len(shows) == 0:
-            return None
-
-        indexer_ids = [indexer_id] if not isinstance(indexer_id, list) else indexer_id
-        results = [show for show in shows if (indexer is None or show.indexer == indexer) and show.indexerid in indexer_ids]
-
-        # if can't find with supported indexers try with IMDB and TRAKT
-        if not results:
-            results = [show for show in shows
-                       if show.imdb_id and show.imdb_id == indexer_id and indexer == EXTERNAL_IMDB or
-                       show.externals.get('trakt_id', None) == indexer_id and indexer == EXTERNAL_TRAKT]
-
-        if not results:
-            return None
-
-        if len(results) == 1:
-            return results[0]
-
-        raise MultipleShowObjectsException()
+        show = Show.validate_indexer_id(indexer_id, series_id)
+        app.show_queue_scheduler.action.removeShow(show, bool(remove_files))
+        return show
 
     @staticmethod
     def find_by_id(series, indexer_id, series_id):
@@ -120,8 +64,8 @@ class Show(object):
         :param series: The list of shows to search in
         :param indexer_id: shows indexer
         :param series_id: The indexers show id of the desired show
-        :return: The desired show if found, ``None`` if not found
-        :throw: ``MultipleShowObjectsException`` if multiple shows match the provided ``indexer_id``
+        :return: The matching show, or ``None`` if there is no match
+        :throw: ``MultipleShowObjectsException`` if multiple shows match the indexer and series ID
         """
         from medusa.indexers.utils import indexer_name_to_id
         if not indexer_id or not series_id:
@@ -144,6 +88,8 @@ class Show(object):
         if len(results) == 1:
             return results[0]
 
+        raise MultipleShowObjectsException((indexer_id, series_id))
+
     @staticmethod
     def overall_stats():
         db = DBConnection()
@@ -155,15 +101,20 @@ class Show(object):
         total_status = [SKIPPED, WANTED]
 
         results = db.select(
-            'SELECT airdate, status, quality '
+            'SELECT '
+            'COALESCE(SUM(status IN (?, ?)), 0) AS downloaded, '
+            'COALESCE(SUM(status IN (?, ?, ?)), 0) AS snatched, '
+            'COALESCE(SUM(status IN (?, ?, ?, ?, ?) '
+            'OR (airdate <= ? AND status IN (?, ?))), 0) AS total '
             'FROM tv_episodes '
             'WHERE season > 0 '
             'AND episode > 0 '
-            'AND airdate > 1'
+            'AND airdate > 1',
+            downloaded_status + snatched_status + downloaded_status + snatched_status + [today] + total_status
         )
 
-        stats = {
-            'episodes': {
+        return {
+            'episodes': results[0] if results else {
                 'downloaded': 0,
                 'snatched': 0,
                 'total': 0,
@@ -174,18 +125,6 @@ class Show(object):
             },
         }
 
-        for result in results:
-            if result['status'] in downloaded_status:
-                stats['episodes']['downloaded'] += 1
-                stats['episodes']['total'] += 1
-            elif result['status'] in snatched_status:
-                stats['episodes']['snatched'] += 1
-                stats['episodes']['total'] += 1
-            elif result['airdate'] <= today and result['status'] in total_status:
-                stats['episodes']['total'] += 1
-
-        return stats
-
     @staticmethod
     def pause(indexer_id, series_id, pause=None):
         """
@@ -193,14 +132,9 @@ class Show(object):
 
         :param indexer_id: The unique id of the show to update
         :param pause: ``True`` to pause the show, ``False`` to resume the show, ``None`` to toggle the pause state
-        :return: A tuple containing:
-         - an error message if the pause state could not be changed, ``None`` otherwise
-         - the show object that was updated, if it exists, ``None`` otherwise
+        :return: The matching show.
         """
-        error, show = Show._validate_indexer_id(indexer_id, series_id)
-
-        if error is not None:
-            return error, show
+        show = Show.validate_indexer_id(indexer_id, series_id)
 
         if pause is None:
             show.paused = not show.paused
@@ -209,7 +143,7 @@ class Show(object):
 
         show.save_to_db()
 
-        return None, show
+        return show
 
     @staticmethod
     def refresh(indexer_id, series_id, force=False):
@@ -217,35 +151,16 @@ class Show(object):
         Try to refresh a show.
 
         :param indexer_id: The unique id of the show to refresh
-        :return: A tuple containing:
-         - an error message if the show could not be refreshed, ``None`` otherwise
-         - the show object that was refreshed, if it exists, ``None`` otherwise
+        :return: The matching show.
         """
-        error, series_obj = Show._validate_indexer_id(indexer_id, series_id)
-
-        if error is not None:
-            return error, series_obj
-
-        try:
-            app.show_queue_scheduler.action.refreshShow(series_obj, force=force)
-        except CantRefreshShowException as exception:
-            return ex(exception), series_obj
-
-        return None, series_obj
+        show = Show.validate_indexer_id(indexer_id, series_id)
+        app.show_queue_scheduler.action.refreshShow(show, force=force)
+        return show
 
     @staticmethod
-    def _validate_indexer_id(indexer_id, series_id):
-        """
-        Check that the provided indexer_id is valid and corresponds with a known show.
-
-        :param indexer_id: The indexer id to check
-        :return: A tuple containing:
-         - an error message if the indexer id is not correct, ``None`` otherwise
-         - the show object corresponding to ``indexer_id`` if it exists, ``None`` otherwise
-        """
-        try:
-            series = Show.find_by_id(app.showList, indexer_id, series_id)
-        except MultipleShowObjectsException:
-            return 'Unable to find the specified show', None
-
-        return None, series
+    def validate_indexer_id(indexer_id, series_id):
+        """Return the matching show or raise CantFindShowException."""
+        series = Show.find_by_id(app.showList, indexer_id, series_id)
+        if series is None:
+            raise CantFindShowException('Unable to find the specified show', (indexer_id, series_id))
+        return series

@@ -3,17 +3,21 @@
 ## A Guide to Contributing to Medusa
 So you think you can contribute to Medusa? We gladly have you on board! There are some pointers we'd like you give you before you start hacking into the code first. Contributions are always welcome. But if they're not using our guidelines, we can't allow that new cool feature or critical bugfix. The developers of this project have agreed on following some rules, that should improve the overall quality.
 
-## Fork-and-pull Git workflow
-In general, we follow the "fork-and-pull" Git workflow.
-1. Fork the repo on GitHub
-1. Clone the project to your own machine
-1. Push your work back up to your fork
-1. Commit changes to your own branch
-1. Submit a Pull request so that we can review your changes.
+## Branch and pull request workflow
+All repository members may push their working branches directly to this repository. Everyone else must fork the repository and push their working branches to their fork.
 
-**Be sure to rebase on top of the latest from "upstream" before making a pull request!**
+1. Clone the repository or your fork to your own machine.
+1. Create a working branch from the latest `develop` branch.
+1. Commit changes to your working branch.
+1. Push your branch to this repository if you are a repository member, or to your fork otherwise.
+1. Submit a pull request targeting this repository's `develop` branch so that we can review your changes. All pull requests must target `develop`.
 
-It is always possible to request a topic branch, with one if the team members. They will create one for you, which can be used instead of your local fork. The rest of the workflow will be exactly the same, with the benifit of having more users to test your code.
+**Be sure to rebase on top of the latest upstream `develop` before making a pull request!**
+
+## Commit and pull request titles
+Every commit title and pull request title must use Conventional Commits: `type: description` or `type(scope): description`, with an optional `!` before the colon for breaking changes.
+
+Examples: `fix: handle missing episode metadata`, `feat(search): add provider filtering`, and `docs: clarify contribution guidelines`.
 
 ## A multilingual application
 Medusa makes use of python, javascript, css, and html (Mako templated) code. As you might understand it is important that we follow the guidelines for each of these languages. To help you get started we provide you with some basic guidelines per language.

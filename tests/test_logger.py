@@ -3,7 +3,8 @@
 from __future__ import unicode_literals
 
 import os.path
-from datetime import datetime
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import medusa.logger as sut
 from medusa.logger import DEBUG, INFO, LogLine, WARNING
@@ -415,20 +416,40 @@ def test_get_context_loglines__without_timestamp():
         logline.get_context_loglines()
 
 
-def test_get_context_loglines(logger, read_loglines):
-    # Given
-    max_lines = 100
-    for i in list(range(1, 200)):
+@pytest.mark.parametrize('max_lines', [0, 1, 100])
+def test_get_context_loglines(logger, read_loglines, max_lines):
+    """Count the reported entry toward the context limit."""
+    for i in range(max_lines + 1):
         logger.debug('line {0}'.format(i))
     loglines = list(read_loglines)
     logline = loglines[0]
     expected = reversed(loglines[:max_lines])
 
-    # When
     actual = logline.get_context_loglines(max_lines=max_lines)
 
-    # Then
-    assert [l.line for l in expected] == [l.line for l in actual]
+    assert [entry.line for entry in actual] == [entry.line for entry in expected]
+
+
+def test_context_skips_undated_output_across_rotated_logs(logfile):
+    """Keep dated entries and attached tracebacks across the rotation boundary."""
+    Path(logfile + '.1').write_text(
+        'Unformatted startup output\n'
+        '2023-12-28 21:09:09 ERROR    MAIN :: [abcdef0] Earlier error\n',
+        encoding='utf-8',
+    )
+    Path(logfile).write_text(
+        '2023-12-28 21:09:54 ERROR    MAIN :: [abcdef0] Reported error\n'
+        'ValueError: example\n'
+        '2023-12-28 21:09:55 ERROR    MAIN :: [abcdef0] Later error\n',
+        encoding='utf-8',
+    )
+    target = next(entry for entry in sut.read_loglines() if entry.message == 'Reported error')
+
+    context = list(target.get_context_loglines())
+    assert [entry.message for entry in context] == ['Earlier error', 'Reported error']
+    assert context[-1].traceback_lines == ('ValueError: example',)
+    shorter_context = target.get_context_loglines(timedelta=timedelta(seconds=44))
+    assert [entry.message for entry in shorter_context] == ['Reported error']
 
 
 def test_read_loglines__max_traceback_depth(logger):

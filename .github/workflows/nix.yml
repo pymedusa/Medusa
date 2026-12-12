@@ -1,0 +1,35 @@
+name: Nix checks
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [master, develop]
+    paths:
+      - '.github/workflows/nix.yml'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nix/**'
+      - 'medusa/config.py'
+      - 'medusa/helpers/__init__.py'
+  pull_request:
+    branches: [master, develop]
+    paths:
+      - '.github/workflows/nix.yml'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nix/**'
+      - 'medusa/config.py'
+      - 'medusa/helpers/__init__.py'
+
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix flake check --no-update-lock-file --print-build-logs

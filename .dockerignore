@@ -23,3 +23,12 @@ venv/
 # Ignore Windows and MacOS specific files
 lib/native/**/*.dll
 lib/native/**/*.dylib
+
+# Local development environments and test caches
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/

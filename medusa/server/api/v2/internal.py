@@ -9,7 +9,7 @@ import re
 
 import markdown2
 
-from medusa import app, classes, db, network_timezones, providers
+from medusa import app, classes, db, network_timezones, providers, ws
 from medusa.common import (
     DOWNLOADED, Overview, Quality,
     SNATCHED, SNATCHED_BEST, SNATCHED_PROPER,
@@ -26,7 +26,7 @@ from medusa.sbdatetime import sbdatetime
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.subtitles import subtitle_code_filter, wanted_languages
 from medusa.tv.episode import Episode, EpisodeNumber, RelativeNumber
-from medusa.tv.series import Series, SeriesIdentifier
+from medusa.tv.series import Series, SeriesIdentifier, commit_episode_changes
 
 from six import ensure_text, iteritems, itervalues
 
@@ -243,11 +243,12 @@ class InternalHandler(BaseRequestHandler):
 
             log.debug('Searching for show with search term(s): {terms} on indexer: {indexer}',
                       {'terms': search_terms, 'indexer': indexer_api.name})
+            shows = results.setdefault(indexer, {})
             for search_term in search_terms:
                 try:
-                    indexer_results = indexer_api[search_term]
-                    # add search results
-                    results.setdefault(indexer, []).extend(indexer_results)
+                    # Preserve the indexer's ranking when alternate queries repeat a show.
+                    for show in indexer_api[search_term]:
+                        shows.setdefault(int(show['id']), show)
                 except IndexerException as error:
                     log.info('Error searching for show. term(s): {terms} indexer: {indexer} error: {error}',
                              {'terms': search_terms, 'indexer': indexer_api.name, 'error': error})
@@ -266,24 +267,18 @@ class InternalHandler(BaseRequestHandler):
 
         for indexer, shows in iteritems(results):
             indexer_api = indexerApi(indexer)
-            indexer_results_set = set()
-            for show in shows:
-                show_id = int(show['id'])
-                indexer_results_set.add(
-                    (
-                        indexer_api.name,
-                        indexer,
-                        indexer_api.config['show_url'].format(show_id),
-                        show_id,
-                        show['seriesname'],
-                        show['firstaired'] or 'N/A',
-                        show.get('network', '') or 'N/A',
-                        sanitize_filename(show['seriesname']),
-                        all_show_ids.get((indexer, show_id), False)
-                    )
-                )
-
-            final_results.extend(indexer_results_set)
+            for show_id, show in iteritems(shows):
+                final_results.append((
+                    indexer_api.name,
+                    indexer,
+                    indexer_api.config['show_url'].format(show_id),
+                    show_id,
+                    show['seriesname'],
+                    show['firstaired'] or 'N/A',
+                    show.get('network', '') or 'N/A',
+                    sanitize_filename(show['seriesname']),
+                    all_show_ids.get((indexer, show_id), False)
+                ))
 
         language_id = indexerApi().config['langabbv_to_id'][language]
         data = {
@@ -298,7 +293,7 @@ class InternalHandler(BaseRequestHandler):
         root_dir = self.get_argument('rootdir', '').strip()
         title = self.get_argument('title', '').strip()
 
-        if not show_dir and not(root_dir and title):
+        if not show_dir and not (root_dir and title):
             return self._bad_request({
                 'showDir': show_dir,
                 'rootDir': root_dir,
@@ -497,6 +492,8 @@ class InternalHandler(BaseRequestHandler):
             return self._bad_request('You need to provide a valid status code')
 
         ep_sql_l = []
+        episode_updates = []
+        updated_shows = []
         for show in shows:
             # Loop through the shows. Each show should have an array of episode slugs
             series_identifier = SeriesIdentifier.from_slug(show.get('slug'))
@@ -519,20 +516,25 @@ class InternalHandler(BaseRequestHandler):
                 episode = Episode.find_by_series_and_episode(series, episode_number)
                 if not episode:
                     log.warning('Episode not found with slug {slug}', {'slug': episode_slug})
+                    continue
 
                 ep_sql = episode.mass_update_episode_status(status)
                 if ep_sql:
                     ep_sql_l.append(ep_sql)
+                    episode_updates.append(episode.to_json())
 
                     # Keep an array of episodes for the trakt sync
                     episodes.append(episode)
 
             if episodes:
+                updated_shows.append(series)
                 series.sync_trakt_episodes(status, episodes)
 
         if ep_sql_l:
             main_db_con = db.DBConnection()
-            main_db_con.mass_action(ep_sql_l)
+            if commit_episode_changes(main_db_con, ep_sql_l, updated_shows):
+                for episode_data in episode_updates:
+                    ws.Message('episodeUpdated', episode_data).push()
 
         return self._ok(data={'count': len(ep_sql_l)})
 
@@ -697,6 +699,7 @@ class InternalHandler(BaseRequestHandler):
                 episode = Episode.find_by_series_and_episode(series, episode_number)
                 if not episode:
                     log.warning('Episode not found with slug {slug}', {'slug': episode_slug})
+                    continue
 
                 episode.download_subtitles(lang=language if language != 'all' else None)
 

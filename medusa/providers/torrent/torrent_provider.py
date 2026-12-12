@@ -183,9 +183,10 @@ class TorrentProvider(GenericProvider):
 
         return info_hash.upper()
 
+    @property
     def seed_ratio(self):
-        """Return seed ratio of provider."""
-        return self.ratio
+        """Treat a legacy blank or disabled ratio as an unset override."""
+        return None if self.ratio in ('', -1) else self.ratio
 
     def _get_pubdate(self, item):
         """Return publish date of the item.

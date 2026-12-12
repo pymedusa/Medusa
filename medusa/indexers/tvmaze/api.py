@@ -520,16 +520,11 @@ class TVmaze(BaseIndexer):
         :param weeks: number of weeks to get updates for.
         :param filter_show_list: Optional list of show objects, to use for filtering the returned list.
         """
-        total_updates = []
         updates = self._get_all_updates(from_time, from_time + (weeks * 604800))  # + seconds in a week
 
-        if updates and filter_show_list:
-            new_list = []
-            for show in filter_show_list:
-                if show.indexerid in total_updates:
-                    new_list.append(show.indexerid)
-            updates = new_list
-
+        if filter_show_list is not None:
+            updated_ids = set(updates)
+            return [show.indexerid for show in filter_show_list if show.indexerid in updated_ids]
         return updates
 
     def get_id_by_external(self, **kwargs):
