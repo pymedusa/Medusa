@@ -2,11 +2,11 @@
 """Tests for medusa/imdb.py."""
 from __future__ import unicode_literals
 
-import json
 import os.path
 import tempfile
 from datetime import date
 from types import SimpleNamespace
+from urllib.parse import quote
 
 from diskcache_community import Cache, Disk
 
@@ -18,9 +18,11 @@ from medusa.indexers.imdb.api import Imdb as ImdbIndexer
 import pytest
 
 from requests import Session
+from requests.exceptions import HTTPError, Timeout
 
 
 BASE = 'https://api.imdbws.com'
+SUGGESTIONS = 'https://v2.sg.media-imdb.com/suggestion/x/'
 TITLE_AUXILIARY = BASE + '/template/imdb-ios-writable/title-auxiliary-v31.jstl/render'
 CREDENTIALS = {
     'accessKeyId': 'example',
@@ -122,31 +124,60 @@ def test_title_lookup_retries_after_forbidden(credentials, requests_mock):
     assert client.get_title('tt0472954') == {'base': base}
 
 
-@pytest.mark.parametrize('title, query, result', [
-    ('München', 'Munchen', {'id': 'tt13710668', 'l': 'München Mord', 'y': 2013, 'q': 'TV series'}),
-    ('Кухня', 'Kuhnya', {'id': 'tt5029190', 'l': 'Dva s polovinoy povara. Otkrytaya kuhnya', 'y': 2013, 'q': 'TV series'}),
+@pytest.mark.parametrize('query', [
+    '오징어 게임', '사관은 논한다', '브래지어 끈이 내려갔다', '이정재',
+    'München', 'Кухня', 'Léon', 'Breaking Bad', '1899',
 ])
-def test_imdb_search_transliterates_unicode_titles(credentials, requests_mock, title, query, result):
-    """Transliterate the search URL and preserve the original result text."""
-    url = 'https://v2.sg.media-imdb.com/suggests/{0}/{1}.json'.format(query[0].lower(), query)
-    requests_mock.get(url, text='imdb${0}({1})'.format(query, json.dumps({'d': [result]})))
+def test_imdb_public_search_preserves_unicode_and_filters_results(requests_mock, query):
+    """Send only the public suggestion request, using the supplied session and locale."""
+    url = SUGGESTIONS + quote(query.replace(' ', '+'), safe='') + '.json'
+    requests_mock.get(url, json={'d': [
+        {'id': 'tt10919420', 'l': 'Squid Game', 'q': 'TV series', 'qid': 'tvSeries', 'y': 2021},
+        {'id': 'nm0497631', 'l': 'Lee Jung-jae'},
+        {'id': '/best-of/', 'l': 'Best Of'},
+    ]})
+    with Session() as session:
+        session.headers['X-Test-Session'] = 'configured'
+        client = imdb.Imdb(locale='ko_KR', session=session)
+        assert client.search_for_title(query) == [
+            {'title': 'Squid Game', 'year': '2021', 'imdb_id': 'tt10919420', 'type': 'TV series'}
+        ]
+        assert client.search_for_name(query) == [{'name': 'Lee Jung-jae', 'imdb_id': 'nm0497631'}]
 
-    assert imdb.Imdb().search_for_title(title) == [
-        {'title': result['l'], 'year': '2013', 'imdb_id': result['id'], 'type': 'TV series'}
-    ]
+    assert requests_mock.call_count == 2
+    for request in requests_mock.request_history:
+        assert request.timeout == 30
+        assert request.headers['Accept-Language'] == 'ko_KR'
+        assert request.headers['X-Test-Session'] == 'configured'
+        assert 'Authorization' not in request.headers
+        assert 'X-Amz-Security-Token' not in request.headers
 
 
-def test_imdb_search_without_transliterable_characters(requests_mock):
-    """Skip the lookup when trans leaves no searchable characters."""
+@pytest.mark.parametrize('query', ['', '   ', '!?/', '___', '🎬'])
+def test_imdb_search_skips_unsearchable_queries(requests_mock, query):
+    """Do not contact IMDb for a query with no letters or numbers."""
+    client = imdb.Imdb()
+    assert client.search_for_title(query) == []
+    assert client.search_for_name(query) == []
+    assert not requests_mock.called
+
+
+@pytest.mark.parametrize('response', [{}, {'d': []}])
+def test_imdb_empty_suggestions(requests_mock, response):
+    """Preserve the indexer and metadata lookup's no-match behavior."""
+    requests_mock.get(SUGGESTIONS + quote('서울') + '.json', json=response)
     indexer = ImdbIndexer(session=Session())
-
-    assert indexer.search('東京') is None
+    assert indexer.search('서울') is None
     assert helpers.title_to_imdb('서울', 2025, indexer.imdb_api) is None
-    assert not requests_mock.called
 
 
-def test_imdb_empty_query_still_raises(requests_mock):
-    """Keep the IMDbPie validation error for an empty query."""
-    with pytest.raises(ValueError, match='invalid query'):
-        imdb.Imdb().search_for_title('')
-    assert not requests_mock.called
+@pytest.mark.parametrize('response, error', [
+    ({'status_code': 503, 'text': 'Unavailable'}, HTTPError),
+    ({'exc': Timeout}, Timeout),
+    ({'text': 'invalid json'}, ValueError),
+])
+def test_imdb_search_propagates_failures(requests_mock, response, error):
+    """A failed request must be distinguishable from a successful empty search."""
+    requests_mock.get(SUGGESTIONS + 'Example.json', **response)
+    with pytest.raises(error):
+        imdb.Imdb().search_for_title('Example')

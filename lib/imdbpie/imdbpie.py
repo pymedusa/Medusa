@@ -9,7 +9,6 @@ from datetime import date
 import tempfile
 import logging
 
-from trans import trans
 import requests
 from urllib.parse import urlencode, urljoin, quote
 from http import client as httplib
@@ -171,25 +170,22 @@ class Imdb(Auth):
             return False
 
     def _suggest_search(self, query):
-        cleaned_query = trans(query)
-        try:
-            first_alphanum_char = self._query_first_alpha_num(cleaned_query)
-        except ValueError:
-            # trans can replace every character in a title with underscores.
-            if cleaned_query == query:
-                raise
-            return {}
-        query_encoded = quote(cleaned_query)
-        path = '/suggests/{0}/{1}.json'.format(
-            first_alphanum_char, query_encoded
+        if not any(char.isalnum() for char in query):
+            return {'d': []}
+
+        # Public suggestions accept Unicode and do not need API credentials.
+        query = re.sub(r'\W+', '+', query).strip('+')
+        path = '/suggestion/x/{0}.json'.format(quote(query, safe=''))
+        response = self.session.get(
+            urljoin(SEARCH_BASE_URI, path),
+            headers={'Accept-Language': self.locale},
+            timeout=30,
         )
-        url = urljoin(SEARCH_BASE_URI, path)
-        search_results = self._get(url=url, query=query_encoded)
-        return search_results
+        response.raise_for_status()
+        return response.json()
 
     def search_for_name(self, name):
         logger.info('called search_for_name %s', name)
-        name = re.sub(r'\W+', '+', name).strip('+')
         search_results = self._suggest_search(name)
         results = []
         for result in search_results.get('d', ()):
@@ -205,7 +201,6 @@ class Imdb(Auth):
 
     def search_for_title(self, title):
         logger.info('called search_for_title %s', title)
-        title = re.sub(r'\W+', '+', title).strip('+')
         search_results = self._suggest_search(title)
         results = []
         for result in search_results.get('d', ()):
@@ -289,12 +284,8 @@ class Imdb(Auth):
         )
 
     @staticmethod
-    def _parse_dirty_json(data, query=None):
-        if query is None:
-            match_json_within_dirty_json = r'imdb\$.+\({1}(.+)\){1}'
-        else:
-            # No need to unquote as the json is containing quoted query
-            match_json_within_dirty_json = r'imdb\${}\((.+)\)'.format(query)
+    def _parse_dirty_json(data):
+        match_json_within_dirty_json = r'imdb\$.+\((.+)\)'
         data_clean = re.match(
             match_json_within_dirty_json, data, re.IGNORECASE
         ).groups()[0]
@@ -361,7 +352,7 @@ class Imdb(Auth):
             )
         return resource
 
-    def _get(self, url, query=None, params=None):
+    def _get(self, url, params=None):
         headers = {'Accept-Language': self.locale}
         if params:
             full_url = '{0}?{1}'.format(url, urlencode(params))
@@ -379,7 +370,7 @@ class Imdb(Auth):
         try:
             resp_dict = json.loads(resp_data)
         except ValueError:
-            resp_dict = self._parse_dirty_json(data=resp_data, query=query)
+            resp_dict = self._parse_dirty_json(data=resp_data)
 
         if resp_dict.get('error'):
             return None
@@ -418,15 +409,6 @@ class Imdb(Auth):
         except LookupError:
             # If ID doesn't exist at all, it's not a redirection
             return False
-
-    @staticmethod
-    def _query_first_alpha_num(query):
-        for char in query.lower():
-            if char.isalnum():
-                return char
-        raise ValueError(
-            'invalid query, does not contain any alphanumeric characters'
-        )
 
     @staticmethod
     def _title_not_found(msg=''):
