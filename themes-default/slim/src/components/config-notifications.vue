@@ -596,6 +596,8 @@
                                             <config-toggle-slider v-model="notifiers.pushbullet.notifyOnSubtitleDownload" label="Notify on subtitle download" id="pushbullet_notify_onsubtitledownload" :explanations="['send a notification when subtitles are downloaded?']" @change="save()" />
                                             <config-textbox v-model="notifiers.pushbullet.api" label="Pushbullet API key" id="pushbullet_api" :explanations="['API key of your Pushbullet account.']" @change="save()" />
 
+                                            <config-textbox v-model="notifiers.pushbullet.channel" label="Pushbullet channel tag" id="pushbullet_channel" :explanations="['Optional tag of a channel you own. Sends to channel subscribers instead of the selected device. Leave blank to use devices.']" @change="save()" />
+
                                             <config-template label-for="pushbullet_device_list" label="Pushbullet devices">
                                                 <input type="button" class="btn-medusa btn-inline" value="Update device list" id="get-pushbullet-devices" @click="getPushbulletDeviceOptions">
                                                 <select id="pushbullet_device_list" name="pushbullet_device_list" v-model="notifiers.pushbullet.device" class="form-control">
@@ -1165,14 +1167,14 @@ export default {
             this.pushbulletTestInfo = 'Device list updated. Please choose a device to push to.';
         },
         async testPushbulletApi() {
-            const { api: pushbulletApiKey } = this.notifiers.pushbullet;
+            const { api: pushbulletApiKey, device, channel } = this.notifiers.pushbullet;
             if (!pushbulletApiKey) {
                 this.pushbulletTestInfo = 'You didn\'t supply a Pushbullet api key';
                 $('#pushbullet_api').find('input').focus();
                 return false;
             }
 
-            const response = await this.client.apiRoute('home/testPushbullet', { params: { api: pushbulletApiKey } });
+            const response = await this.client.apiRoute('home/testPushbullet', { params: { api: pushbulletApiKey, device, channel } });
             const { data } = response;
 
             if (data) {

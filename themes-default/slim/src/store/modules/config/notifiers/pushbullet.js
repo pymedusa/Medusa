@@ -4,7 +4,8 @@ export const state = {
     notifyOnDownload: null,
     notifyOnSubtitleDownload: null,
     authToken: null,
-    device: null
+    device: null,
+    channel: ''
 };
 
 export const mutations = {};

@@ -73,7 +73,7 @@ class ConfigNotifications(Config):
                           pushalot_notify_onsubtitledownload=None, pushalot_authorizationtoken=None,
                           use_pushbullet=None, pushbullet_notify_onsnatch=None, pushbullet_notify_ondownload=None,
                           pushbullet_notify_onsubtitledownload=None, pushbullet_api=None, pushbullet_device=None,
-                          pushbullet_device_list=None,
+                          pushbullet_device_list=None, pushbullet_channel=None,
                           use_join=None, join_notify_onsnatch=None, join_notify_ondownload=None,
                           join_notify_onsubtitledownload=None, join_api=None, join_device=None,
                           use_email=None, email_notify_onsnatch=None, email_notify_ondownload=None,
@@ -253,6 +253,8 @@ class ConfigNotifications(Config):
         app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD = config.checkbox_to_value(pushbullet_notify_onsubtitledownload)
         app.PUSHBULLET_API = pushbullet_api
         app.PUSHBULLET_DEVICE = pushbullet_device_list
+        if pushbullet_channel is not None:
+            app.PUSHBULLET_CHANNEL = pushbullet_channel
 
         app.USE_JOIN = config.checkbox_to_value(use_join)
         app.JOIN_NOTIFY_ONSNATCH = config.checkbox_to_value(join_notify_onsnatch)

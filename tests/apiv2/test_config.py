@@ -726,6 +726,7 @@ def config_notifiers():
     section_data['pushbullet']['notifyOnSubtitleDownload'] = bool(app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD)
     section_data['pushbullet']['api'] = app.PUSHBULLET_API
     section_data['pushbullet']['device'] = app.PUSHBULLET_DEVICE
+    section_data['pushbullet']['channel'] = app.PUSHBULLET_CHANNEL
 
     section_data['join'] = {}
     section_data['join']['enabled'] = bool(app.USE_JOIN)
@@ -986,3 +987,18 @@ async def test_config_get_subtitles(http_client, create_url, auth_headers, confi
     # then
     assert response.code == 200
     assert expected == json.loads(response.body)
+
+
+@pytest.mark.gen_test
+async def test_pushbullet_channel_settings(http_client, create_url, auth_headers, app_config):
+    app_config('PUSHBULLET_CHANNEL', '')
+    app_config('instance', Mock())
+    url = create_url('/config/notifiers')
+    for channel in ['medusa-news', '']:
+        response = await http_client.fetch(
+            create_url('/config/main'), method='PATCH',
+            body=json.dumps({'notifiers': {'pushbullet': {'channel': channel}}}), **auth_headers)
+        assert response.code == 200
+        assert app.PUSHBULLET_CHANNEL == channel
+        response = await http_client.fetch(url, **auth_headers)
+        assert json.loads(response.body)['pushbullet']['channel'] == channel
