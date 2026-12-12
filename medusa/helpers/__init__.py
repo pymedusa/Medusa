@@ -1723,8 +1723,8 @@ def title_to_imdb(title, start_year, imdb_api=None):
     normalized = normalize_title(title)
     candidates = set()
     matches = set()
-    for candidate in imdb_api.search_for_title(title):
-        if candidate['year'] != start_year or candidate['type'] not in ('TV series', 'TV mini-series'):
+    for candidate in imdb_api.search_for_series(title):
+        if candidate['year'] != start_year:
             continue
         candidates.add(candidate['imdb_id'])
         if normalize_title(candidate['title']) == normalized:

@@ -368,7 +368,8 @@ class AllShowsListUI(object):  # pylint: disable=too-few-public-methods
             return []
 
         terms = set()
-        if not (search_term.isdigit() or search_term.startswith('tt')):
+        by_id = search_term.isdigit() or search_term.startswith('tt')
+        if not by_id and self.config.get('filter_by_title', True):
             term = sanitize_filename(search_term)
             if not term:
                 return []

@@ -118,6 +118,8 @@ class Imdb(BaseIndexer):
 
         self.imdb_api = imdb.Imdb(session=self.config['session'])
 
+        # IMDb can match a localized title but only return its English display title.
+        self.config['filter_by_title'] = False
         self.config['artwork_prefix'] = '{base_url}{image_size}{file_path}'
 
         # An api to indexer series/episode object mapping
@@ -200,14 +202,9 @@ class Imdb(BaseIndexer):
         return parsed_response if len(parsed_response) != 1 else parsed_response[0]
 
     def _show_search(self, series):
-        """
-        Use the Imdb API to search for a show.
-
-        :param series: The series name that's searched for as a string
-        :return: A list of Show objects.series_map
-        """
+        """Search IMDb for series suggestions."""
         try:
-            results = self.imdb_api.search_for_title(series)
+            return self.imdb_api.search_for_series(series)
         except LookupError as error:
             raise IndexerShowNotFound('Could not get any results searching for {series} using indexer Imdb. Cause: {cause!r}'.format(
                 series=series, cause=error
@@ -216,11 +213,6 @@ class Imdb(BaseIndexer):
             raise IndexerUnavailable('Could not get any results searching for {series} using indexer Imdb. Cause: {cause!r}'.format(
                 series=series, cause=error
             ))
-
-        if results:
-            return results
-        else:
-            return None
 
     def search(self, series):
         """Search imdb.com for the series name.
