@@ -8,7 +8,7 @@ lib | **`send2trash`** | [1.5.0](https://pypi.org/project/Send2Trash/1.5.0/) | *
 lib | **`shutil_custom`** | - | **`medusa`** | **Custom**
 lib | **`simpleanidb`** | pymedusa/[5d26c8c](https://github.com/pymedusa/simpleanidb/tree/5d26c8c146891225c05651821ef34ced0c118221) | **`medusa`** | -
 lib | **`traktor`** | - | **`medusa`** | **Custom**
-lib | **`imdbpie`** | [5.8.1](https://pypi.org/project/imdbpie/5.8.1/) | **`medusa`** | **Modified** to sign requests with Medusa's bundled `boto` Signature V4 handler. Uses Medusa's pinned `requests` and `attrs`.
+lib | **`imdbpie`** | [5.8.1](https://pypi.org/project/imdbpie/5.8.1/) | **`medusa`** | **Modified** to use the bundled `boto` Signature V4 handler and `trans` for search queries. Uses Medusa's pinned `requests` and `attrs`.
 lib | **`boto`** | 2.48.0 | **`imdbpie`** | **Custom**
 lib | **`knowit`** | 0.5.11 | **`medusa`** | **Custom**
 lib | **`trakit`** | 0.2.5 | **`knowit`** | **Custom**

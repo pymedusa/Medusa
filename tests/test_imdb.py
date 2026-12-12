@@ -2,6 +2,7 @@
 """Tests for medusa/imdb.py."""
 from __future__ import unicode_literals
 
+import json
 import os.path
 import tempfile
 from datetime import date
@@ -11,7 +12,7 @@ from diskcache_community import Cache, Disk
 
 from imdbpie import ImdbAPIError
 
-from medusa import imdb
+from medusa import helpers, imdb
 from medusa.indexers.imdb.api import Imdb as ImdbIndexer
 
 import pytest
@@ -121,11 +122,31 @@ def test_title_lookup_retries_after_forbidden(credentials, requests_mock):
     assert client.get_title('tt0472954') == {'base': base}
 
 
-def test_imdb_search_transliterates_unicode_titles(credentials, requests_mock):
+@pytest.mark.parametrize('title, query, result', [
+    ('München', 'Munchen', {'id': 'tt13710668', 'l': 'München Mord', 'y': 2013, 'q': 'TV series'}),
+    ('Кухня', 'Kuhnya', {'id': 'tt5029190', 'l': 'Dva s polovinoy povara. Otkrytaya kuhnya', 'y': 2013, 'q': 'TV series'}),
+])
+def test_imdb_search_transliterates_unicode_titles(credentials, requests_mock, title, query, result):
     """Transliterate the search URL and preserve the original result text."""
-    requests_mock.get('https://v2.sg.media-imdb.com/suggests/m/Munchen.json', text=(
-        'imdb$Munchen({"d":[{"id":"tt12345678","l":"München","y":2025,"q":"TV series"}]})'
-    ))
-    assert imdb.Imdb().search_for_title('München') == [
-        {'title': 'München', 'year': '2025', 'imdb_id': 'tt12345678', 'type': 'TV series'}
+    url = 'https://v2.sg.media-imdb.com/suggests/{0}/{1}.json'.format(query[0].lower(), query)
+    requests_mock.get(url, text='imdb${0}({1})'.format(query, json.dumps({'d': [result]})))
+
+    assert imdb.Imdb().search_for_title(title) == [
+        {'title': result['l'], 'year': '2013', 'imdb_id': result['id'], 'type': 'TV series'}
     ]
+
+
+def test_imdb_search_without_transliterable_characters(requests_mock):
+    """Skip the lookup when trans leaves no searchable characters."""
+    indexer = ImdbIndexer(session=Session())
+
+    assert indexer.search('東京') is None
+    assert helpers.title_to_imdb('서울', 2025, indexer.imdb_api) is None
+    assert not requests_mock.called
+
+
+def test_imdb_empty_query_still_raises(requests_mock):
+    """Keep the IMDbPie validation error for an empty query."""
+    with pytest.raises(ValueError, match='invalid query'):
+        imdb.Imdb().search_for_title('')
+    assert not requests_mock.called
