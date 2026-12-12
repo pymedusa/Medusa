@@ -1,7 +1,5 @@
 ## 1.0.29 (2026-12-12)
 
-Special thanks to @ImLunaHey for contributing the manual search, Deluge and post-processing fixes!
-
 #### Improvements
 
 - Check each indexer feed once per scheduled run and avoid repeating successful local file scans when the update hour changes ([12526](https://github.com/pymedusa/Medusa/pull/12526))
