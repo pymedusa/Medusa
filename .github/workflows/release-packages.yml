@@ -1,0 +1,33 @@
+name: Release packages
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  # Register the dispatch input here. Manual runs must select develop.
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: Publish a nightly from develop (skip already published commits)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  schedule-nightly:
+    if: github.event_name == 'schedule' && github.repository == 'pymedusa/Medusa'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # Schedules run on the default branch. Dispatch on develop so provenance
+      # identifies the actual source ref and commit, not the scheduler's commit.
+      - name: Dispatch nightly on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-packages.yml --ref develop -f nightly=true
