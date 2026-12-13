@@ -88,7 +88,14 @@ def refine(video: Video, *, embedded_subtitles: bool = True, **kwargs: Any) -> V
         if embedded_subtitles:
             embedded_subtitle_languages = set()
             for st in mkv.subtitle_tracks:
-                if st.language:
+                language_ietf = getattr(st, 'language_ietf', None)
+                if language_ietf is not None:
+                    try:
+                        embedded_subtitle_languages.add(Language.fromietf(language_ietf))
+                    except (BabelfishError, ValueError):
+                        logger.debug('Unsupported embedded subtitle BCP47 language %r', language_ietf)
+                        embedded_subtitle_languages.add(Language('und'))
+                elif st.language:
                     try:
                         embedded_subtitle_languages.add(Language.fromalpha3b(st.language))
                     except BabelfishError:
