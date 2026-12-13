@@ -444,7 +444,7 @@ const actions = {
         });
     },
     /**
-     * Get episdoes for a specified show from API and commit it to the store.
+     * Get episodes for a specified show from API and commit it to the store.
      *
      * @param {*} context - The store context.
      * @param {ShowParameteres} parameters - Request parameters.
@@ -469,9 +469,22 @@ const actions = {
 
             // Get episodes
             rootState.auth.client.api.get(`/series/${showSlug}/episodes`, { params })
-                .then(response => {
+                .then(async response => {
+                    const episodes = [...response.data];
+                    const totalPages = Number(response.headers?.['x-pagination-total']) || 1;
+                    for (let page = 2; page <= totalPages; page++) {
+                        if (episodeRequests.get(requestKey) !== request) {
+                            resolve(false);
+                            return;
+                        }
+                        const nextPage = await rootState.auth.client.api.get(`/series/${showSlug}/episodes`, { // eslint-disable-line no-await-in-loop
+                            params: { ...params, page }
+                        });
+                        episodes.push(...nextPage.data);
+                    }
+                    // Publish only complete results; a failed page leaves the cache intact.
                     if (episodeRequests.get(requestKey) === request) {
-                        commit(ADD_SHOW_EPISODE, { show, episodes: response.data });
+                        commit(ADD_SHOW_EPISODE, { show, episodes });
                         resolve();
                     } else {
                         // A newer request owns this season's cached rows.
@@ -479,7 +492,7 @@ const actions = {
                     }
                 })
                 .catch(error => {
-                    console.log(`Could not retrieve a episodes for show ${showSlug}, error: ${error}`);
+                    console.log(`Could not retrieve episodes for show ${showSlug}, error: ${error}`);
                     reject(error);
                 })
                 .finally(() => {
