@@ -500,7 +500,7 @@ class ProcessResult(object):
         for path in self.paths:
 
             resource_path = self._get_single_file_resource(path)
-            if resource_path and not (helpers.is_media_file(resource_path) or helpers.is_rar_file(resource_path)):
+            if resource_path and not (helpers.has_media_extension(resource_path) or helpers.is_rar_file(resource_path)):
                 self.log_and_output(
                     'Resource is not a recognized video or RAR file: {path}',
                     level=logging.WARNING, **{'path': resource_path})
@@ -519,7 +519,7 @@ class ProcessResult(object):
                     continue
 
                 if (not app.UNPACK and any(helpers.is_rar_file(filename) for filename in filelist)
-                        and not any(helpers.is_media_file(filename) for filename in filelist)):
+                        and not any(self._is_media_file(os.path.join(dir_path, filename)) for filename in filelist)):
                     self.postpone_processing = True
                     self.postpone_any = True
                     self.log_and_output('Skipping folder with archives because unpacking is disabled: {path}',
@@ -530,6 +530,11 @@ class ProcessResult(object):
                 self.log_and_output('Processing folder: {dir_path}', level=logging.DEBUG, **{'dir_path': dir_path})
 
                 self.prepare_files(dir_path, filelist, force)
+                if not self.video_files:
+                    # A failed extraction still counts as an attempt. A preview-only folder does not.
+                    if not self.result:
+                        processed_items = True
+                    continue
                 self.process_files(dir_path, force=force, is_priority=is_priority,
                                    ignore_subs=ignore_subs)
                 self._clean_up(dir_path, proc_type, delete=delete_on)
@@ -589,8 +594,7 @@ class ProcessResult(object):
     @staticmethod
     def _is_media_file(path):
         """Apply path-based sample filtering and basename-only media exclusions."""
-        filename = os.path.basename(path)
-        return helpers.is_media_file(path) and (filename == path or helpers.is_media_file(filename))
+        return helpers.is_media_file(os.path.basename(path)) and not helpers.is_in_sample_directory(path)
 
     @staticmethod
     def _get_validation_root(path):
@@ -620,10 +624,14 @@ class ProcessResult(object):
         :rtype: Boolean
         """
         selected_path = resource_path or path
+        if not resource_path and self.resource_name:
+            directory = os.path.join(path, self.resource_name)
+            if os.path.isdir(directory):
+                selected_path = directory
         is_file = os.path.isfile(selected_path)
-        # A directly selected file must also respect its containing folder's state.
+        # A selected file or directory must also respect its containing folders' state.
         paths_to_check = [path]
-        if is_file:
+        if is_file or selected_path != path:
             parent = os.path.dirname(os.path.abspath(selected_path))
             paths_to_check.extend((selected_path, parent))
             # Validate intermediate folders for nested resources, without scanning siblings.
@@ -655,18 +663,18 @@ class ProcessResult(object):
         if is_file:
             return self._is_media_file(selected_path) or helpers.is_rar_file(selected_path)
 
-        for root, dirs, files in os.walk(path):
+        for root, dirs, files in os.walk(selected_path):
             for subfolder in dirs:
                 if not self._is_valid_folder(os.path.join(root, subfolder)):
                     return False
             for each_file in files:
-                if helpers.is_media_file(each_file) or helpers.is_rar_file(each_file):
+                if self._is_media_file(os.path.join(root, each_file)) or helpers.is_rar_file(each_file):
                     return True
             # Stop at first subdirectories if post-processing path
-            if self.input_path == path and not self.resource_name:
+            if self.input_path == selected_path:
                 break
 
-        self.log_and_output('No processable items found in folder: {path}', level=logging.DEBUG, **{'path': path})
+        self.log_and_output('No processable items found in folder: {path}', level=logging.DEBUG, **{'path': selected_path})
         return False
 
     def _is_valid_folder(self, path):
@@ -794,7 +802,7 @@ class ProcessResult(object):
         video_files = []
         rar_files = []
         for each_file in files:
-            if self._is_media_file(each_file):
+            if self._is_media_file(os.path.join(path, each_file)):
                 video_files.append(each_file)
             elif helpers.is_rar_file(each_file):
                 rar_files.append(each_file)
@@ -804,7 +812,7 @@ class ProcessResult(object):
         if rar_files:
             rar_content = self.unrar(path, rar_files, force)
             files.extend(rar_content)
-            video_in_rar = [each_file for each_file in rar_content if self._is_media_file(each_file)]
+            video_in_rar = [each_file for each_file in rar_content if self._is_media_file(os.path.join(path, each_file))]
             video_files.extend(video_in_rar)
 
         self.log_and_output('Post-processing files: {files}', level=logging.DEBUG, **{'files': files})

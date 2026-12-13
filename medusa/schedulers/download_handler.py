@@ -310,8 +310,9 @@ class DownloadHandler(object):
                 # Not sure if this option is of use.
                 continue
 
+            info_hash = history_result['info_hash']
             try:
-                status = client.get_status(history_result['info_hash'])
+                status = client.get_status(info_hash)
             except DownloadClientConnectionException as error:
                 log.warning('The client cannot be reached or authentication is failing.'
                             '\nAbandon check torrent ratio. error: {error}', {'error': error})
@@ -327,27 +328,25 @@ class DownloadHandler(object):
             if not action_after_seeding:
                 log.debug('Action after seeding disabled')
 
+            action = app.TORRENT_SEED_ACTION
             log.debug(
                 'Ratio of ({ratio}) reached for torrent {info_hash}, starting action: {action}.',
-                {
-                    'ratio': status.ratio,
-                    'info_hash': history_result['info_hash'],
-                    'action': app.TORRENT_SEED_ACTION
-                }
+                {'ratio': status.ratio, 'info_hash': info_hash, 'action': action}
             )
-            hash = history_result['info_hash']
-            # Perform configured action.
-            if app.TORRENT_SEED_ACTION == 'remove':
-                # Remove torrent from client
-                client.remove_torrent(hash)
-            elif app.TORRENT_SEED_ACTION == 'pause':
-                # Pause torrent on client
-                client.pause_torrent(hash)
-            elif app.TORRENT_SEED_ACTION == 'remove_with_data':
-                # Remove torrent and all files from disk (not implemented for each client!)
-                client.remove_torrent_data(hash)
+            if action == 'remove':
+                result = client.remove_torrent(info_hash)
+            elif action == 'pause':
+                result = client.pause_torrent(info_hash)
+            elif action == 'remove_with_data':
+                result = client.remove_torrent_data(info_hash)
             else:
-                log.debug('Invalid action {action}', {'action': app.TORRENT_SEED_ACTION})
+                log.debug('Invalid action {action}', {'action': action})
+                continue
+
+            # rTorrent can return integer zero on success.
+            if result is False or result is None:
+                log.warning('Seed action {action} failed for torrent {info_hash} on {client}.',
+                            {'action': action, 'info_hash': info_hash, 'client': client.name})
                 continue
 
             self.save_status_to_history(history_result, ClientStatus(status_string='SeededAction'))

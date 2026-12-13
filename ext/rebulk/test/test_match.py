@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -105,6 +106,39 @@ class TestMatchClass:
         match1.value = "test"
 
         assert match1.value == "test"
+
+    def test_tags_are_not_shared(self) -> None:
+        tags = ["base"]
+        match1 = Match(1, 3, tags=tags)
+        match2 = Match(4, 6, tags=tags)
+
+        assert match1.tags is not tags
+        assert match1.tags is not match2.tags
+
+        match1.tags.append("extra")
+
+        assert match1.tags == ["base", "extra"]
+        assert match2.tags == ["base"]
+        assert tags == ["base"]
+
+    def test_tags_from_tuple(self) -> None:
+        match = Match(1, 3, tags=("a", "b"))  # type: ignore[arg-type]
+        match.tags.append("c")
+
+        assert match.tags == ["a", "b", "c"]
+
+    def test_copy_does_not_share_tags(self) -> None:
+        match = Match(1, 3, name="name", tags=["base"])
+        clone = copy.copy(match)
+
+        assert clone == match
+        assert clone.name == "name"
+        assert clone.tags is not match.tags
+
+        clone.tags.append("extra")
+
+        assert match.tags == ["base"]
+        assert clone.tags == ["base", "extra"]
 
 
 class TestMatchesClass:

@@ -714,7 +714,6 @@ def search_providers(series_obj, episodes, forced_search=False, down_cur_quality
                 log.info(u'Performing season pack search for {0}', series_obj.name)
 
             try:
-                search_results = []
                 needed_eps = episodes
 
                 if not manual_search:
@@ -760,21 +759,27 @@ def search_providers(series_obj, episodes, forced_search=False, down_cur_quality
                 log.debug(u'Fallback season pack search initiated')
                 search_mode = u'sponly'
 
-        # skip to next provider if we have no results to process
-        if not found_results[cur_provider.name]:
+        # A fallback search can fail or return nothing after the first search found a match.
+        provider_results = found_results[cur_provider.name]
+        if not provider_results:
             continue
 
-        # Update the cache if a manual search is being run
         if manual_search:
-            # Let's create a list with episodes that we where looking for
             if manual_search_type == u'season':
-                # If season search type, we only want season packs
                 searched_episode_list = [SEASON_RESULT]
             else:
                 searched_episode_list = [episode_obj.episode for episode_obj in episodes] + [MULTI_EP_RESULT]
             for searched_episode in searched_episode_list:
-                if (searched_episode in search_results
-                        and cur_provider.cache.update_cache_manual_search(search_results[searched_episode])):
+                # Providers may return other seasons or shows in the same episode-number bucket.
+                matching_results = [
+                    result for result in provider_results.get(searched_episode, [])
+                    if result.series.identifier == series_obj.identifier
+                    and any(result.actual_season == episode_obj.season
+                            and (manual_search_type == 'season'
+                                 or episode_obj.episode in result.actual_episodes)
+                            for episode_obj in episodes)
+                ]
+                if matching_results and cur_provider.cache.update_cache_manual_search(matching_results):
                     # If we have at least a result from one provider, it's good enough to be marked as result
                     manual_search_results.append(True)
             # Continue because we don't want to pick best results as we are running a manual search by user

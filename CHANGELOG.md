@@ -8,6 +8,24 @@
 
 -----
 
+## 1.0.29 (2026-12-12)
+
+#### Improvements
+
+- Check each indexer feed once per scheduled run and avoid repeating successful local file scans when the update hour changes ([12526](https://github.com/pymedusa/Medusa/pull/12526))
+
+#### Fixes
+
+- Restore IMDb metadata lookups and improve series matching for translated titles and non-Latin scripts ([12526](https://github.com/pymedusa/Medusa/pull/12526))
+- Retry unfinished show updates and keep shows with the same ID on different indexers distinct in the update queue ([12526](https://github.com/pymedusa/Medusa/pull/12526))
+- Keep the library update time unchanged when adjusting the recommendations schedule ([12526](https://github.com/pymedusa/Medusa/pull/12526))
+- Prevent backlog searches from crashing when a show title repeats in the file path and improve episode number detection with GuessIt 4.5.5 and Rebulk 6.0.4 ([12527](https://github.com/pymedusa/Medusa/pull/12527))
+- Only report manual search results for the requested show, season and episode, and keep earlier matches when a fallback search fails ([12519](https://github.com/pymedusa/Medusa/pull/12519))
+- Keep downloaded files when removing a torrent from the Deluge daemon unless deletion was requested, and retry failed torrent pause or removal actions ([12512](https://github.com/pymedusa/Medusa/pull/12512))
+- Skip preview clips in sample folders and wait for the full episode before marking a download as post-processed ([12511](https://github.com/pymedusa/Medusa/pull/12511))
+
+-----
+
 ## 1.0.28 (2026-12-09)
 
 Special thanks to @ImLunaHey, @daniellockyer, @RasmusLauritsen, @sinanboecker and @XxUnkn0wnxX for the great contributions to this release!

@@ -15,7 +15,7 @@ __location__ = os.path.realpath(os.path.join(os.getcwd(), os.path.dirname(__file
 # Prevent output from spamming the console
 @pytest.fixture(autouse=True)
 def no_stdout(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    with open(os.devnull, "w") as f:
+    with open(os.devnull, "w", encoding="utf-8") as f:
         monkeypatch.setattr(sys, "stdout", f)
         yield
 
@@ -72,6 +72,26 @@ def test_main_values() -> None:
     main(["-V", "--yaml"])
 
 
+def test_main_schema() -> None:
+    main(["--schema"])
+    main(["--schema", "--json"])
+    main(["--schema", "--yaml"])
+
+
+def test_main_json_schema() -> None:
+    main(["--json-schema"])
+    main(["--json-schema", "--json"])
+    main(["--json-schema", "--yaml"])
+
+
+def test_main_json_schema_output(capsys: CaptureFixture[str]) -> None:
+    main(["--json-schema", "--json"])
+    outerr = capsys.readouterr()
+    data = json.loads(outerr.out)
+    assert "draft-07" in data["$schema"]
+    assert "title" in data["properties"]
+
+
 def test_main_help() -> None:
     with pytest.raises(SystemExit):
         main(["--help"])
@@ -98,3 +118,15 @@ def test_json_no_output_input_string(capsys: CaptureFixture[str]) -> None:
     data = json.loads(outerr.out)
 
     assert "input_string" not in data
+
+
+def test_jsonutils_does_not_need_six(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The CLI imports guessit.jsonutils, so it must work without six (#991)."""
+    import importlib
+
+    monkeypatch.setitem(sys.modules, "six", None)
+    monkeypatch.delitem(sys.modules, "guessit.jsonutils", raising=False)
+
+    jsonutils = importlib.import_module("guessit.jsonutils")
+
+    assert json.dumps({"x": 1}, cls=jsonutils.GuessitEncoder) == '{"x": 1}'

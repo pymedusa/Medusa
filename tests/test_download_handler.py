@@ -115,6 +115,23 @@ def test_seed_ratio_actions(env, monkeypatch, action, provider_ratio, actual, ex
     assert env.db.action.called is bool(expected)
 
 
+@pytest.mark.parametrize('failed_result', [False, None])
+def test_failed_pause_does_not_skip_the_next_torrent(env, monkeypatch, failed_result):
+    monkeypatch.setattr(providers, 'get_provider_class', lambda name: SimpleNamespace(ratio=2))
+    env.db.select.return_value = [env.row, dict(env.row, info_hash='next')]
+    status = module.ClientStatus(status_string='Completed')
+    status.ratio = 2
+    env.client.get_status.return_value = status
+    # rTorrent returns integer zero for a successful pause.
+    env.client.pause_torrent.side_effect = [failed_result, 0]
+
+    env.worker._check_torrent_ratio(env.client)
+
+    env.db.action.assert_called_once_with(
+        'UPDATE history set client_status = ? WHERE info_hash = ? AND resource = ?',
+        [module.ClientStatusEnum.SEEDACTION.value, 'next', 'release'])
+
+
 @pytest.mark.parametrize('provider', [None, SimpleNamespace(ratio=-1)])
 def test_unconfigured_provider_ratio_does_nothing(env, monkeypatch, provider):
     monkeypatch.setattr(module.app, 'TORRENT_SEED_RATIO', -1)

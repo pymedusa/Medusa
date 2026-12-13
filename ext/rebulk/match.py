@@ -1033,7 +1033,7 @@ class Match:
         self.end = end
         self.name = name
         self._value = value
-        self.tags: list[str] = ensure_list(tags)
+        self.tags: list[str] = list(ensure_list(tags))
         self.marker = marker
         self.parent = parent
         self.input_string = input_string
@@ -1047,6 +1047,12 @@ class Match:
         # Set by Pattern processing for matches produced by repeated/multi patterns.
         self.match_index: int = 0
         self.defined_at: Frame | None = pattern.defined_at if pattern else defined_at()
+
+    def __copy__(self) -> Match:
+        clone = self.__class__.__new__(self.__class__)
+        clone.__dict__.update(self.__dict__)
+        clone.tags = list(self.tags)
+        return clone
 
     @property
     def span(self) -> tuple[int, int]:

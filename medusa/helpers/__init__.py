@@ -42,7 +42,7 @@ from medusa import app, db
 from medusa.common import DOWNLOADED, USER_AGENT
 from medusa.helper.common import (http_code_description, media_extensions,
                                   pretty_file_size, subtitle_extensions)
-from medusa.helpers.utils import generate
+from medusa.helpers.utils import generate, normalize_title
 from medusa.imdb import Imdb
 from medusa.indexers.exceptions import IndexerException
 from medusa.logger.adapters.style import BraceAdapter, BraceMessage
@@ -91,6 +91,16 @@ def indent_xml(elem, level=0):
             elem.tail = i
 
 
+def is_in_sample_directory(path):
+    """Check for a parent directory named Sample with an optional numeric suffix."""
+    return re.search(r'(?:^|[/\\])sample\d*[/\\]', path, re.I) is not None
+
+
+def has_media_extension(file_path):
+    """Recognize a video extension even when the file is a preview or extra."""
+    return get_extension(file_path).lower() in media_extensions
+
+
 def is_media_file(filename):
     """Check if named file may contain media.
 
@@ -99,25 +109,23 @@ def is_media_file(filename):
     :return: True if this is a known media file, False if not
     :rtype: bool
     """
-    # ignore samples
     try:
+        if not has_media_extension(filename):
+            return False
+
+        # Ignore samples
         if re.search(r'(^|[\W_])(?<!shomin.)(sample\d*)[\W_]', filename, re.I):
             return False
 
-        # ignore RARBG release intro
+        # Ignore RARBG release intros
         if re.search(r'^RARBG(\.(com|to))?\.(txt|avi|mp4)$', filename, re.I):
             return False
 
-        # ignore MAC OS's retarded "resource fork" files
+        # Ignore macOS resource forks
         if filename.startswith('._'):
             return False
 
-        sep_file = filename.rpartition('.')
-
-        if re.search('extras?$', sep_file[0], re.I):
-            return False
-
-        return sep_file[2].lower() in media_extensions
+        return not re.search(r'extras?\.[^.]+$', filename, re.I)
     except TypeError as error:  # Not a string
         log.debug(u'Invalid filename. Filename must be a string. {error}',
                   {'error': error})
@@ -1713,20 +1721,39 @@ def is_info_hash_processed(info_hash):
 
 
 def title_to_imdb(title, start_year, imdb_api=None):
-    """Get the IMDb ID from a show title and its start year."""
+    """Resolve a series by its start year and an exact display or alternate title."""
+    if not start_year or not title:
+        return
     if imdb_api is None:
         imdb_api = Imdb()
 
-    titles = imdb_api.search_for_title(title)
-
-    # ImdbPie returns the year as string
     start_year = str(start_year)
-    title = title.lower()
+    normalized = normalize_title(title)
+    candidates = set()
+    matches = set()
+    for candidate in imdb_api.search_for_series(title):
+        if candidate['year'] != start_year:
+            continue
+        candidates.add(candidate['imdb_id'])
+        if normalize_title(candidate['title']) == normalized:
+            matches.add(candidate['imdb_id'])
 
-    for candidate in titles:
-        # Only return matches by year
-        if candidate['title'].lower() == title and candidate['year'] == start_year:
-            return candidate['imdb_id']
+    if matches:
+        return matches.pop() if len(matches) == 1 else None
+
+    # IMDb may display a translated title. Check aliases only if exactly one
+    # series matches the start year. With multiple candidates, pop() would
+    # pick an arbitrary ID, and confirming a unique match would require
+    # fetching aliases for every candidate.
+    if len(candidates) != 1:
+        return
+    imdb_id = candidates.pop()
+    try:
+        if any(normalize_title(name) == normalized for name in imdb_api.iter_title_names(imdb_id)):
+            return imdb_id
+    except LookupError:
+        # A stale suggestion may refer to a removed or redirected title.
+        return
 
 
 def get_title_without_year(title, title_year):
