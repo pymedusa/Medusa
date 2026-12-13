@@ -21,6 +21,7 @@ def database(monkeypatch):
 
     database = object.__new__(db.DBConnection)
     database.filename = 'conditional-batch-{0}'.format(id(connection))
+    database._db_key = database.filename
     database.row_type = 'dict'
     database.connection = connection
     monkeypatch.setitem(db.db_locks, database.filename, threading.Lock())

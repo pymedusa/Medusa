@@ -111,6 +111,7 @@ class MainSanityCheck(db.DBSanityCheck):
         sql_results = self.connection.select(
             'SELECT episode_id, showid, tv_shows.indexer_id FROM tv_episodes'
             ' LEFT JOIN tv_shows ON tv_episodes.showid=tv_shows.indexer_id'
+            ' AND tv_episodes.indexer=tv_shows.indexer'
             ' WHERE tv_shows.indexer_id IS NULL;')
 
         for cur_orphan in sql_results:
@@ -1037,3 +1038,106 @@ class AddSearchTemplates(AddHistoryFDHFields):
             self.addColumn('tv_shows', 'templates', 'NUMERIC', 0)
 
         self.inc_minor_version()
+
+
+class AddSeriesLookupIndexes(AddSearchTemplates):
+    """Index episode identity, pagination, and file relationships without dropping rows."""
+
+    def test(self):
+        """Test if the version is at least 44.20."""
+        return self.connection.version >= (44, 20)
+
+    def execute(self):
+        """Back up and migrate the schema in one transaction."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        # Nonunique indexes intentionally preserve existing duplicate records.
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_episode_identity ON tv_episodes (indexer, showid, season, episode)'],
+            ['CREATE INDEX IF NOT EXISTS idx_episode_file ON tv_episodes (indexer, showid, season, location, episode)'],
+            ['CREATE INDEX IF NOT EXISTS idx_episode_airdate ON tv_episodes (indexer, showid, airdate, season, episode)'],
+            ['CREATE INDEX IF NOT EXISTS idx_series_identity ON tv_shows (indexer, indexer_id)'],
+            ['CREATE INDEX IF NOT EXISTS idx_xem_refresh_identity ON xem_refresh (indexer, indexer_id)'],
+            ['UPDATE db_version SET db_minor_version = 20'],
+        ])
+
+
+class IncludeIndexerInSceneNumbering(AddSeriesLookupIndexes):
+    """Keep scene overrides for equal series IDs on different indexers independent."""
+
+    def test(self):
+        """Test if the version is at least 44.21."""
+        return self.connection.version >= (44, 21)
+
+    def execute(self):
+        """Back up and migrate the schema in one transaction."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        # Keep nullable absolute-only records intact; introducing NOT NULL or
+        # deduplicating them here could silently discard existing overrides.
+        columns = ('indexer, indexer_id, season, episode, scene_season, '
+                   'scene_episode, absolute_number, scene_absolute_number')
+        self.connection.mass_action([
+            ['ALTER TABLE scene_numbering RENAME TO scene_numbering_before_indexer_key'],
+            ['CREATE TABLE scene_numbering (indexer TEXT, indexer_id INTEGER, season INTEGER, episode INTEGER, '
+             'scene_season INTEGER, scene_episode INTEGER, absolute_number NUMERIC, scene_absolute_number NUMERIC, '
+             'PRIMARY KEY(indexer, indexer_id, season, episode))'],
+            ['INSERT INTO scene_numbering (' + columns + ') SELECT ' + columns
+             + ' FROM scene_numbering_before_indexer_key ORDER BY rowid'],
+            ['DROP TABLE scene_numbering_before_indexer_key'],
+            ['CREATE INDEX idx_scene_absolute ON scene_numbering (indexer, indexer_id, absolute_number)'],
+            ['UPDATE db_version SET db_minor_version = 21'],
+        ])
+
+
+class AddHistoryAndSceneProjectionIndexes(IncludeIndexerInSceneNumbering):
+    """Index history pages/lookups and only episodes containing scene mappings."""
+
+    def test(self):
+        """Test if the version is at least 44.22."""
+        return self.connection.version >= (44, 22)
+
+    def execute(self):
+        """Back up and add nonunique indexes in one transaction."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_history_date ON history (date DESC)'],
+            ['CREATE INDEX IF NOT EXISTS idx_history_episode ON history (indexer_id, showid, season, episode, date DESC)'],
+            ['CREATE INDEX IF NOT EXISTS idx_history_info_hash ON history (info_hash)'],
+            ['CREATE INDEX IF NOT EXISTS idx_episode_scene_mapping '
+             'ON tv_episodes (indexer, showid, season, episode, scene_season, scene_episode) '
+             'WHERE (scene_season or scene_episode) != 0'],
+            ['UPDATE db_version SET db_minor_version = 22'],
+        ])
+
+
+class AddSearchTemplateLookupIndexes(AddHistoryAndSceneProjectionIndexes):
+    """Limit template generation and alias lookups to the current show."""
+
+    def test(self):
+        """Test if the version is at least 44.23."""
+        return self.connection.version >= (44, 23)
+
+    def execute(self):
+        """Preserve existing templates and aliases while indexing their identity."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_search_template_identity ON search_templates (indexer, series_id)'],
+            ['CREATE INDEX IF NOT EXISTS idx_scene_exception_identity ON scene_exceptions (indexer, series_id, title)'],
+            ['UPDATE db_version SET db_minor_version = 23'],
+        ])
+
+
+class AddScheduleDateIndex(AddSearchTemplateLookupIndexes):
+    """Seek global schedule windows without scanning every show's episodes."""
+
+    def test(self):
+        """Test if the version is at least 44.24."""
+        return self.connection.version >= (44, 24)
+
+    def execute(self):
+        """Preserve episode rows and atomically index non-special air dates."""
+        utils.backup_database(self.connection.path, self.connection.version)
+        self.connection.mass_action([
+            ['CREATE INDEX IF NOT EXISTS idx_schedule_airdate '
+             'ON tv_episodes (airdate, indexer, showid) WHERE season != 0'],
+            ['UPDATE db_version SET db_minor_version = 24'],
+        ])
