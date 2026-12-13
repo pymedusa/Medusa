@@ -322,6 +322,34 @@ def copy_file(src_file, dest_file):
             pass
 
 
+def copy_for_move(src_file, dest_file):
+    """Copy a file for a cross-device move, keeping its timestamps when possible.
+
+    A failed data copy propagates, so the move stops and keeps the source. Some
+    network filesystems refuse to set timestamps or permissions on a fully
+    copied file; that refusal must not fail the move. Any other metadata error,
+    such as a destination that vanished or an I/O error, still propagates.
+
+    :param src_file: Path of source file
+    :type src_file: str
+    :param dest_file: Path of destination file
+    :type dest_file: str
+    """
+    shutil.copyfile(src_file, dest_file)
+    try:
+        shutil.copystat(src_file, dest_file)
+    except OSError as error:
+        if error.errno not in (errno.EPERM, errno.EACCES, errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise
+        log.debug('Unable to copy file metadata from "{source}" to "{destination}": {error!r}',
+                  {'source': src_file, 'destination': dest_file, 'error': error})
+        try:
+            shutil.copymode(src_file, dest_file)
+        except OSError:
+            pass
+    return dest_file
+
+
 def move_file(src_file, dest_file):
     """Move a file from source to destination.
 
@@ -332,7 +360,7 @@ def move_file(src_file, dest_file):
     """
     # shutil.move already copies across filesystems and only removes the source
     # after that copy succeeds. Propagate failures without retrying or unlinking.
-    shutil.move(src_file, dest_file)
+    shutil.move(src_file, dest_file, copy_function=copy_for_move)
     fix_set_group_id(dest_file)
 
 
