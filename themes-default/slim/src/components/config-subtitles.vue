@@ -144,8 +144,20 @@
                                     </div>
                                     <config-textbox type="password" v-model="subtitles.providerLogins.addic7ed.pass" label="Addic7ed Password" id="addic7ed_password" />
 
-                                    <config-textbox v-model="subtitles.providerLogins.opensubtitles.user" label="Opensubtitles User Name" id="opensubtitles_username" />
-                                    <config-textbox type="password" v-model="subtitles.providerLogins.opensubtitles.pass" label="Opensubtitles Password" id="opensubtitles_password" />
+                                    <p>
+                                        To use OpenSubtitles.com, enable <strong>opensubtitlescom</strong> in the provider list and enter your
+                                        <app-link href="https://www.opensubtitles.com">OpenSubtitles.com</app-link> account details below.
+                                        Disable the legacy <strong>opensubtitles</strong> and <strong>opensubtitlesvip</strong> providers when switching.
+                                        OpenSubtitles.org credentials are kept separately.
+                                    </p>
+                                    <config-textbox v-model="subtitles.providerLogins.opensubtitlescom.user" label="OpenSubtitles.com User Name" id="opensubtitlescom_username" />
+                                    <config-textbox type="password" v-model="subtitles.providerLogins.opensubtitlescom.pass" label="OpenSubtitles.com Password" id="opensubtitlescom_password" />
+                                    <config-textbox type="password" v-model="subtitles.providerLogins.opensubtitlescom.apiKey" label="OpenSubtitles.com API Key (optional)" id="opensubtitlescom_apikey">
+                                        <p>Leave blank to use the bundled provider key, or enter your own OpenSubtitles.com API key.</p>
+                                    </config-textbox>
+
+                                    <config-textbox v-model="subtitles.providerLogins.opensubtitles.user" label="OpenSubtitles.org User Name (legacy)" id="opensubtitles_username" />
+                                    <config-textbox type="password" v-model="subtitles.providerLogins.opensubtitles.pass" label="OpenSubtitles.org Password (legacy)" id="opensubtitles_password" />
 
                                     <config-textbox v-model="subtitles.providerLogins.legendastv.user" label="Legendastv User Name" id="legandas_username" />
                                     <config-textbox type="password" v-model="subtitles.providerLogins.legendastv.pass" label="Legendastv Password" id="legandas_password" />

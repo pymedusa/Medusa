@@ -968,7 +968,11 @@ def config_subtitles():
         'providerLogins': {
             'addic7ed': {'user': app.ADDIC7ED_USER, 'pass': app.ADDIC7ED_PASS},
             'legendastv': {'user': app.LEGENDASTV_USER, 'pass': app.LEGENDASTV_PASS},
-            'opensubtitles': {'user': app.OPENSUBTITLES_USER, 'pass': app.OPENSUBTITLES_PASS}
+            'opensubtitles': {'user': app.OPENSUBTITLES_USER, 'pass': app.OPENSUBTITLES_PASS},
+            'opensubtitlescom': {
+                'user': app.OPENSUBTITLESCOM_USER, 'pass': app.OPENSUBTITLESCOM_PASS,
+                'apiKey': app.OPENSUBTITLESCOM_APIKEY,
+            }
         }
     }
 

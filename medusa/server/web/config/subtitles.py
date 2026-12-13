@@ -37,7 +37,8 @@ class ConfigSubtitles(Config):
                       service_order=None, subtitles_history=None, subtitles_finder_frequency=None, subtitles_erase_cache=None,
                       subtitles_multi=None, embedded_subtitles_all=None, subtitles_extra_scripts=None, subtitles_pre_scripts=None, subtitles_hearing_impaired=None,
                       addic7ed_user=None, addic7ed_pass=None, legendastv_user=None, legendastv_pass=None, opensubtitles_user=None, opensubtitles_pass=None,
-                      subtitles_keep_only_wanted=None, embedded_subtitles_unknown_lang=None, subtitles_stop_at_first=None):
+                      subtitles_keep_only_wanted=None, embedded_subtitles_unknown_lang=None, subtitles_stop_at_first=None,
+                      opensubtitlescom_user=None, opensubtitlescom_pass=None, opensubtitlescom_apikey=None):
         """
         Save Subtitle Search related settings
         """
@@ -81,10 +82,18 @@ class ConfigSubtitles(Config):
         app.LEGENDASTV_PASS = legendastv_pass or ''
         app.OPENSUBTITLES_USER = opensubtitles_user or ''
         app.OPENSUBTITLES_PASS = opensubtitles_pass or ''
+        rest_settings = {
+            'OPENSUBTITLESCOM_USER': opensubtitlescom_user,
+            'OPENSUBTITLESCOM_PASS': opensubtitlescom_pass,
+            'OPENSUBTITLESCOM_APIKEY': opensubtitlescom_apikey,
+        }
+        for setting, value in rest_settings.items():
+            if value is not None:
+                setattr(app, setting, value)
 
         app.instance.save_config()
         # Reset provider pool so next time we use the newest settings
-        subtitles.get_provider_pool.invalidate()
+        subtitles.reset_provider_pool(reset_opensubtitles_token=any(value is not None for value in rest_settings.values()))
 
         if results:
             for x in results:

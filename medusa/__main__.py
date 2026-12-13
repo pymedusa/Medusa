@@ -1007,6 +1007,11 @@ class Application(object):
             app.OPENSUBTITLES_USER = check_setting_str(app.CFG, 'Subtitles', 'opensubtitles_username', '', censor_log='normal')
             app.OPENSUBTITLES_PASS = check_setting_str(app.CFG, 'Subtitles', 'opensubtitles_password', '', censor_log='low')
 
+            app.OPENSUBTITLESCOM_USER = check_setting_str(app.CFG, 'Subtitles', 'opensubtitlescom_username', '', censor_log='normal')
+            app.OPENSUBTITLESCOM_PASS = check_setting_str(app.CFG, 'Subtitles', 'opensubtitlescom_password', '', censor_log='low')
+            app.OPENSUBTITLESCOM_APIKEY = check_setting_str(
+                app.CFG, 'Subtitles', 'opensubtitlescom_apikey', '', censor_log='low', encrypted=True)
+
             app.USE_DOWNLOAD_HANDLER = bool(check_setting_int(app.CFG, 'DownloadHandler', 'use_download_handling', 0))
             app.TORRENT_SEED_RATIO = float(check_setting_float(app.CFG, 'DownloadHandler', 'torrent_seed_ratio', 1.0))
             app.TORRENT_SEED_ACTION = check_setting_str(
@@ -2176,6 +2181,10 @@ class Application(object):
 
         new_config['Subtitles']['opensubtitles_username'] = app.OPENSUBTITLES_USER
         new_config['Subtitles']['opensubtitles_password'] = helpers.encrypt(app.OPENSUBTITLES_PASS, app.ENCRYPTION_VERSION)
+
+        new_config['Subtitles']['opensubtitlescom_username'] = app.OPENSUBTITLESCOM_USER
+        new_config['Subtitles']['opensubtitlescom_password'] = helpers.encrypt(app.OPENSUBTITLESCOM_PASS, app.ENCRYPTION_VERSION)
+        new_config['Subtitles']['opensubtitlescom_apikey'] = helpers.encrypt(app.OPENSUBTITLESCOM_APIKEY, app.ENCRYPTION_VERSION)
 
         new_config['DownloadHandler'] = {}
         new_config['DownloadHandler']['use_download_handling'] = int(app.USE_DOWNLOAD_HANDLER)
