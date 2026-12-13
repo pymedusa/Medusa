@@ -48,5 +48,10 @@ jobs:
     - name: Test build
       working-directory: ./themes-default/slim
       run: yarn test
+    - name: Test browser layouts
+      working-directory: ./themes-default/slim
+      run: |
+        yarn playwright install --with-deps chromium
+        yarn test:layout
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

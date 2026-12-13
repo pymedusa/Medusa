@@ -1469,8 +1469,10 @@ td.col-footer {
     line-height: 40px;
 }
 
-.subtitles > div {
-    float: left;
+.subtitles {
+    flex-wrap: wrap;
+    max-width: 150px;
+    margin: 0 auto;
 }
 
 .subtitles > div:not(:last-child) {
