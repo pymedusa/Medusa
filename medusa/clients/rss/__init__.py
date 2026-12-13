@@ -130,10 +130,14 @@ def _read_existing_xml(file_path):
         return root
 
     try:
-        with open(file_path, 'r') as f:
+        with open(file_path, 'r', encoding='utf-8') as f:
             xml_string = f.read()
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         log.error(u'Error reading RSS file at {0}: {1}', file_path, ex(e))
+        return None
+    if not xml_string.strip():
+        return _make_empty_xml()
+
     try:
         root = ElemTree.fromstring(xml_string)
         return root
@@ -168,7 +172,7 @@ def _write_xml(root_element, file_path):
     try:
         xml_string = ElemTree.tostring(root_element, encoding='unicode')
         xml_string = xml_string.replace('\n', '')
-        with open(file_path, 'w') as f:
+        with open(file_path, 'w', encoding='utf-8') as f:
             f.write(xml_string)
         return True
     except OSError as e:
