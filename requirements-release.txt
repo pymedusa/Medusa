@@ -1,3 +1,0 @@
-# Additional verification dependency for installations from GitHub release packages.
--r requirements.txt
-sigstore==4.3.0

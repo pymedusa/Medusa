@@ -19,7 +19,7 @@ def start_and_check(root):
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
-    with subprocess.Popen([sys.executable, 'start.py', '--nolaunch', '--port', str(port)], cwd=root) as server:
+    with subprocess.Popen([sys.executable, '-EsS', 'start.py', '--nolaunch', '--port', str(port)], cwd=root) as server:
         try:
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline and server.poll() is None:
@@ -50,14 +50,14 @@ def smoke(archives, work):
     with zipfile.ZipFile(zip_path) as archive:
         archive.extractall(work)
     root = work / 'medusa'
-    subprocess.run([sys.executable, '-m', 'pip', 'install', '-r', 'requirements-release.txt'], cwd=root, check=True)
-    subprocess.run([sys.executable, '-I', 'medusa/updater/release_requirements.py', '.'], cwd=root, check=True)
-    subprocess.run([sys.executable, '-I', '-m', 'sigstore', 'verify', 'github', '--help'], cwd=root, check=True)
-
     # Import the installed updater, never the workflow checkout.
     sys.path.insert(0, str(root))
     from medusa.updater.release_package import extract_package, file_digest, install_package, read_manifest
 
+    from medusa.updater.release_verifier import extract_verifier
+
+    verifier = extract_verifier(root, work)
+    subprocess.run([str(verifier), 'attestation', 'verify', '--help'], check=True)
     source, target = extract_package(tar_path, work / 'staged')
     assert read_manifest(root / 'release.json') == target
     assert all(file_digest(root / name) == digest for name, digest in target['files'].items())
@@ -71,6 +71,9 @@ def smoke(archives, work):
     obsolete = root / '000-obsolete.txt'
     obsolete.write_bytes(b'previous release')
     old['files'][obsolete.name] = file_digest(obsolete)
+    launcher = root / 'start.py'
+    launcher.write_bytes(launcher.read_bytes() + b'\n# prior build\n')
+    old['files']['start.py'] = file_digest(launcher)
     old['version'] = 'preview-previous'
     (root / 'release.json').write_text(json.dumps(old))
     replace = os.replace

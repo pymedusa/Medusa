@@ -28,7 +28,7 @@ class PackageReleaseTests(unittest.TestCase):
         self.write('medusa/common.py', "VERSION = '1.2.3'\n")
         self.write('pyproject.toml', 'requires-python = ">=3.10"\n')
         self.write('medusa/databases/main_db.py', 'MIN_DB_VERSION = 40\nMAX_DB_VERSION = 44\n')
-        for name in ('start.py', 'SickBeard.py', 'requirements.txt', 'requirements-release.txt', 'COPYING.txt',
+        for name in ('start.py', 'SickBeard.py', 'COPYING.txt',
                      'medusa/__main__.py', 'ext/requests/__init__.py', 'lib/example.py'):
             self.write(name, 'committed source\n')
         self.write('themes-default/slim/package.json', json.dumps({
@@ -43,10 +43,20 @@ class PackageReleaseTests(unittest.TestCase):
                          'assets/js/vendors~date-fns.js', 'assets/js/medusa-runtime.js',
                          'assets/fonts/example.woff2'):
                 self.write(name, 'fresh build', root=self.built / theme)
+        digest = hashlib.sha256(b'verifier').hexdigest()
+        self.write('medusa/updater/gh-checksums.txt', digest + '  test.zip\n')
         self.git('init', '--quiet')
         self.git('add', '.')
         self.git('-c', 'user.name=Packaging test', '-c', 'user.email=test@example.invalid',
                  '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Fixture')
+
+        self.write('dist/verifiers/test.zip', 'verifier')
+
+    def test_verifier_checksum_mismatch_rejects_build(self):
+        self.write('dist/verifiers/test.zip', 'unexpected')
+        with self.assertRaisesRegex(ValueError, 'Incorrect verifier checksum'):
+            self.package()
+        self.assertFalse(list(self.output.iterdir()))
 
     def write(self, name, contents, root=None):
         path = (root or self.source) / name
@@ -73,6 +83,7 @@ class PackageReleaseTests(unittest.TestCase):
         self.assertEqual({name.split('/')[0] for name in tar_files}, {'medusa'})
         prefix = 'medusa/'
         self.assertEqual(tar_files[prefix + 'start.py'], b'committed source\n')
+        self.assertEqual(tar_files[prefix + 'lib/verification/test.zip'], b'verifier')
         self.assertEqual(tar_files[prefix + 'lib/example.py'], b'committed source\n')
         for theme in ('dark', 'light'):
             self.assertEqual(tar_files[prefix + 'themes/' + theme + '/assets/js/app.js'], b'fresh build')

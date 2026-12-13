@@ -17,6 +17,7 @@ from urllib.parse import quote
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.updater.release_package import extract_package, install_package, read_manifest, release_channel
+from medusa.updater.release_verifier import extract_verifier, verifier_archive
 from medusa.updater.update_manager import UpdateManager
 
 from packaging.specifiers import SpecifierSet
@@ -147,9 +148,7 @@ class ReleaseUpdateManager(UpdateManager):
             read_manifest(self.root / 'release.json')
             if (self.root / '.git').exists() or list(self.root.glob('.medusa-update-*')):
                 raise ValueError('Git checkout or unfinished update found; inspect the installation before updating')
-            result = subprocess.run([sys.executable, '-I', '-c', 'import sigstore'], capture_output=True, timeout=30)
-            if result.returncode:
-                raise ValueError('Install requirements-release.txt in the Python environment running Medusa before updating')
+            verifier_archive(self.root)
             return True
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             log.warning('Release update unavailable: {0}', error)
@@ -173,12 +172,9 @@ class ReleaseUpdateManager(UpdateManager):
     def _verify(self, archive, bundle):
         tag = self.release['tag_name']
         ref = 'refs/tags/' + tag if self.branch == 'stable' else 'refs/heads/develop'
-        # Isolate the verifier from Medusa's vendored Python modules and SSL patches.
-        command = [sys.executable, '-I', '-m', 'sigstore', 'verify', 'github',
+        command = [str(extract_verifier(self.root, archive.parent)), 'attestation', 'verify', str(archive),
                    '--cert-identity', 'https://github.com/{0}/{1}@{2}'.format(REPOSITORY, WORKFLOW, ref),
-                   '--repository', REPOSITORY, '--ref', ref,
-                   '--trigger', 'push' if self.branch == 'stable' else 'workflow_dispatch',
-                   '--bundle', str(bundle), str(archive)]
+                   '--repo', REPOSITORY, '--source-ref', ref, '--bundle', str(bundle), '--format', 'json']
         commit = None
         if self.branch == 'nightly':
             # Resolve the dated tag instead of trusting target_commitish, which
@@ -190,14 +186,20 @@ class ReleaseUpdateManager(UpdateManager):
                 commit = response.json()['sha']
             if not isinstance(commit, str) or not re.fullmatch(r'[a-f0-9]{40}', commit):
                 raise ValueError('Invalid nightly source commit')
-            command.extend(['--sha', commit])
-        environment = {key: value for key, value in os.environ.items() if not key.startswith('SIGSTORE_')}
-        environment.setdefault('SSL_CERT_FILE', app.SSL_CA_BUNDLE or requests.certs.where())
+            command.extend(['--source-digest', commit])
+        # Never use a user's CLI configuration, credentials or executable.
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.upper().startswith(('GH_', 'GITHUB_', 'SIGSTORE_'))}
+        environment.update(GH_CONFIG_DIR=str(archive.parent), GH_NO_UPDATE_NOTIFIER='1', GH_PROMPT_DISABLED='1')
         if app.SSL_CA_BUNDLE:
-            environment['REQUESTS_CA_BUNDLE'] = app.SSL_CA_BUNDLE
+            environment['SSL_CERT_FILE'] = app.SSL_CA_BUNDLE
         result = subprocess.run(command, capture_output=True, timeout=180, env=environment)
         if result.returncode:
             raise ValueError('GitHub artifact attestation verification failed; no application files were changed')
+        verified = json.loads(result.stdout)
+        expected = 'push' if self.branch == 'stable' else 'workflow_dispatch'
+        if len(verified) != 1 or verified[0]['verificationResult']['signature']['certificate']['buildTrigger'] != expected:
+            raise ValueError('Unexpected release workflow trigger')
         return commit
 
     def prepare(self):
@@ -230,10 +232,7 @@ class ReleaseUpdateManager(UpdateManager):
                 raise ValueError('Refusing a release downgrade')
             if Version('.'.join(map(str, sys.version_info[:3]))) not in SpecifierSet(manifest['requires_python']):
                 raise ValueError('The new release requires Python {0}'.format(manifest['requires_python']))
-            checker = Path(__file__).with_name('release_requirements.py')
-            result = subprocess.run([sys.executable, '-I', str(checker), str(source)], capture_output=True, timeout=60)
-            if result.returncode:
-                raise ValueError('Install the target release requirements-release.txt in a compatible environment before updating')
+            verifier_archive(source)
             self.prepared = (source, manifest)
             return self.prepared
         except BaseException:

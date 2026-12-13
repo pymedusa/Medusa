@@ -121,6 +121,7 @@ def install_package(source, destination, old_manifest, new_manifest, protected=(
     paths = sorted(old_files | new_files, key=lambda name: (name == 'release.json', name))
     reserved = {'.git', '.venv', 'venv', 'data', 'logs', 'cache', 'restore', 'backup', 'backups'}
     protected = [Path(path).absolute() for path in protected]
+    replacements = []
     for name in paths:
         path = safe_path(name)
         if path.parts[0].lower() in reserved or path.parts[0].startswith('.medusa-update-'):
@@ -133,11 +134,19 @@ def install_package(source, destination, old_manifest, new_manifest, protected=(
         if target.exists() and (name not in old_files or not target.is_file()):
             raise ValueError('Release would overwrite an unowned path: {0}'.format(name))
 
+        # A loaded Windows DLL can be renamed but cannot be deleted. Do not
+        # move identical files into rollback storage, even on a retry.
+        if target.is_file() and name in new_manifest['files'] and file_digest(target) == new_manifest['files'][name]:
+            continue
+        if os.name == 'nt' and target.is_file() and target.suffix.lower() == '.dll':
+            raise ValueError('Replace changed DLLs with Medusa stopped: {0}'.format(name))
+        replacements.append(name)
+
     backup = Path(tempfile.mkdtemp(prefix='.medusa-update-', dir=str(destination)))
     (backup / 'journal.json').write_text(json.dumps({'old_files': sorted(old_files), 'new_files': sorted(new_files)}), encoding='utf-8')
     changed = []
     try:
-        for name in paths:
+        for name in replacements:
             target = destination / name
             saved = backup / 'files' / name
             existed = target.is_file()

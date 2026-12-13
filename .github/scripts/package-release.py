@@ -81,9 +81,22 @@ def package(source, themes, output, version, release=False, channel='stable'):
             shutil.copytree(frontend / 'static/images', destination / 'assets/img')
             require_file(destination / 'assets/img/ico/favicon.ico')
 
-        for required in ('start.py', 'SickBeard.py', 'requirements.txt', 'requirements-release.txt', 'COPYING.txt',
+        for required in ('start.py', 'SickBeard.py', 'COPYING.txt',
                          'medusa/__main__.py', 'ext/requests/__init__.py'):
             require_file(root / required)
+        pins = (root / 'medusa/updater/gh-checksums.txt').read_text(encoding='ascii').splitlines()
+        if not pins:
+            raise ValueError('Missing update verifier checksums')
+        verification = root / 'lib/verification'
+        verification.mkdir()
+        for line in pins:
+            digest, filename = line.split()
+            if Path(filename).name != filename:
+                raise ValueError('Invalid verifier filename')
+            target = verification / filename
+            shutil.copyfile(source / 'dist/verifiers' / filename, target)
+            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                raise ValueError('Incorrect verifier checksum: {0}'.format(filename))
         project = (root / 'pyproject.toml').read_text(encoding='utf-8')
         requires_python = re.search(r'^requires-python = "([^"]+)"', project, re.MULTILINE).group(1)
         database = (root / 'medusa/databases/main_db.py').read_text(encoding='utf-8')
