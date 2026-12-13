@@ -1309,6 +1309,9 @@ class PostProcessor(object):
         notifiers.plex_notifier.update_library(ep_obj)
         # do the library update for EMBY
         notifiers.emby_notifier.update_library(ep_obj.series)
+        # Jellyfin scans also discover series not already present in its library.
+        if not sql_l or (results and all(result is not None for result in results)):
+            notifiers.jellyfin_notifier.update_library()
         # do the library update for NMJ
         # nmj_notifier kicks off its library update when the notify_download is issued (inside notifiers)
         # do the library update for Synology Indexer

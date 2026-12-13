@@ -5,6 +5,7 @@ import email from './email';
 import emby from './emby';
 import freemobile from './freemobile';
 import growl from './growl';
+import jellyfin from './jellyfin';
 import kodi from './kodi';
 import libnotify from './libnotify';
 import nmj from './nmj';
@@ -44,6 +45,7 @@ const modules = {
     emby,
     freemobile,
     growl,
+    jellyfin,
     kodi,
     libnotify,
     nmj,
