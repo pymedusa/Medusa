@@ -48,6 +48,20 @@ class InternalHandler(BaseRequestHandler):
     #: allowed HTTP methods
     allowed_methods = ('GET', 'POST')
 
+    def resource_test_brrr(self):
+        """Send a test notification using settings submitted in the request body."""
+        from medusa import notifiers
+
+        if self.request.method != 'POST':
+            return self._bad_request('Use POST to test brrr notifications')
+        try:
+            data = json_decode(self.request.body)
+        except ValueError:
+            return self._bad_request('Invalid notification settings')
+        if not isinstance(data, dict) or not isinstance(data.get('key'), str):
+            return self._bad_request('A webhook URL or key is required')
+        return self._ok({'success': notifiers.brrr_notifier.test_notify(data['key'])})
+
     def get(self, resource, path_param=None):
         """Query internal data.
 

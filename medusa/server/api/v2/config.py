@@ -415,6 +415,12 @@ class ConfigHandler(BaseRequestHandler):
         'notifiers.pushbullet.notifyOnDownload': BooleanField(app, 'PUSHBULLET_NOTIFY_ONDOWNLOAD'),
         'notifiers.pushbullet.notifyOnSubtitleDownload': BooleanField(app, 'PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD'),
 
+        'notifiers.brrr.enabled': BooleanField(app, 'USE_BRRR'),
+        'notifiers.brrr.key': StringField(app, 'BRRR_KEY'),
+        'notifiers.brrr.notifyOnSnatch': BooleanField(app, 'BRRR_NOTIFY_ONSNATCH'),
+        'notifiers.brrr.notifyOnDownload': BooleanField(app, 'BRRR_NOTIFY_ONDOWNLOAD'),
+        'notifiers.brrr.notifyOnSubtitleDownload': BooleanField(app, 'BRRR_NOTIFY_ONSUBTITLEDOWNLOAD'),
+
         'notifiers.join.enabled': BooleanField(app, 'USE_JOIN'),
         'notifiers.join.api': StringField(app, 'JOIN_API'),
         'notifiers.join.device': StringField(app, 'JOIN_DEVICE'),
@@ -1051,6 +1057,13 @@ class DataGenerator(object):
         section_data['pushbullet']['notifyOnSubtitleDownload'] = bool(app.PUSHBULLET_NOTIFY_ONSUBTITLEDOWNLOAD)
         section_data['pushbullet']['api'] = app.PUSHBULLET_API
         section_data['pushbullet']['device'] = app.PUSHBULLET_DEVICE
+
+        section_data['brrr'] = {}
+        section_data['brrr']['enabled'] = bool(app.USE_BRRR)
+        section_data['brrr']['notifyOnSnatch'] = bool(app.BRRR_NOTIFY_ONSNATCH)
+        section_data['brrr']['notifyOnDownload'] = bool(app.BRRR_NOTIFY_ONDOWNLOAD)
+        section_data['brrr']['notifyOnSubtitleDownload'] = bool(app.BRRR_NOTIFY_ONSUBTITLEDOWNLOAD)
+        section_data['brrr']['key'] = app.BRRR_KEY
 
         section_data['join'] = {}
         section_data['join']['enabled'] = bool(app.USE_JOIN)
