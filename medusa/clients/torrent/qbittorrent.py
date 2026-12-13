@@ -54,6 +54,9 @@ class QBittorrentAPI(GenericClient):
 
     def _get_auth(self):
         """Authenticate with the client using the most recent API version available for use."""
+        self.auth = None
+        self.api = None
+        self.message = None
         try:
             auth = self._get_auth_v2()
             version = 2
@@ -73,12 +76,19 @@ class QBittorrentAPI(GenericClient):
                 if not response or not response.text:
                     raise ValueError('Response from client is empty. [Status: {0}]'.format(response.status_code))
                 # Make sure version is using the (major, minor, release) format
-                version = tuple(map(int, response.text.split('.')))
+                parts = response.text.strip().split('.')
+                if not 1 <= len(parts) <= 3 or not all(part.isdigit() for part in parts):
+                    raise ValueError('Response from client is not a valid API version.')
+                version = tuple(map(int, parts))
                 # Fill up with zeros to get the correct format. e.g: (2, 3) => (2, 3, 0)
                 self.api = version + (0,) * (3 - len(version))
-            except (AttributeError, ValueError) as error:
+            except (RequestException, AttributeError, ValueError) as error:
+                self.auth = None
+                self.message = ('Unable to detect the qBittorrent API version. Check the Web UI address '
+                                'and connection, then try again.')
                 log.error('{name}: Unable to get API version. Error: {error!r}',
                           {'name': self.name, 'error': error})
+                return None
         elif version == 1:
             try:
                 self.url = urljoin(self.host, 'version/api')
@@ -166,6 +176,11 @@ class QBittorrentAPI(GenericClient):
 
     def _add_torrent_uri(self, result):
 
+        if not self.api:
+            log.warning('{name}: Cannot add torrent without a detected API version. Check the client connection.',
+                        {'name': self.name})
+            return False
+
         command = 'api/v2/torrents/add' if self.api >= (2, 0, 0) else 'command/download'
         self.url = urljoin(self.host, command)
         data = {
@@ -183,6 +198,11 @@ class QBittorrentAPI(GenericClient):
         return self._request(method='post', data=data, cookies=self.session.cookies)
 
     def _add_torrent_file(self, result):
+
+        if not self.api:
+            log.warning('{name}: Cannot add torrent without a detected API version. Check the client connection.',
+                        {'name': self.name})
+            return False
 
         command = 'api/v2/torrents/add' if self.api >= (2, 0, 0) else 'command/upload'
         self.url = urljoin(self.host, command)
