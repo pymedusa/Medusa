@@ -332,7 +332,7 @@ class MedusaApp(object):
         self.DEFAULT_CLIENT_PATH = None
         self.UNPACK = False
         self.SKIP_REMOVED_FILES = False
-        self.ALLOWED_EXTENSIONS = ['srt', 'nfo', 'sub', 'idx']
+        self.ALLOWED_EXTENSIONS = ['srt', 'nfo', 'sub', 'idx', 'ass', 'ssa', 'pgs']
 
         self.FFMPEG_CHECK_STREAMS = False
         self.FFMPEG_PATH = ''

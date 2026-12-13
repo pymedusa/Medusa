@@ -129,7 +129,7 @@ media_extensions = [
     'wmv',
     'wtv',
 ]
-subtitle_extensions = ['ass', 'idx', 'srt', 'ssa', 'sub', 'mpl', 'smi']
+subtitle_extensions = ['ass', 'idx', 'srt', 'ssa', 'sub', 'mpl', 'smi', 'pgs']
 timeFormat = '%A %I:%M %p'
 
 
