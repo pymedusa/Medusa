@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.updater.release_package import extract_package, install_package, read_manifest
+from medusa.updater.release_package import extract_package, install_package, read_manifest, release_channel
 from medusa.updater.update_manager import UpdateManager
 
 from packaging.specifiers import SpecifierSet
@@ -87,12 +87,6 @@ class ReleaseUpdateManager(UpdateManager):
         """Expose package channels independently of source branches."""
         return ['stable', 'nightly']
 
-    def _channel(self):
-        self.branch = {'master': 'stable', 'develop': 'nightly', 'latest': 'nightly'}.get(self.branch, self.branch)
-        if self.branch not in ('stable', 'nightly'):
-            raise ValueError('Unknown release channel: {0}'.format(self.branch))
-        return self.branch
-
     def _complete_release(self, release):
         tag = release.get('tag_name', '')
         if release.get('draft'):
@@ -116,7 +110,7 @@ class ReleaseUpdateManager(UpdateManager):
         self.close()
         self.release = None
         try:
-            channel = self._channel()
+            channel = self.branch = release_channel(self.branch)
             headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
             endpoint = 'releases/latest' if channel == 'stable' else 'releases?per_page=100'
             with self.session.get('https://api.github.com/repos/{0}/{1}'.format(REPOSITORY, endpoint), timeout=30, headers=headers) as response:
@@ -149,7 +143,7 @@ class ReleaseUpdateManager(UpdateManager):
         if CheckVersion.runs_in_docker():
             return False
         try:
-            self._channel()
+            self.branch = release_channel(self.branch)
             read_manifest(self.root / 'release.json')
             if (self.root / '.git').exists() or list(self.root.glob('.medusa-update-*')):
                 raise ValueError('Git checkout or unfinished update found; inspect the installation before updating')

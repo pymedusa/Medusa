@@ -188,6 +188,14 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertTrue(self.updater.need_update())
         self.assertEqual(self.updater.newest_version, '2.0.0')
 
+    def test_legacy_manifests_resolve_to_package_channels(self):
+        for previous, expected in [('master', 'stable'), ('develop', 'nightly')]:
+            self.old_manifest['channel'] = previous
+            (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
+            updater = CheckVersion().updater
+            self.assertEqual(updater.branch, expected)
+            self.assertEqual(updater.list_remote_branches(), ['stable', 'nightly'])
+
     def test_normal_update_retains_installed_channel_despite_saved_branch(self):
         for channel, saved in [('nightly', 'master'), ('stable', 'develop')]:
             with self.subTest(channel=channel):

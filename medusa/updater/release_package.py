@@ -14,6 +14,15 @@ MAX_UNPACKED_SIZE = 1024 * 1024 * 1024
 MAX_FILES = 50000
 
 
+def release_channel(value):
+    """Normalize legacy package and API names without changing Git branch selection."""
+    if value in ('stable', 'master'):
+        return 'stable'
+    if value in ('nightly', 'develop', 'latest'):
+        return 'nightly'
+    raise ValueError('Invalid release channel')
+
+
 def safe_path(name):
     """Require a portable relative filename, including on Windows."""
     if not isinstance(name, str) or not name or '\\' in name or ':' in name or any(ord(char) < 32 for char in name):
@@ -33,9 +42,9 @@ def read_manifest(path):
     if path.stat().st_size > 10 * 1024 * 1024:
         raise ValueError('Release manifest is too large')
     manifest = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(manifest, dict) or manifest.get('channel') not in ('stable', 'nightly', 'master', 'develop'):
+    if not isinstance(manifest, dict):
         raise ValueError('Invalid release channel')
-    manifest['channel'] = {'master': 'stable', 'develop': 'nightly'}.get(manifest['channel'], manifest['channel'])
+    manifest['channel'] = release_channel(manifest.get('channel'))
     if manifest.get('update_format') != 1 or not isinstance(manifest.get('files'), dict):
         raise ValueError('Unsupported release manifest; install a complete release package')
     if not isinstance(manifest.get('commit'), str) or not re.fullmatch(r'[a-f0-9]{40}', manifest['commit']):
