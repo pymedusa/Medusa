@@ -259,14 +259,20 @@ class UTorrentAPI(GenericClient):
         params = {'list': 1}
 
         try:
-            self._request(params=params)
+            if not self._request(params=params):
+                raise DownloadClientConnectionException('Unable to fetch the uTorrent torrent list.')
             json_response = self.response.json()
-        except RequestException as error:
+        except (RequestException, ValueError) as error:
             raise DownloadClientConnectionException(f'Error while fetching torrent. Error: {error}')
 
-        if json_response.get('torrents'):
-            return json_response['torrents']
-        return []
+        if not isinstance(json_response, dict) or not isinstance(json_response.get('torrents'), list):
+            raise DownloadClientConnectionException('Invalid torrent list returned by uTorrent.')
+
+        torrents = json_response['torrents']
+        if any(not isinstance(torrent, list) or not torrent or not isinstance(torrent[0], str)
+               for torrent in torrents):
+            raise DownloadClientConnectionException('Invalid torrent entry returned by uTorrent.')
+        return torrents
 
     def _torrent_properties(self, info_hash):
         """Get torrent properties.
@@ -351,6 +357,17 @@ class UTorrentAPI(GenericClient):
         if not torrent:
             return
 
+        if (len(torrent) < 8
+                or not all(isinstance(torrent[index], int) for index in (1, 4, 7))
+                or not isinstance(torrent[2], str) or not torrent[2]):
+            raise DownloadClientConnectionException('Invalid torrent status returned by uTorrent.')
+
+        # Shorter WebUI responses omit the download directory. Leave it empty so
+        # post-processing can use the configured download directory and resource name.
+        destination = torrent[26] if len(torrent) > 26 else None
+        if destination is not None and not isinstance(destination, str):
+            raise DownloadClientConnectionException('Invalid torrent destination returned by uTorrent.')
+
         client_status = ClientStatus()
         if torrent[1] & 1:
             client_status.set_status_string('Downloading')
@@ -375,7 +392,7 @@ class UTorrentAPI(GenericClient):
         client_status.progress = int(torrent[4] / 10)
 
         # Store destination
-        client_status.destination = torrent[26]
+        client_status.destination = destination or ''
 
         # Store resource
         client_status.resource = torrent[2]
