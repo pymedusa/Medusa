@@ -383,10 +383,12 @@ def config_system(monkeypatch):
         config_api.FfMpeg, 'get_ffprobe_version',
         Mock(side_effect=config_api.FfprobeBinaryException())
     )
+    monkeypatch.setattr(helpers, 'peak_memory_usage', lambda pretty=True: '600.00 MB')
 
     section_data = {}
     section_data['configLoaded'] = True
     section_data['memoryUsage'] = memory_usage_mock()
+    section_data['memoryPeak'] = '600.00 MB'
     section_data['schedulers'] = [{'key': scheduler[0], 'name': scheduler[1]} for scheduler in all_schedulers]
     section_data['showQueue'] = []
     section_data['postProcessQueue'] = []
