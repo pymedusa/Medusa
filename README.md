@@ -216,7 +216,7 @@ A systemd service template is available in [`runscripts/init.systemd`](runscript
 
 Release archives with prebuilt frontend assets and GitHub artifact attestations
 are documented in [Release packages](docs/release-packages.md), including
-verification instructions, in-place updates and stable/development channels.
+verification instructions, in-place updates and stable and nightly channels.
 
 ### Other platforms and community packages
 

@@ -7,7 +7,7 @@ license files from the same commit. It produces:
 - `medusa-vVERSION.tar.gz`
 - `medusa-vVERSION.zip`
 - `SHA256SUMS`
-- `attestation.jsonl` (published stable/develop builds)
+- `attestation.jsonl` (published stable and nightly builds)
 
 Both archives contain a single `medusa/` directory. Its `release.json`
 records the channel, package version, application version, full source commit,
@@ -23,7 +23,8 @@ required; Node and Yarn are not needed to run a package.
 2. Push a `vVERSION` tag pointing at that commit. The tag must match
    `medusa.common.VERSION`, for example `v1.0.28` for `1.0.28`.
 3. Wait for **Release packages** to finish. It rebuilds both themes from scratch,
-   creates the archives, generates GitHub artifact attestations and attaches all
+   tests both archives on Linux, macOS and Windows, generates and verifies
+   GitHub artifact attestations, and attaches all
    four files to a **draft** GitHub Release for that tag.
 4. Review the draft, verify and test the downloads, edit the release notes, mark
    it as a prerelease if appropriate, and publish it.
@@ -39,13 +40,16 @@ key or personal access token needs to be configured. Only the release job for
 version tags and nightly dispatches on `develop` has permission to attest and
 upload. PR and ordinary manual preview runs do not create attestations or releases.
 
-## Stable and development channels
+## Stable and nightly channels
 
-Packaged installations support `master` (stable) and `develop` (nightly), exposed
-through the existing branch selector in General settings. The API also accepts
-`stable` and `latest` as aliases. Stable follows GitHub's latest published,
-non-prerelease version. Development follows the newest complete development
-prerelease, so a new commit is an update even without an application version bump.
+Select **Stable** or **Nightly** in General settings under **Release channel**.
+Both choices work without GitHub credentials. The manifest and API use
+`stable` and `nightly`. For compatibility, the package updater accepts
+`master` for stable and `develop` or `latest` for nightly. Git installations
+continue to use actual branch names.
+
+Stable follows GitHub's latest published full release. Nightly follows the
+newest complete dated prerelease, even without an application version bump.
 
 At 02:17 UTC each day, the scheduler dispatches a packaging run on `develop`.
 It resolves the previous nightly tag to its full source commit and skips the
@@ -109,8 +113,8 @@ archive instead. Verification checks the archive digest and the signed build
 provenance, including the expected repository, workflow and tag. A Verified
 badge on a Git commit or tag does not verify a downloaded archive.
 
-For development builds, use `--source-ref refs/heads/develop` and
-`--source-digest FULL_COMMIT_SHA` with the development archive filename.
+For nightly builds, use `--source-ref refs/heads/develop` and
+`--source-digest FULL_COMMIT_SHA` with the nightly archive filename.
 
 `SHA256SUMS` is also attested. Checksums alone detect corruption; they do not
 establish who built a download. The attached `attestation.jsonl` preserves the
@@ -140,6 +144,16 @@ themes with the fresh build, and copies original static images without running
 optional native image optimizers. Untracked local configuration, dependencies
 and Git metadata are not included. Results are written to `dist/release/`.
 
+To run the same smoke test as CI, use a disposable Python 3.12 virtual
+environment and run `python .github/scripts/smoke-release.py dist/release`
+on a directory containing one archive pair. It installs dependencies from
+the ZIP, starts Medusa on loopback, checks the web page and its JavaScript,
+and simulates an older installation with an obsolete managed file. It then
+forces a replacement failure, checks the restored files, restarts, retries
+from the tarball and restarts again. It compares the configuration and database
+before and after each attempt. This tests the installer with a simulated
+previous version. Live signing and verification run only for release builds.
+
 ## Installation and updates
 
 Extract a verified archive into a new directory, create a Python virtual
@@ -155,6 +169,14 @@ with vendored modules. Users do not need Git, Node, the GitHub CLI or a GitHub
 login. GitHub rate limits still apply; a configured GitHub token is used for
 release-discovery API requests when available.
 
+After extracting the verified package, run these commands from its `medusa`
+directory with the virtual environment activated.
+
+```bash
+python -m pip install -r requirements-release.txt
+python start.py
+```
+
 Use the existing Check for Updates and Update controls, or enable automatic
 updates. A package installation is identified by `release.json`. The updater:
 
@@ -162,8 +184,11 @@ updates. A package installation is identified by `release.json`. The updater:
 2. Downloads and verifies the GitHub attestation against the expected repository,
    workflow, ref and trigger. Development builds are also pinned to their exact
    commit. Verification failures never fall back to unsigned source downloads.
-3. Validates archive paths, file checksums, Python requirements and database
-   compatibility, and creates the normal configuration/database backup.
+3. Checks archive paths, file checksums, Python and database compatibility,
+   installed dependency versions and direct download URLs. If a dependency
+   changes, prepare a separate environment with the verified target package's
+   `requirements-release.txt` before retrying. Medusa creates the normal
+   configuration and database backup before replacing files.
 4. Replaces only files owned by the package, removes obsolete owned files, and
    restores replaced files if installation fails. Configuration, databases,
    logs, caches and unowned files are preserved. File collisions and symlinks
@@ -184,3 +209,18 @@ Generated assets remain committed for existing Git installations. Git checkouts
 continue to use their existing Git updater; unpacked legacy source archives
 without `release.json` retain their existing updater. This does not migrate
 those installations to release packages automatically.
+
+## Recovery
+
+If an update fails, stop Medusa and keep a copy of the entire installation
+and any separate data directory before making repairs. When rollback succeeds,
+restart the existing version and review the log before retrying.
+
+If a `.medusa-update-*` directory remains, keep its `journal.json` and `files/`
+directory. Do not start a partially replaced installation or delete recovery
+files. Extract a verified copy of the previous version into a fresh directory,
+use its matching Python environment, and point it at a copy of the saved data.
+If the newer application migrated the database, restore the matching pre-update
+configuration and database backup first. Confirm startup and library contents
+before changing the service path. Automatic rollback covers file replacement
+errors only. It does not undo a database migration or a failed restart.
