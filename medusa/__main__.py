@@ -628,6 +628,7 @@ class Application(object):
             app.TRASH_REMOVE_SHOW = bool(check_setting_int(app.CFG, 'General', 'trash_remove_show', 0))
             app.TRASH_ROTATE_LOGS = bool(check_setting_int(app.CFG, 'General', 'trash_rotate_logs', 0))
             app.SORT_ARTICLE = bool(check_setting_int(app.CFG, 'General', 'sort_article', 0))
+            app.MCP_ENABLED = bool(check_setting_int(app.CFG, 'General', 'mcp_enabled', 0))
             app.API_KEY = check_setting_str(app.CFG, 'General', 'api_key', '', censor_log='low')
             app.ENABLE_HTTPS = bool(check_setting_int(app.CFG, 'General', 'enable_https', 0))
             app.NOTIFY_ON_LOGIN = bool(check_setting_int(app.CFG, 'General', 'notify_on_login', 0))
@@ -1657,6 +1658,7 @@ class Application(object):
         new_config['General']['cpu_preset'] = app.CPU_PRESET
         new_config['General']['anon_redirect'] = app.ANON_REDIRECT
         new_config['General']['api_key'] = app.API_KEY
+        new_config['General']['mcp_enabled'] = int(app.MCP_ENABLED)
         new_config['General']['debug'] = int(app.DEBUG)
         new_config['General']['dbdebug'] = int(app.DBDEBUG)
         new_config['General']['default_page'] = app.DEFAULT_PAGE

@@ -5,6 +5,7 @@ from __future__ import unicode_literals
 import errno
 import logging
 import os
+import re
 import socket
 import stat
 import threading
@@ -46,6 +47,7 @@ from medusa.server.api.v2.series_mass_operation import SeriesMassOperation
 from medusa.server.api.v2.series_operation import SeriesOperationHandler
 from medusa.server.api.v2.stats import StatsHandler
 from medusa.server.api.v2.system import SystemHandler
+from medusa.server.mcp import MCPHandler
 from medusa.server.web import (
     CalendarHandler,
     KeyHandler,
@@ -308,6 +310,8 @@ class AppWebServer(threading.Thread):
         )
 
         self.app.add_handlers('.*$', get_apiv2_handlers(self.options['api_v2_root']))
+
+        self.app.add_handlers('.*$', [(re.escape(app.WEB_ROOT) + r'/mcp/?', MCPHandler)])
 
         # Websocket handler
         self.app.add_handlers('.*$', [
