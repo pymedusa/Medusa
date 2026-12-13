@@ -17,7 +17,6 @@ from medusa.indexers.exceptions import (
     IndexerShowNotFound, IndexerShowNotFoundInLanguage, IndexerUnavailable
 )
 from medusa.indexers.imdb.api import ImdbIdentifier
-from medusa.indexers.tvdbv2.fallback import PlexFallback
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import IndexerSession
 from medusa.show.show import Show
@@ -43,6 +42,8 @@ class TVDBv2(BaseIndexer):
     >>> indexer_api['Scrubs'][1][24]['episodename']
     u'My Last Day'
     """
+
+    api_version = 2
 
     def __init__(self, *args, **kwargs):  # pylint: disable=too-many-locals,too-many-arguments
         """Init object."""
@@ -251,7 +252,6 @@ class TVDBv2(BaseIndexer):
 
         return OrderedDict({'series': cleaned_results})['series']
 
-    @PlexFallback
     def _get_show_by_id(self, tvdbv2_id, request_language='en'):  # pylint: disable=unused-argument
         """Retrieve tvdbv2 show information by tvdbv2 id, or if no tvdbv2 id provided by passed external id.
 
@@ -318,7 +318,6 @@ class TVDBv2(BaseIndexer):
 
         return episodes
 
-    @PlexFallback
     def _query_series(self, tvdb_id, specials=False, aired_season=None, full_info=False):
         """Query against episodes for the given series.
 
@@ -381,15 +380,12 @@ class TVDBv2(BaseIndexer):
                 )
 
             if error.status == 404:
-                if self.config['session'].api_client.host != app.FALLBACK_PLEX_API_URL:
-                    raise IndexerUnavailable(
-                        'Legacy TVDB API returned not found while retrieving episodes. Retrying through Plex.'
-                    )
-
                 show_data = self.shows.get(tvdb_id)
                 if show_data and not show_data['firstaired']:
                     log.info('Show {name} does not have any episodes yet.',
                              {'name': self.shows[tvdb_id]['seriesname']})
+                else:
+                    raise IndexerUnavailable('TheTVDB v2 could not retrieve episodes (HTTP 404).')
 
             else:
                 raise IndexerUnavailable(
@@ -471,7 +467,6 @@ class TVDBv2(BaseIndexer):
 
                 self._set_item(tvdb_id, seas_no, ep_no, k, v)
 
-    @PlexFallback
     def _parse_images(self, tvdb_id):
         """Fetch and parse images from api.
 
@@ -569,7 +564,6 @@ class TVDBv2(BaseIndexer):
         self._save_images(tvdb_id, _images)
         self._set_show_data(tvdb_id, '_banners', _images)
 
-    @PlexFallback
     def _parse_actors(self, tvdb_id):
         """Fetch and parse actors.
 
@@ -668,7 +662,6 @@ class TVDBv2(BaseIndexer):
         return True
 
     # Public methods, usable separate from the default api's interface api['show_id']
-    @PlexFallback
     def get_last_updated_series(self, from_time, weeks=1, filter_show_list=None):
         """Retrieve a list with updated shows.
 

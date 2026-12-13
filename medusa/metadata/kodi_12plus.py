@@ -3,14 +3,14 @@
 from __future__ import unicode_literals
 
 import datetime
+import json
 import logging
 import re
 
 
 from babelfish import Country
 
-from medusa import helpers
-from medusa.app import TVDB_API_KEY
+from medusa import app, helpers
 from medusa.helper.common import episode_num
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import INDEXER_TVDBV2
@@ -152,11 +152,12 @@ class KODI_12PlusMetadata(generic.GenericMetadata):
         # metadata for TMDB/TVMAZE shows. We could try to map it a tvdb show. Or keep mixing it.
         if series_obj.indexer == INDEXER_TVDBV2 and getattr(my_show, 'id', None):
             episode_guide = etree.SubElement(tv_node, 'episodeguide')
-            episode_guide_url = etree.SubElement(episode_guide, 'url', cache='auth.json', post='yes')
-            episode_guide_url.text = '{url}/login?{{"apikey":"{apikey}","id":{id}}}' \
-                                     '|Content-Type=application/json'.format(url=API_BASE_TVDB,
-                                                                             apikey=TVDB_API_KEY,
-                                                                             id=my_show['id'])
+            if app.TVDB_API_VERSION == 4:
+                episode_guide.text = json.dumps({'tvdb': str(my_show['id'])})
+            else:
+                episode_guide_url = etree.SubElement(episode_guide, 'url', cache='auth.json', post='yes')
+                episode_guide_url.text = '{url}/login?{{"apikey":"{apikey}","id":{id}}}' \
+                    '|Content-Type=application/json'.format(url=API_BASE_TVDB, apikey=app.TVDB_API_KEY, id=my_show['id'])
 
         if getattr(my_show, 'contentrating', None):
             mpaa = etree.SubElement(tv_node, 'mpaa')

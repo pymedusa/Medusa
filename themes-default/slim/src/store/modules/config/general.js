@@ -43,10 +43,10 @@ const state = {
     showUpdateHour: null,
     indexerTimeout: null,
     indexerDefault: null,
-    plexFallBack: {
-        enable: null,
-        notifications: null,
-        timeout: null
+    tvdb: {
+        apiVersion: 2,
+        apiKey: '',
+        subscriberPin: ''
     },
     recommended: {
         cache: {

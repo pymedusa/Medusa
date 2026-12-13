@@ -460,42 +460,51 @@ exports[`ConfigGeneral.test.js renders 1`] = `
                   </select>
                 </config-template-stub>
                  
-                <config-toggle-slider-stub
-                  explanations=""
-                  id="fallback_plex_enable"
-                  label="Enable fallback to plex"
-                  value="true"
+                <config-template-stub
+                  label="TheTVDB API version"
+                  labelfor="tvdb_api_version"
                 >
+                  <select
+                    class="form-control input-sm max-input350"
+                    id="tvdb_api_version"
+                  >
+                    <option
+                      value="2"
+                    >
+                      v2 (default)
+                    </option>
+                     
+                    <option
+                      value="4"
+                    >
+                      v4 (requires your own key)
+                    </option>
+                  </select>
+                   
                   <p>
-                    Plex provides a tvdb mirror, that can be utilized when Tvdb's api is unavailable.
+                    Save changes to use the selected version for all TVDB shows. Existing library IDs are preserved.
                   </p>
-                </config-toggle-slider-stub>
+                   
+                  <p>
+                    Medusa does not include a v4 key yet. Continue using v2, or enter your own approved project key to use v4.
+                  </p>
+                   
+                  <p>
+                    Metadata provided by 
+                    <a
+                      href="https://thetvdb.com/"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      TheTVDB
+                    </a>
+                    . Please consider adding missing information or subscribing.
+                  </p>
+                </config-template-stub>
                  
-                <config-toggle-slider-stub
-                  explanations=""
-                  id="fallback_plex_notifications"
-                  label="Enable fallback notifications"
-                  value="true"
-                >
-                  <p>
-                    When this settings has been enabled, you may receive frequent notifications when falling back to the plex mirror.
-                  </p>
-                </config-toggle-slider-stub>
+                <!---->
                  
-                <config-textbox-number-stub
-                  explanations=""
-                  id="Fallback duration"
-                  inputclass="form-control input-sm input75"
-                  label="Timeout show indexer at"
-                  min="1"
-                  placeholder=""
-                  step="1"
-                  value="3"
-                >
-                  <p>
-                    Amount of hours after we try to revert back to the thetvdb.com api url (default:3).
-                  </p>
-                </config-textbox-number-stub>
+                <!---->
               </fieldset>
             </div>
           </div>
