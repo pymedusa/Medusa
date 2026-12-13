@@ -439,6 +439,15 @@ class MedusaApp(object):
         self.TELEGRAM_ID = ''
         self.TELEGRAM_APIKEY = ''
 
+        self.USE_SIGNAL = False
+        self.SIGNAL_NOTIFY_ONSNATCH = False
+        self.SIGNAL_NOTIFY_ONDOWNLOAD = False
+        self.SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD = False
+        self.SIGNAL_EXECUTABLE = 'signal-cli'
+        self.SIGNAL_ACCOUNT = ''
+        self.SIGNAL_RECIPIENTS = ''
+        self.SIGNAL_CONFIG_DIR = ''
+
         self.USE_DISCORD = False
         self.DISCORD_NOTIFY_ONSNATCH = False
         self.DISCORD_NOTIFY_ONDOWNLOAD = False

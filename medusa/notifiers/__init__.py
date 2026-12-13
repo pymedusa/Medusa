@@ -30,6 +30,7 @@ from medusa.notifiers import (
     pushbullet,
     pushover,
     pytivo,
+    signal,
     slack,
     synoindex,
     synology_notifier,
@@ -64,6 +65,7 @@ pushbullet_notifier = pushbullet.Notifier()
 join_notifier = join.Notifier()
 freemobile_notifier = freemobile.Notifier()
 telegram_notifier = telegram.Notifier()
+signal_notifier = signal.Notifier()
 discord_notifier = discord.Notifier()
 # social
 twitter_notifier = tweet.Notifier()
@@ -83,6 +85,7 @@ notifiers = [
     growl_notifier,
     freemobile_notifier,
     telegram_notifier,
+    signal_notifier,
     discord_notifier,
     prowl_notifier,
     pushover_notifier,

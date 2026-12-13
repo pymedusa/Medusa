@@ -751,6 +751,16 @@ def config_notifiers():
     section_data['telegram']['api'] = app.TELEGRAM_APIKEY
     section_data['telegram']['id'] = app.TELEGRAM_ID
 
+    section_data['signal'] = {}
+    section_data['signal']['enabled'] = bool(app.USE_SIGNAL)
+    section_data['signal']['notifyOnSnatch'] = bool(app.SIGNAL_NOTIFY_ONSNATCH)
+    section_data['signal']['notifyOnDownload'] = bool(app.SIGNAL_NOTIFY_ONDOWNLOAD)
+    section_data['signal']['notifyOnSubtitleDownload'] = bool(app.SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD)
+    section_data['signal']['executable'] = app.SIGNAL_EXECUTABLE
+    section_data['signal']['account'] = app.SIGNAL_ACCOUNT
+    section_data['signal']['recipients'] = app.SIGNAL_RECIPIENTS
+    section_data['signal']['configDir'] = app.SIGNAL_CONFIG_DIR
+
     section_data['discord'] = {}
     section_data['discord']['enabled'] = bool(app.USE_DISCORD)
     section_data['discord']['notifyOnSnatch'] = bool(app.DISCORD_NOTIFY_ONSNATCH)
@@ -986,3 +996,32 @@ async def test_config_get_subtitles(http_client, create_url, auth_headers, confi
     # then
     assert response.code == 200
     assert expected == json.loads(response.body)
+
+
+@pytest.mark.gen_test
+async def test_signal_settings_round_trip(http_client, create_url, auth_headers, app_config, monkeypatch):
+    """Save Signal settings through the API and read them back."""
+    settings = {
+        'enabled': True,
+        'notifyOnSnatch': True,
+        'notifyOnDownload': True,
+        'notifyOnSubtitleDownload': True,
+        'executable': '/opt/signal-cli',
+        'account': '+441234567890',
+        'recipients': '+441234567891,+441234567892',
+        'configDir': '/data/signal',
+    }
+    for name in ('USE_SIGNAL', 'SIGNAL_NOTIFY_ONSNATCH', 'SIGNAL_NOTIFY_ONDOWNLOAD',
+                 'SIGNAL_NOTIFY_ONSUBTITLEDOWNLOAD', 'SIGNAL_EXECUTABLE', 'SIGNAL_ACCOUNT',
+                 'SIGNAL_RECIPIENTS', 'SIGNAL_CONFIG_DIR'):
+        app_config(name, getattr(app, name))
+    instance = app_config('instance', Mock())
+    app_config('WEB_PORT', 8081)
+    monkeypatch.setattr(config_api.ws, 'Message', Mock())
+    response = await http_client.fetch(
+        create_url('/config/main'), method='PATCH',
+        body=json.dumps({'notifiers': {'signal': settings}}), **auth_headers)
+    assert response.code == 200
+    instance.save_config.assert_called_once()
+    response = await http_client.fetch(create_url('/config/notifiers'), **auth_headers)
+    assert json.loads(response.body)['signal'] == settings

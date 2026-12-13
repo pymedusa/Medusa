@@ -1,5 +1,6 @@
 import { ADD_CONFIG } from '../../../mutation-types';
 import boxcar2 from './boxcar2';
+import signal from './signal';
 import discord from './discord';
 import email from './email';
 import emby from './emby';
@@ -39,6 +40,7 @@ const actions = {};
 
 const modules = {
     boxcar2,
+    signal,
     discord,
     email,
     emby,
