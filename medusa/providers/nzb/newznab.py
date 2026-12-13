@@ -10,12 +10,16 @@ import re
 from builtins import range
 from builtins import zip
 from collections import namedtuple
+from copy import deepcopy
+from hashlib import sha256
+from json import dumps
 
 from medusa import (
     app,
     tv,
 )
 from medusa.bs4_parser import BS4Parser
+from medusa.cache import memory_cache
 from medusa.helper.common import (
     convert_size,
     try_int,
@@ -40,6 +44,8 @@ log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
 
 INDEXERS_PARAM = {INDEXER_TVDBV2: 'tvdbid', INDEXER_TVMAZE: 'tvmazeid', INDEXER_TMDB: 'tmdbid'}
+CAPABILITIES_EXPIRATION = 24 * 60 * 60
+Capabilities = namedtuple('Capabilities', 'success categories params message')
 
 
 class NewznabProvider(NZBProvider):
@@ -454,16 +460,22 @@ class NewznabProvider(NZBProvider):
         """Set caps."""
         if not data:
             return
-
-        def _parse_cap(tag):
-            elm = data.find(tag)
-            is_supported = elm and all([elm.get('supportedparams'), elm.get('available') == 'yes'])
-            return elm['supportedparams'].split(',') if is_supported else []
-
-        self.cap_tv_search = _parse_cap('tv-search')
-        # self.cap_search = _parse_cap('search')
-
+        self.cap_tv_search = self._parse_tv_search(data)
         self.params = any(self.cap_tv_search)
+
+    @staticmethod
+    def _parse_tv_search(data):
+        """Read supported parameters without mutating a provider during a fetch."""
+        elm = data.find('tv-search') if data else None
+        supported = elm and elm.get('supportedparams') and elm.get('available') == 'yes'
+        return elm['supportedparams'].split(',') if supported else []
+
+    def _capabilities_request(self):
+        """Snapshot the endpoint and credentials used for a capabilities lookup."""
+        params = {'t': 'caps'}
+        if self.needs_auth and self.api_key:
+            params['apikey'] = self.api_key
+        return urljoin(self.url, 'api'), params
 
     def get_capabilities(self, just_params=False):
         """
@@ -473,18 +485,35 @@ class NewznabProvider(NZBProvider):
         Returns a tuple with (succes or not, array with dicts [{'id': '5070', 'name': 'Anime'},
         {'id': '5080', 'name': 'Documentary'}, {'id': '5020', 'name': 'Foreign'}...etc}], error message)
         """
-        Capabilities = namedtuple('Capabilities', 'success categories params message')
-        categories = params = []
-
         if not self._check_auth():
             message = 'Provider requires auth and your key is not set'
-            return Capabilities(False, categories, params, message)
+            return Capabilities(False, [], [], message)
 
-        url_params = {'t': 'caps'}
-        if self.needs_auth and self.api_key:
-            url_params['apikey'] = self.api_key
+        request = self._capabilities_request()
+        # API requests create fresh providers. Share entries by the actual request,
+        # and keep credentials out of cache keys (including Dogpile debug logs).
+        key = 'newznab:capabilities:' + sha256(dumps(request, sort_keys=True).encode('utf-8')).hexdigest()
+        result = deepcopy(memory_cache.get_or_create(
+            key, lambda: self._fetch_capabilities(*request),
+            expiration_time=CAPABILITIES_EXPIRATION,
+            should_cache_fn=lambda value: value.success,
+        ))
+        if not result.success:
+            return result
 
-        response = self.session.get(urljoin(self.url, 'api'), params=url_params)
+        # An older in-flight request must not reset parameters after reconfiguration.
+        if request == self._capabilities_request():
+            self.cap_tv_search = list(result.params)
+            self.params = bool(self.cap_tv_search)
+        message = 'Success getting {0} for: {1}'.format(
+            'params' if just_params else 'categories and params', self.name)
+        return Capabilities(True, [] if just_params else result.categories, result.params, message)
+
+    def _fetch_capabilities(self, url, url_params):
+        """Fetch and parse the complete response; only successful results are cached."""
+        categories = []
+        params = []
+        response = self.session.get(url, params=url_params)
         if not response or not response.text:
             message = 'Error getting caps xml for: {0}'.format(self.name)
             log.warning(message)
@@ -496,11 +525,7 @@ class NewznabProvider(NZBProvider):
                 log.warning(message)
                 return Capabilities(False, categories, params, message)
 
-            self.set_caps(html.find('searching'))
-            params = self.cap_tv_search
-            if just_params:
-                message = 'Success getting params for: {0}'.format(self.name)
-                return Capabilities(True, categories, params, message)
+            params = self._parse_tv_search(html.find('searching'))
 
             for category in html('category'):
                 category_name = category.get('name', '')
