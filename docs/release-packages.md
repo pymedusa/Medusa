@@ -210,6 +210,12 @@ continue to use their existing Git updater; unpacked legacy source archives
 without `release.json` retain their existing updater. This does not migrate
 those installations to release packages automatically.
 
+Git and legacy source updates install the commit checked for database compatibility.
+Scheduled Git updates only fast-forward a clean checkout. They skip tracked edits
+and local commits, even when Git reset is enabled, and leave untracked files in
+place. Save local changes before running a manual Git update. Manual updates can
+still clean source folders and reset the checkout when configured to do so.
+
 ## Recovery
 
 If an update fails, stop Medusa and keep a copy of the entire installation

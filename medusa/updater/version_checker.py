@@ -6,10 +6,10 @@ import datetime
 import logging
 import os
 import re
+import tempfile
 import threading
 import time
 from builtins import object
-from builtins import str
 from logging import DEBUG, WARNING
 
 from medusa import app, db, helpers, ui
@@ -57,7 +57,7 @@ class CheckVersion(object):
                 if app.AUTO_UPDATE:
                     log.info(u'New update found, starting auto-updater ...')
                     ui.notifications.message('New update found, starting auto-updater')
-                    if self.update():
+                    if self.update(automatic=True):
                         log.info(u'Update was successful!')
                         ui.notifications.message('Update was successful')
                         app.events.put(app.events.SystemEvent.RESTART)
@@ -83,7 +83,8 @@ class CheckVersion(object):
             if not os.path.isdir(backup_dir):
                 os.mkdir(backup_dir)
 
-            if self._keeplatestbackup(backup_dir) and self._backup(backup_dir):
+            if self._backup(backup_dir):
+                self._keeplatestbackup(backup_dir)
                 log.info(u'Config backup successful')
                 ui.notifications.message('Backup', 'Config backup successful')
                 return True
@@ -97,27 +98,12 @@ class CheckVersion(object):
             return False
 
     @staticmethod
-    def _keeplatestbackup(backup_dir=None):
-        if not backup_dir:
-            return False
-
-        import glob
-        files = glob.glob(os.path.join(backup_dir, '*.zip'))
-        if not files:
-            return True
-
-        now = time.time()
-        newest = files[0], now - os.path.getctime(files[0])
-        for f in files[1:]:
-            age = now - os.path.getctime(f)
-            if age < newest[1]:
-                newest = f, age
-        files.remove(newest[0])
-
-        for f in files:
-            os.remove(f)
-
-        return True
+    def _keeplatestbackup(backup_dir):
+        # Keep the two most recent completed Medusa backups.
+        pattern = re.escape(app.BACKUP_FILENAME).replace(re.escape('{timestamp}'), r'\d{14}')
+        backups = sorted(name for name in os.listdir(backup_dir) if re.fullmatch(pattern, name))
+        for name in backups[:-2]:
+            os.remove(os.path.join(backup_dir, name))
 
     # TODO: Merge with backup in helpers
     @staticmethod
@@ -147,7 +133,12 @@ class CheckVersion(object):
                 for filename in files:
                     source.append(os.path.join(path, filename))
 
-        return helpers.backup_config_zip(source, target, app.DATA_DIR)
+        with tempfile.TemporaryDirectory(dir=backup_dir) as staging:
+            archive = os.path.join(staging, 'backup.zip')
+            if not helpers.backup_config_zip(source, archive, app.DATA_DIR):
+                return False
+            os.replace(archive, target)
+        return True
 
     def safe_to_update(self):
         """Verify if it's safe to update."""
@@ -217,14 +208,17 @@ class CheckVersion(object):
                     self.updater.need_update()
                 new_branch_major_db_version = self.updater.database_version()
             else:
-                self.updater.need_update()
-                cur_hash = str(self.updater.newest_commit_hash)
-                assert len(cur_hash) == 40, 'Commit hash wrong length: {length} hash: {hash}'.format(
-                    length=len(cur_hash), hash=cur_hash)
+                if not self.updater.newest_commit_hash:
+                    self.updater.need_update()
+                cur_hash = self.updater.newest_commit_hash
+                if not re.fullmatch('[0-9a-f]{40}', cur_hash or ''):
+                    return 'Could not resolve the update commit'
 
-                check_url = 'http://rawcdn.githack.com/{org}/{repo}/{commit}/medusa/databases/main_db.py'.format(
+                check_url = 'https://raw.githubusercontent.com/{org}/{repo}/{commit}/medusa/databases/main_db.py'.format(
                     org=app.GIT_ORG, repo=app.GIT_REPO, commit=cur_hash)
                 response = self.session.get(check_url)
+                if not response or not response.ok:
+                    return 'Could not retrieve the database version'
 
                 # Get remote DB version
                 match_max_db = re.search(r'MAX_DB_VERSION\s*=\s*(?P<version>\d{2,3})', response.text)
@@ -339,7 +333,7 @@ class CheckVersion(object):
         if self.updater:
             return self.updater.need_update()
 
-    def update(self, branch=None):
+    def update(self, branch=None, automatic=False):
         if self.runs_in_docker() or not self.updater:
             return False
         if not _UPDATE_LOCK.acquire(blocking=False):
@@ -350,12 +344,17 @@ class CheckVersion(object):
             # explicitly requests a switch. Saved Git settings may be stale.
             if branch is not None:
                 self.updater.branch = branch
-            elif not isinstance(self.updater, ReleaseUpdateManager):
+            elif app.BRANCH and not isinstance(self.updater, ReleaseUpdateManager):
                 self.updater.branch = app.BRANCH
 
             # check for updates
             if self.updater.need_update() and self.updater.can_update():
+                if automatic and isinstance(self.updater, GitUpdateManager) and not self.updater.safe_for_auto_update():
+                    log.warning('Skipping automatic Git update because the checkout is not clean or has local commits')
+                    return False
                 if self.run_backup_if_safe():
+                    if isinstance(self.updater, GitUpdateManager):
+                        return self.updater.update(automatic=automatic)
                     return self.updater.update()
         finally:
             if isinstance(self.updater, ReleaseUpdateManager):

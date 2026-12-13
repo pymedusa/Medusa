@@ -54,14 +54,11 @@ class SystemHandler(BaseRequestHandler):
 
         if data['type'] == 'CHECKOUT_BRANCH' and data['branch']:
             if app.BRANCH != data['branch']:
-                previous_branch = app.BRANCH
-                app.BRANCH = data['branch']
                 ui.notifications.message('Checking out branch: ', data['branch'])
 
                 if self._update(data['branch']):
                     return self._created()
                 else:
-                    app.BRANCH = previous_branch
                     return self._bad_request('Update failed')
             else:
                 ui.notifications.message('Already on branch: ', data['branch'])
@@ -133,9 +130,6 @@ class SystemHandler(BaseRequestHandler):
 
     def _update(self, branch=None):
         checkversion = CheckVersion()
-        if branch:
-            checkversion.updater.branch = branch
-
         if checkversion.update(branch=branch):
             return True
         else:

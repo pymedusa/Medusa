@@ -8,6 +8,7 @@ import shutil
 import stat
 import sys
 import tarfile
+from itertools import islice
 
 from github import GithubException
 
@@ -77,16 +78,16 @@ class SourceUpdateManager(UpdateManager):
         return self._num_commits_ahead
 
     def need_update(self):
-        if self.branch != self._find_installed_branch():
-            log.debug(u'Branch checkout: {0}->{1}', self._find_installed_branch(), self.branch)
-            return True
-
-        # need this to run first to set self._newest_commit_hash
         try:
             self.check_for_update()
         except Exception as error:
             log.warning(u"Unable to contact github, can't check for update: {0!r}", error)
             return False
+
+        if not self._newest_commit_hash:
+            return False
+        if self.branch != self._find_installed_branch():
+            return True
 
         # This will be used until the first update
         if self.branch == 'master' and not self._cur_commit_hash:
@@ -123,10 +124,13 @@ class SourceUpdateManager(UpdateManager):
 
         commit_hash: hash that we're checking against
         """
+        self._newest_commit_hash = None
+        self._num_commits_behind = self._num_commits_ahead = 0
         gh = get_github_repo(app.GIT_ORG, app.GIT_REPO)
+        switching = self.branch != self._find_installed_branch()
 
         # try to get the newest commit hash and commits by comparing branch and current commit
-        if self._cur_commit_hash:
+        if self._cur_commit_hash and not switching:
             try:
                 branch_compared = gh.compare(base=self.branch, head=self._cur_commit_hash)
                 self._newest_commit_hash = branch_compared.base_commit.sha
@@ -139,10 +143,10 @@ class SourceUpdateManager(UpdateManager):
 
         # fall back and iterate over last 100 (items per page in gh_api) commits
         if not self._newest_commit_hash:
-            for cur_commit in gh.get_commits():
+            for cur_commit in islice(gh.get_commits(sha=self.branch), 100):
                 if not self._newest_commit_hash:
                     self._newest_commit_hash = cur_commit.sha
-                    if not self._cur_commit_hash:
+                    if switching or not self._cur_commit_hash:
                         break
 
                 if cur_commit.sha == self._cur_commit_hash:
@@ -176,7 +180,10 @@ class SourceUpdateManager(UpdateManager):
 
     def update(self):
         """Download the latest source tarball from github and installs it over the existing version."""
-        tar_download_url = 'http://github.com/' + self.github_org + '/' + self.github_repo + '/tarball/' + self.branch
+        if not self._newest_commit_hash:
+            return False
+        tar_download_url = 'https://github.com/{0}/{1}/tarball/{2}'.format(
+            self.github_org, self.github_repo, self._newest_commit_hash)
 
         try:
             # prepare the update dir
@@ -192,9 +199,7 @@ class SourceUpdateManager(UpdateManager):
             # retrieve file
             log.info(u'Downloading update from {0!r}', tar_download_url)
             tar_download_path = os.path.join(app_update_dir, u'medusa-update.tar')
-            helpers.download_file(tar_download_url, tar_download_path, session=self.session)
-
-            if not os.path.isfile(tar_download_path):
+            if not helpers.download_file(tar_download_url, tar_download_path, session=self.session):
                 log.warning(u"Unable to retrieve new version from {0!r}, can't update", tar_download_url)
                 return False
 
@@ -247,8 +252,8 @@ class SourceUpdateManager(UpdateManager):
                         os.remove(new_path)
                     os.renames(old_path, new_path)
 
-            app.CUR_COMMIT_HASH = self._newest_commit_hash
-            app.CUR_COMMIT_BRANCH = self.branch
+            app.CUR_COMMIT_HASH = self._cur_commit_hash = self._newest_commit_hash
+            app.BRANCH = app.CUR_COMMIT_BRANCH = self.branch
 
         except Exception as e:
             log.exception(u'Error while trying to update: {0}', e)

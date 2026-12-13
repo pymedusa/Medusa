@@ -240,8 +240,10 @@ class GitUpdateManager(UpdateManager):
 
     def check_for_update(self):
         """Use git commands to check if there is a newer version that the provided commit hash."""
-        self.update_commit_hash()
-        self.update_newest_commit_hash()
+        self._num_commits_behind = self._num_commits_ahead = 0
+        self._newest_commit_hash = None
+        if not self.update_commit_hash() or not self.update_newest_commit_hash():
+            return False
 
         # get number of commits behind and ahead (option --count not supported git < 1.7.2)
         output, _, exit_status = self._run_git(self._git_path, 'rev-list --left-right "@{upstream}"...HEAD')
@@ -311,39 +313,28 @@ class GitUpdateManager(UpdateManager):
 
         return self._num_commits_ahead <= 0 or self._is_hard_reset_allowed()
 
-    def update(self):
-        """Call git pull origin <branch> in order to update the application.
+    def safe_for_auto_update(self):
+        """Skip unattended updates when tracked files or local history have changed."""
+        output, _, status = self._run_git(self._git_path, 'status --porcelain --untracked-files=no')
+        return status == 0 and not output and not self._num_commits_ahead
 
-        Returns a bool depending on the call's success.
-        """
-        # update remote origin url
-        self.update_remote_origin()
-
-        # remove untracked files and performs a hard reset on git branch to avoid update issues
-        if self._is_hard_reset_allowed():
-            self.reset()
-
-        # Executing git clean before updating
-        self.clean()
-
-        current_branch = self._find_installed_branch()
-        if self.branch == current_branch:
-            _, _, exit_status = self._run_git(self._git_path, 'pull -f {0} {1}'.format(app.GIT_REMOTE, self.branch))
-        else:
-            log.warning(
-                u"Couldn't determine current branch or current branch {current}"
-                u" doesn't match desired branch {desired}.\n"
-                u'Checkout the desired branch or try again later.', {
-                    'current': current_branch,
-                    'desired': self.branch
-                })
+    def update(self, automatic=False):
+        """Apply the fetched commit that passed the database check."""
+        if self.branch != self._find_installed_branch() or not re.fullmatch('[0-9a-f]{40}', self._newest_commit_hash or ''):
             return False
 
-        # Executing git clean after updating
-        self.clean()
+        if not automatic and self._is_hard_reset_allowed():
+            if not self.reset():
+                return False
+            self.clean()
+        else:
+            # Never reset or clean a user's checkout during scheduled updates.
+            command = 'merge --ff-only --no-overwrite-ignore ' + self._newest_commit_hash
+            _, _, exit_status = self._run_git(self._git_path, command)
+            if exit_status != 0:
+                return False
 
-        if exit_status == 0:
-            self.update_commit_hash()
+        if self.update_commit_hash() and self._cur_commit_hash == self._newest_commit_hash:
             # Notify update successful
             if app.NOTIFY_ON_UPDATE:
                 try:
@@ -381,7 +372,7 @@ class GitUpdateManager(UpdateManager):
 
     def reset(self):
         """Call git reset --hard to perform a hard reset."""
-        _, _, exit_status = self._run_git(self._git_path, 'reset --hard {0}/{1}'.format(app.GIT_REMOTE, app.BRANCH))
+        _, _, exit_status = self._run_git(self._git_path, 'reset --hard ' + self._newest_commit_hash)
         if exit_status == 0:
             return True
 
