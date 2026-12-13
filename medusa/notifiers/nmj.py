@@ -116,7 +116,7 @@ class Notifier(object):
         return False
         # Not implemented: Start the scanner when snatched does not make any sense
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=None):
         if app.USE_NMJ:
             self._notifyNMJ()
 

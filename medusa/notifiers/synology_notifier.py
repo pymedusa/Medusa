@@ -20,9 +20,9 @@ class Notifier(object):
         if app.SYNOLOGYNOTIFIER_NOTIFY_ONSNATCH:
             self._send_synologyNotifier(title, message)
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         if app.SYNOLOGYNOTIFIER_NOTIFY_ONDOWNLOAD:
-            self._send_synologyNotifier(common.notifyStrings[common.NOTIFY_DOWNLOAD],
+            self._send_synologyNotifier(title,
                                         ep_obj.pretty_name_with_quality())
 
     def notify_subtitle_download(self, ep_obj, lang):

@@ -7,6 +7,7 @@ import socket
 
 from medusa import app
 from medusa.common import (
+    NOTIFY_DOWNLOAD_REPLACED,
     NOTIFY_SNATCH,
     NOTIFY_SNATCH_PROPER,
     notifyStrings,
@@ -97,10 +98,14 @@ notifiers = [
 ]
 
 
-def notify_download(ep_obj):
+def notify_download(ep_obj, replaced=False):
+    """Notify after processing, identifying downloads that replaced existing files."""
     for n in notifiers:
         try:
-            n.notify_download(ep_obj)
+            if replaced:
+                n.notify_download(ep_obj, title=notifyStrings[NOTIFY_DOWNLOAD_REPLACED])
+            else:
+                n.notify_download(ep_obj)
         except (RequestException, socket.gaierror, socket.timeout) as error:
             log.debug(u'Unable to send download notification. Error: {0!r}', error)
 

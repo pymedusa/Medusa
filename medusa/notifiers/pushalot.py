@@ -33,11 +33,11 @@ class Notifier(object):
                 message=message
             )
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         if app.PUSHALOT_NOTIFY_ONDOWNLOAD:
             self._sendPushalot(
                 pushalot_authorizationtoken=None,
-                event=common.notifyStrings[common.NOTIFY_DOWNLOAD],
+                event=title,
                 message=ep_obj.pretty_name_with_quality()
             )
 

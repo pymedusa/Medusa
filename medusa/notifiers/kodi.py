@@ -430,10 +430,10 @@ class Notifier(object):
         if app.KODI_NOTIFY_ONSNATCH:
             self._notify_kodi(title, message)
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         """Send the download message."""
         if app.KODI_NOTIFY_ONDOWNLOAD:
-            self._notify_kodi(common.notifyStrings[common.NOTIFY_DOWNLOAD], ep_obj.pretty_name_with_quality())
+            self._notify_kodi(title, ep_obj.pretty_name_with_quality())
 
     def notify_subtitle_download(self, ep_obj, lang):
         """Send the subtitle download message."""

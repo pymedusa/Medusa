@@ -41,7 +41,7 @@ class Notifier(object):
                                      event=title,
                                      message=message)
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         if app.PROWL_NOTIFY_ONDOWNLOAD:
             recipients = self._generate_recipients(ep_obj.series)
             if not recipients:
@@ -49,7 +49,7 @@ class Notifier(object):
             else:
                 for api in recipients:
                     self._send_prowl(prowl_api=api, prowl_priority=None,
-                                     event=common.notifyStrings[common.NOTIFY_DOWNLOAD],
+                                     event=title,
                                      message=ep_obj.pretty_name_with_quality())
 
     def notify_subtitle_download(self, ep_obj, lang):

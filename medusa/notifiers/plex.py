@@ -72,9 +72,9 @@ class Notifier(object):
         if app.PLEX_NOTIFY_ONSNATCH:
             self._notify_pht(title, message)
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         if app.PLEX_NOTIFY_ONDOWNLOAD:
-            self._notify_pht(common.notifyStrings[common.NOTIFY_DOWNLOAD], ep_obj.pretty_name_with_quality())
+            self._notify_pht(title, ep_obj.pretty_name_with_quality())
 
     def notify_subtitle_download(self, ep_obj, lang):
         if app.PLEX_NOTIFY_ONSUBTITLEDOWNLOAD:

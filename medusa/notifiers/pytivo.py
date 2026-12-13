@@ -20,7 +20,7 @@ class Notifier(object):
     def notify_snatch(self, title, message, **kwargs):
         pass
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=None):
         pass
 
     def notify_subtitle_download(self, ep_obj, lang):

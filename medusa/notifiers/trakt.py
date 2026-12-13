@@ -30,7 +30,7 @@ class Notifier(object):
         """Trakt don't support this method."""
         pass
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=None):
         """Trakt don't support this method."""
         pass
 

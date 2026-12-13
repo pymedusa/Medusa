@@ -33,14 +33,14 @@ class Notifier(object):
             self._notify_slack('{title}: {message}'.format(title=title,
                                                            message=message))
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=common.notifyStrings[common.NOTIFY_DOWNLOAD]):
         """
         Send a notification to a slack channel when an episode is downloaded.
 
         :param ep_name: The name of the episode downloaded
         """
         if app.SLACK_NOTIFY_DOWNLOAD:
-            message = common.notifyStrings[common.NOTIFY_DOWNLOAD]
+            message = title
             self._notify_slack('{message}: {ep_name}'.format(message=message,
                                                              ep_name=ep_obj.pretty_name_with_quality()))
 

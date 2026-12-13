@@ -26,7 +26,7 @@ class Notifier(object):
         return False
         # Not implemented: Start the scanner when snatched does not make any sense
 
-    def notify_download(self, ep_obj):
+    def notify_download(self, ep_obj, title=None):
         self._notifyNMJ()
 
     def notify_subtitle_download(self, ep_obj, lang):
