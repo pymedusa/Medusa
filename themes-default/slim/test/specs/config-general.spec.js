@@ -28,6 +28,18 @@ describe('ConfigGeneral.test.js', () => {
         });
     });
 
+    it('offers both package channels without GitHub credentials and keeps Git branch filtering', () => {
+        const options = ConfigGeneral.computed.githubRemoteBranchesOptions;
+        const general = { git: {} };
+        expect(options.call({ general, system: { releaseChannel: 'stable' }, gitRemoteBranches: ['stable', 'nightly'] })).toEqual([
+            { text: 'Stable', value: 'stable' },
+            { text: 'Nightly', value: 'nightly' }
+        ]);
+        expect(options.call({ general, system: {}, gitRemoteBranches: ['master', 'develop', 'feature'] })).toEqual([
+            { text: 'master', value: 'master' }
+        ]);
+    });
+
     it('renders', () => {
         // Prevents `TypeError: $(...).tabs is not a function`
         ConfigGeneral.beforeMount = () => {};

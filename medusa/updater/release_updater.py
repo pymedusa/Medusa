@@ -63,7 +63,7 @@ class ReleaseUpdateManager(UpdateManager):
         """Return the target application version once it is known."""
         if self.prepared:
             return self.prepared[1]['application_version']
-        if self.release and self.branch == 'master':
+        if self.release and self.branch == 'stable':
             return self.release['tag_name'][1:]
         return self.current_version
 
@@ -84,12 +84,12 @@ class ReleaseUpdateManager(UpdateManager):
 
     @staticmethod
     def list_remote_branches():
-        """Expose the same channel names as Git installations."""
-        return ['master', 'develop']
+        """Expose package channels independently of source branches."""
+        return ['stable', 'nightly']
 
     def _channel(self):
-        self.branch = {'stable': 'master', 'latest': 'develop'}.get(self.branch, self.branch)
-        if self.branch not in ('master', 'develop'):
+        self.branch = {'master': 'stable', 'develop': 'nightly', 'latest': 'nightly'}.get(self.branch, self.branch)
+        if self.branch not in ('stable', 'nightly'):
             raise ValueError('Unknown release channel: {0}'.format(self.branch))
         return self.branch
 
@@ -97,7 +97,7 @@ class ReleaseUpdateManager(UpdateManager):
         tag = release.get('tag_name', '')
         if release.get('draft'):
             return False
-        if self.branch == 'master':
+        if self.branch == 'stable':
             if release.get('prerelease') or not re.fullmatch(r'v[0-9]+(?:\.[0-9]+){2}', tag):
                 return False
         else:
@@ -112,17 +112,17 @@ class ReleaseUpdateManager(UpdateManager):
         return {'medusa-{0}.tar.gz'.format(tag), 'attestation.jsonl'}.issubset(names)
 
     def need_update(self):
-        """Check the selected stable/develop channel, also allowing channel switches."""
+        """Check the selected stable/nightly channel, also allowing channel switches."""
         self.close()
         self.release = None
         try:
             channel = self._channel()
             headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
-            endpoint = 'releases/latest' if channel == 'master' else 'releases?per_page=100'
+            endpoint = 'releases/latest' if channel == 'stable' else 'releases?per_page=100'
             with self.session.get('https://api.github.com/repos/{0}/{1}'.format(REPOSITORY, endpoint), timeout=30, headers=headers) as response:
                 response.raise_for_status()
                 result = response.json()
-            candidates = [result] if channel == 'master' else result
+            candidates = [result] if channel == 'stable' else result
             candidates = [release for release in candidates if self._complete_release(release)]
             if not candidates:
                 return False
@@ -130,9 +130,9 @@ class ReleaseUpdateManager(UpdateManager):
             tag = release['tag_name']
             installed = read_manifest(self.root / 'release.json')
             if installed['channel'] == channel:
-                if channel == 'master' and Version(tag[1:]) <= Version(self.current_version):
+                if channel == 'stable' and Version(tag[1:]) <= Version(self.current_version):
                     return False
-                if channel == 'develop' and tag == installed['version']:
+                if channel == 'nightly' and tag == installed['version']:
                     return False
             self.release = release
             app.NEWEST_VERSION_STRING = (
@@ -178,15 +178,15 @@ class ReleaseUpdateManager(UpdateManager):
 
     def _verify(self, archive, bundle):
         tag = self.release['tag_name']
-        ref = 'refs/tags/' + tag if self.branch == 'master' else 'refs/heads/develop'
+        ref = 'refs/tags/' + tag if self.branch == 'stable' else 'refs/heads/develop'
         # Isolate the verifier from Medusa's vendored Python modules and SSL patches.
         command = [sys.executable, '-I', '-m', 'sigstore', 'verify', 'github',
                    '--cert-identity', 'https://github.com/{0}/{1}@{2}'.format(REPOSITORY, WORKFLOW, ref),
                    '--repository', REPOSITORY, '--ref', ref,
-                   '--trigger', 'push' if self.branch == 'master' else 'workflow_dispatch',
+                   '--trigger', 'push' if self.branch == 'stable' else 'workflow_dispatch',
                    '--bundle', str(bundle), str(archive)]
         commit = None
-        if self.branch == 'develop':
+        if self.branch == 'nightly':
             # Resolve the dated tag instead of trusting target_commitish, which
             # GitHub may return as a branch name even for an existing tag.
             headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
@@ -224,18 +224,22 @@ class ReleaseUpdateManager(UpdateManager):
             source, manifest = extract_package(archive, self.temporary / 'extracted')
             if manifest['version'] != self.release['tag_name'] or manifest['channel'] != self.branch:
                 raise ValueError('Release version does not match the selected GitHub tag')
-            if self.branch == 'master' and manifest['version'] != 'v' + manifest['application_version']:
+            if self.branch == 'stable' and manifest['version'] != 'v' + manifest['application_version']:
                 raise ValueError('Stable tag does not match the application version')
-            if self.branch == 'develop':
+            if self.branch == 'nightly':
                 if not manifest['version'].startswith('v' + manifest['application_version'] + '-nightly.'):
                     raise ValueError('Nightly tag does not match the application version')
                 if manifest['commit'] != verified_commit:
                     raise ValueError('Nightly package does not match its verified commit')
             current = read_manifest(self.root / 'release.json')
-            if self.branch == current['channel'] == 'master' and Version(manifest['application_version']) <= Version(self.current_version):
+            if self.branch == current['channel'] == 'stable' and Version(manifest['application_version']) <= Version(self.current_version):
                 raise ValueError('Refusing a release downgrade')
             if Version('.'.join(map(str, sys.version_info[:3]))) not in SpecifierSet(manifest['requires_python']):
                 raise ValueError('The new release requires Python {0}'.format(manifest['requires_python']))
+            checker = Path(__file__).with_name('release_requirements.py')
+            result = subprocess.run([sys.executable, '-I', str(checker), str(source)], capture_output=True, timeout=60)
+            if result.returncode:
+                raise ValueError('Install the target release requirements-release.txt in a compatible environment before updating')
             self.prepared = (source, manifest)
             return self.prepared
         except BaseException:

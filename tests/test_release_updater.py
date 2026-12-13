@@ -28,7 +28,7 @@ def make_package(root, version, files, **metadata):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(contents)
     manifest = {
-        'update_format': 1, 'channel': 'master', 'version': 'v' + version, 'application_version': version,
+        'update_format': 1, 'channel': 'stable', 'version': 'v' + version, 'application_version': version,
         'commit': 'a' * 40, 'requires_python': '>=3.10',
         'database_version': 44, 'minimum_database_version': 40,
         'files': {name: hashlib.sha256(contents).hexdigest() for name, contents in files.items()},
@@ -48,7 +48,10 @@ class ReleaseFixture(unittest.TestCase):
         self.live = self.base / 'live'
         self.new = self.base / 'new'
         self.old_manifest = make_package(self.live, '1.0.0', {'start.py': b'old', 'obsolete.py': b'obsolete'})
-        self.new_manifest = make_package(self.new, '2.0.0', {'start.py': b'new', 'new.py': b'added'})
+        self.new_manifest = make_package(self.new, '2.0.0', {
+            'start.py': b'new', 'new.py': b'added',
+            'requirements.txt': b'packaging>=20\n', 'requirements-release.txt': b'-r requirements.txt\n',
+        })
         (self.live / 'config.ini').write_text('private config')
         (self.live / 'main.db').write_bytes(b'user database')
 
@@ -186,7 +189,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertEqual(self.updater.newest_version, '2.0.0')
 
     def test_normal_update_retains_installed_channel_despite_saved_branch(self):
-        for channel, saved in [('develop', 'master'), ('master', 'develop')]:
+        for channel, saved in [('nightly', 'master'), ('stable', 'develop')]:
             with self.subTest(channel=channel):
                 self.old_manifest['channel'] = channel
                 (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
@@ -198,7 +201,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
                 response.__exit__ = Mock(return_value=False)
 
                 def discovery(url, **kwargs):
-                    response.json.return_value = (self.release if url.endswith('/latest') else [self.development_release()])
+                    response.json.return_value = (self.release if url.endswith('/latest') else [self.nightly_release()])
                     return response
 
                 checker.updater.session.get = Mock(side_effect=discovery)
@@ -207,66 +210,66 @@ class ReleaseUpdaterTests(ReleaseFixture):
                 self.assertFalse(checker.update())
                 self.assertEqual(checker.updater.branch, channel)
                 self.assertEqual(checker.updater.release['tag_name'],
-                                 'v1.0.0-nightly.20261202' if channel == 'develop' else 'v2.0.0')
+                                 'v1.0.0-nightly.20261202' if channel == 'nightly' else 'v2.0.0')
                 self.assertEqual(read_manifest(self.live / 'release.json')['channel'], channel)
                 self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
 
-    def development_release(self, identifier=2):
+    def nightly_release(self, identifier=2):
         tag = 'v1.0.0-nightly.202612{0:02d}'.format(identifier)
         return {'tag_name': tag, 'id': identifier, 'prerelease': True, 'draft': False, 'assets': [
             {'name': 'medusa-{0}.tar.gz'.format(tag), 'state': 'uploaded'},
             {'name': 'attestation.jsonl', 'state': 'uploaded'},
         ]}
 
-    def test_develop_finds_new_commit_without_a_version_bump(self):
-        self.old_manifest.update(channel='develop', version='v1.0.0-nightly.20261201')
+    def test_nightly_finds_new_commit_without_a_version_bump(self):
+        self.old_manifest.update(channel='nightly', version='v1.0.0-nightly.20261201')
         (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
         self.updater.branch = 'latest'
-        older = self.development_release(1)
-        newer = self.development_release(2)
+        older = self.nightly_release(1)
+        newer = self.nightly_release(2)
         self.updater.session.get.return_value.json.return_value = [older, newer]
         self.assertTrue(self.updater.need_update())
-        self.assertEqual(self.updater.branch, 'develop')
+        self.assertEqual(self.updater.branch, 'nightly')
         self.assertEqual(self.updater.release, newer)
         self.updater.session.get.return_value.json.return_value = [older]
         self.assertFalse(self.updater.need_update())
 
     def test_nightly_ignores_stable_releases_and_incomplete_nightlies(self):
-        self.updater.branch = 'develop'
-        nightly = self.development_release()
-        incomplete = self.development_release(3)
+        self.updater.branch = 'nightly'
+        nightly = self.nightly_release()
+        incomplete = self.nightly_release(3)
         incomplete['assets'] = []
         stable = dict(self.release, id=4)
         self.updater.session.get.return_value.json.return_value = [stable, incomplete, nightly]
         self.assertTrue(self.updater.need_update())
         self.assertEqual(self.updater.release, nightly)
 
-    def test_stable_can_switch_to_develop_at_the_same_application_version(self):
-        self.release = self.development_release()
-        self.new_manifest.update(channel='develop', commit='b' * 40, application_version='1.0.0', version=self.release['tag_name'])
+    def test_stable_can_switch_to_nightly_at_the_same_application_version(self):
+        self.release = self.nightly_release()
+        self.new_manifest.update(channel='nightly', commit='b' * 40, application_version='1.0.0', version=self.release['tag_name'])
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
-        self.updater.branch = 'develop'
+        self.updater.branch = 'nightly'
         self.updater.session.get.return_value.json.return_value = [self.release]
         self.assertTrue(self.updater.need_update())
         self.prepare_downloads()
         self.assertTrue(self.updater.update())
-        self.assertEqual(app.BRANCH, 'develop')
-        self.assertEqual(read_manifest(self.live / 'release.json')['channel'], 'develop')
+        self.assertEqual(app.BRANCH, 'nightly')
+        self.assertEqual(read_manifest(self.live / 'release.json')['channel'], 'nightly')
 
-    def test_develop_can_switch_to_an_older_stable_application_version(self):
-        self.old_manifest.update(channel='develop', application_version='3.0.0')
+    def test_nightly_can_switch_to_an_older_stable_application_version(self):
+        self.old_manifest.update(channel='nightly', application_version='3.0.0')
         (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
         self.updater.branch = 'stable'
         self.assertTrue(self.updater.need_update())
-        self.assertEqual(self.updater.branch, 'master')
+        self.assertEqual(self.updater.branch, 'stable')
         self.prepare_downloads()
         self.assertTrue(self.updater.update())
         self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '2.0.0')
-        self.assertEqual(app.BRANCH, 'master')
+        self.assertEqual(app.BRANCH, 'stable')
 
-    def test_develop_verification_binds_the_specific_commit(self):
-        self.updater.branch = 'develop'
-        self.updater.release = self.development_release()
+    def test_nightly_verification_binds_the_specific_commit(self):
+        self.updater.branch = 'nightly'
+        self.updater.release = self.nightly_release()
         self.updater.session.get.return_value.json.return_value = {'sha': 'b' * 40}
         with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=0)) as run:
             self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
@@ -277,8 +280,8 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertTrue(command[command.index('--cert-identity') + 1].endswith('@refs/heads/develop'))
 
     def test_nightly_tag_lookup_works_without_a_github_token(self):
-        self.updater.branch = 'develop'
-        self.updater.release = self.development_release()
+        self.updater.branch = 'nightly'
+        self.updater.release = self.nightly_release()
         self.updater.session.get.return_value.json.return_value = {'sha': 'b' * 40}
         with patch.object(app, 'GIT_TOKEN', ''), patch('medusa.updater.release_updater.subprocess.run',
                                                     return_value=SimpleNamespace(returncode=0)):
@@ -287,9 +290,9 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertTrue(self.updater.session.get.call_args.args[0].endswith('/commits/v1.0.0-nightly.20261202'))
 
     def test_nightly_manifest_commit_must_match_verified_tag(self):
-        self.release = self.development_release()
-        self.updater.branch = 'develop'
-        self.new_manifest.update(channel='develop', version=self.release['tag_name'], application_version='1.0.0')
+        self.release = self.nightly_release()
+        self.updater.branch = 'nightly'
+        self.new_manifest.update(channel='nightly', version=self.release['tag_name'], application_version='1.0.0')
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
         self.prepare_downloads()
         self.updater._verify.return_value = 'b' * 40
@@ -298,9 +301,9 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertEqual(read_manifest(self.live / 'release.json'), self.old_manifest)
 
     def test_nightly_discovery_rejects_invalid_dates_and_old_tag_format(self):
-        self.updater.branch = 'develop'
+        self.updater.branch = 'nightly'
         for tag in ('v1.0.0-nightly.20260230', 'v1.0.0-nightly.20261301', 'develop-' + 'b' * 40):
-            release = self.development_release()
+            release = self.nightly_release()
             release['tag_name'] = tag
             release['assets'][0]['name'] = 'medusa-' + tag + '.tar.gz'
             self.updater.session.get.return_value.json.return_value = [release]
@@ -308,16 +311,16 @@ class ReleaseUpdaterTests(ReleaseFixture):
                 self.assertFalse(self.updater.need_update())
 
     def test_invalid_nightly_commit_aborts_before_verification(self):
-        self.updater.branch = 'develop'
-        self.updater.release = self.development_release()
-        self.updater.session.get.return_value.json.return_value = {'sha': 'develop'}
+        self.updater.branch = 'nightly'
+        self.updater.release = self.nightly_release()
+        self.updater.session.get.return_value.json.return_value = {'sha': 'nightly'}
         with patch('medusa.updater.release_updater.subprocess.run') as verify:
             with self.assertRaisesRegex(ValueError, 'source commit'):
                 self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
         verify.assert_not_called()
 
     def test_channel_switch_rejects_database_downgrade(self):
-        self.old_manifest['channel'] = 'develop'
+        self.old_manifest['channel'] = 'nightly'
         (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
         self.prepare_downloads()
         checker = CheckVersion.__new__(CheckVersion)
@@ -389,6 +392,18 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertFalse(self.updater.update())
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
 
+    def test_missing_dependency_aborts_before_replacement_and_allows_retry(self):
+        requirements = self.new / 'requirements.txt'
+        for content, success in [(b'packaging>=9999', False), (b'packaging>=20', True)]:
+            requirements.write_bytes(content)
+            self.new_manifest['files']['requirements.txt'] = hashlib.sha256(content).hexdigest()
+            (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
+            self.prepare_downloads()
+            self.assertEqual(self.updater.update(), success)
+            self.assertEqual((self.live / 'start.py').read_bytes(), b'new' if success else b'old')
+            self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
+            self.assertFalse(list(self.live.glob('.medusa-stage-*')))
+
     def test_install_from_verified_download(self):
         self.prepare_downloads()
         self.assertTrue(self.updater.update())
@@ -414,6 +429,11 @@ class ReleaseUpdaterTests(ReleaseFixture):
         (self.live / '.git').write_text('gitdir: /some/worktree')
         with patch('medusa.updater.version_checker.GitUpdateManager') as git:
             self.assertIs(checker.find_install_type(), git.return_value)
+
+    def test_source_archive_without_manifest_keeps_source_updater(self):
+        from medusa.updater.source_updater import SourceUpdateManager
+        (self.live / 'release.json').unlink()
+        self.assertIsInstance(CheckVersion().updater, SourceUpdateManager)
 
     def test_database_check_uses_verified_package_instead_of_branch_source(self):
         self.prepare_downloads()
@@ -448,7 +468,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.docker.return_value = True
         handler = Mock()
         for operation in ('UPDATE', 'CHECKOUT_BRANCH'):
-            handler.request.body = json.dumps({'type': operation, 'branch': 'develop'}).encode()
+            handler.request.body = json.dumps({'type': operation, 'branch': 'nightly'}).encode()
             SystemHandler.post(handler, 'operation')
         self.assertEqual(handler._bad_request.call_count, 2)
         handler._update.assert_not_called()

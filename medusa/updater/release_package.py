@@ -33,8 +33,9 @@ def read_manifest(path):
     if path.stat().st_size > 10 * 1024 * 1024:
         raise ValueError('Release manifest is too large')
     manifest = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(manifest, dict) or manifest.get('channel') not in ('master', 'develop'):
+    if not isinstance(manifest, dict) or manifest.get('channel') not in ('stable', 'nightly', 'master', 'develop'):
         raise ValueError('Invalid release channel')
+    manifest['channel'] = {'master': 'stable', 'develop': 'nightly'}.get(manifest['channel'], manifest['channel'])
     if manifest.get('update_format') != 1 or not isinstance(manifest.get('files'), dict):
         raise ValueError('Unsupported release manifest; install a complete release package')
     if not isinstance(manifest.get('commit'), str) or not re.fullmatch(r'[a-f0-9]{40}', manifest['commit']):

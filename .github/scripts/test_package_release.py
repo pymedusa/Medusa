@@ -28,7 +28,7 @@ class PackageReleaseTests(unittest.TestCase):
         self.write('medusa/common.py', "VERSION = '1.2.3'\n")
         self.write('pyproject.toml', 'requires-python = ">=3.10"\n')
         self.write('medusa/databases/main_db.py', 'MIN_DB_VERSION = 40\nMAX_DB_VERSION = 44\n')
-        for name in ('start.py', 'SickBeard.py', 'requirements.txt', 'COPYING.txt',
+        for name in ('start.py', 'SickBeard.py', 'requirements.txt', 'requirements-release.txt', 'COPYING.txt',
                      'medusa/__main__.py', 'ext/requests/__init__.py', 'lib/example.py'):
             self.write(name, 'committed source\n')
         self.write('themes-default/slim/package.json', json.dumps({
@@ -85,7 +85,7 @@ class PackageReleaseTests(unittest.TestCase):
         for name, digest in inventory.items():
             self.assertEqual(digest, hashlib.sha256(tar_files[prefix + name]).hexdigest())
         self.assertEqual(manifest, {
-            'update_format': 1, 'channel': 'master', 'requires_python': '>=3.10',
+            'update_format': 1, 'channel': 'stable', 'requires_python': '>=3.10',
             'database_version': 44, 'minimum_database_version': 40,
             'version': 'v1.2.3', 'application_version': '1.2.3',
             'commit': self.git('rev-parse', 'HEAD').decode().strip(),
@@ -101,13 +101,13 @@ class PackageReleaseTests(unittest.TestCase):
         self.assertFalse(list(self.output.glob('*.zip')))
         self.assertFalse(list(self.output.glob('*.tar.gz')))
 
-    def test_nightly_archive_records_develop_channel_and_exact_commit(self):
+    def test_nightly_archive_records_nightly_channel_and_exact_commit(self):
         commit = self.git('rev-parse', 'HEAD').decode().strip()
         archives = packager.package(self.source, self.built, self.output,
-                                    'v1.2.3-nightly.20261210', channel='develop')
+                                    'v1.2.3-nightly.20261210', channel='nightly')
         with tarfile.open(archives[0]) as archive:
             manifest = json.load(archive.extractfile('medusa/release.json'))
-        self.assertEqual(manifest['channel'], 'develop')
+        self.assertEqual(manifest['channel'], 'nightly')
         self.assertEqual(manifest['version'], 'v1.2.3-nightly.20261210')
         self.assertEqual(manifest['commit'], commit)
         self.assertEqual(manifest['application_version'], '1.2.3')
@@ -122,7 +122,7 @@ class PackageReleaseTests(unittest.TestCase):
     def test_nightly_rejects_wrong_version_or_invalid_date(self):
         for tag in ('v9.9.9-nightly.20261210', 'v1.2.3-nightly.20260230', 'v1.2.3-nightly.2026121'):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
-                packager.package(self.source, self.built, self.output, tag, channel='develop')
+                packager.package(self.source, self.built, self.output, tag, channel='nightly')
         self.assertFalse(list(self.output.glob('*.tar.gz')))
 
     def test_unsafe_archive_name_is_rejected(self):

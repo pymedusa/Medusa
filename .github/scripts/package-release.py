@@ -21,7 +21,9 @@ def require_file(path):
         raise ValueError('Missing or empty package file: {0}'.format(path))
 
 
-def package(source, themes, output, version, release=False, channel='master'):
+def package(source, themes, output, version, release=False, channel='stable'):
+    if channel not in ('stable', 'nightly') or (release and channel != 'stable'):
+        raise ValueError('Invalid release channel')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}', version):
         raise ValueError('Version must be a safe archive filename component')
 
@@ -46,7 +48,7 @@ def package(source, themes, output, version, release=False, channel='master'):
         if release and version != 'v' + app_version:
             raise ValueError('Release tag must match medusa.common.VERSION: v{0}'.format(app_version))
 
-        if channel == 'develop':
+        if channel == 'nightly':
             expected = r'v' + re.escape(app_version) + r'-nightly\.([0-9]{8})'
             nightly = re.fullmatch(expected, version)
             if not nightly:
@@ -79,7 +81,7 @@ def package(source, themes, output, version, release=False, channel='master'):
             shutil.copytree(frontend / 'static/images', destination / 'assets/img')
             require_file(destination / 'assets/img/ico/favicon.ico')
 
-        for required in ('start.py', 'SickBeard.py', 'requirements.txt', 'COPYING.txt',
+        for required in ('start.py', 'SickBeard.py', 'requirements.txt', 'requirements-release.txt', 'COPYING.txt',
                          'medusa/__main__.py', 'ext/requests/__init__.py'):
             require_file(root / required)
         project = (root / 'pyproject.toml').read_text(encoding='utf-8')
@@ -123,7 +125,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, default=Path('dist/release'))
     parser.add_argument('--version', required=True)
     parser.add_argument('--release', action='store_true', help='Require a tag matching the application version')
-    parser.add_argument('--channel', choices=('master', 'develop'), default='master')
+    parser.add_argument('--channel', choices=('stable', 'nightly'), default='stable')
     args = parser.parse_args()
     for archive in package(args.source.resolve(), (args.themes or args.source / 'themes').resolve(),
                            args.output.resolve(), args.version, args.release, args.channel):
