@@ -664,6 +664,7 @@ class Application(object):
             app.USE_NZBS = bool(check_setting_int(app.CFG, 'General', 'use_nzbs', 0))
             app.USE_TORRENTS = bool(check_setting_int(app.CFG, 'General', 'use_torrents', 1))
 
+            app.NZB_REMOVE_FROM_HISTORY = bool(check_setting_int(app.CFG, 'General', 'nzb_remove_from_history', 0))
             app.NZB_METHOD = check_setting_str(app.CFG, 'General', 'nzb_method', 'blackhole', valid_values=('blackhole', 'rss', 'sabnzbd', 'nzbget'))
             app.TORRENT_METHOD = check_setting_str(app.CFG, 'General', 'torrent_method', 'blackhole',
                                                    valid_values=('rss', 'blackhole', 'utorrent', 'transmission', 'deluge',
@@ -1669,6 +1670,7 @@ class Application(object):
         new_config['General']['use_nzbs'] = int(app.USE_NZBS)
         new_config['General']['use_torrents'] = int(app.USE_TORRENTS)
         new_config['General']['nzb_method'] = app.NZB_METHOD
+        new_config['General']['nzb_remove_from_history'] = int(app.NZB_REMOVE_FROM_HISTORY)
         new_config['General']['torrent_method'] = app.TORRENT_METHOD
         new_config['General']['save_magnet_file'] = int(app.SAVE_MAGNET_FILE)
         new_config['General']['usenet_retention'] = int(app.USENET_RETENTION)

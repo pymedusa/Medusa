@@ -11,6 +11,7 @@ from urllib.parse import quote
 from xmlrpc.client import Error, ProtocolError, ServerProxy
 
 from medusa import app
+from medusa.clients.nzb.tracking import native_id, task_prefix
 from medusa.common import Quality
 from medusa.helper.common import try_int
 from medusa.helper.exceptions import DownloadClientConnectionException
@@ -199,7 +200,7 @@ def send_nzb(nzb, proper=False):
 
 
 @ttl_cache(60.0)
-def _get_nzb_queue():
+def _get_nzb_queue(scope=None):
     """Return a list of all groups (nzbs) currently being donloaded or postprocessed."""
     url = 'http{}://{}:{}@{}/xmlrpc'.format(
         's' if app.NZBGET_USE_HTTPS else '',
@@ -221,7 +222,7 @@ def _get_nzb_queue():
 
 
 @ttl_cache(60.0)
-def _get_nzb_history():
+def _get_nzb_history(scope=None):
     """Return a list of all groups (nzbs) from history."""
     url = 'http{}://{}:{}@{}/xmlrpc'.format(
         's' if app.NZBGET_USE_HTTPS else '',
@@ -244,13 +245,16 @@ def _get_nzb_history():
 
 def get_nzb_by_id(nzb_id):
     """Look in download queue and history for a specific nzb."""
-    nzb_active = _get_nzb_queue()
+    nzb_id = native_id(nzb_id, 'nzbget')
+    if not nzb_id:
+        return False
+    nzb_active = _get_nzb_queue(scope=task_prefix('nzbget'))
     for nzb in nzb_active or []:
         with suppress(ValueError):
             if nzb['NZBID'] == int(nzb_id):
                 return nzb
 
-    nzb_history = _get_nzb_history()
+    nzb_history = _get_nzb_history(scope=task_prefix('nzbget'))
     for nzb in nzb_history or []:
         with suppress(ValueError):
             if nzb['NZBID'] == int(nzb_id):
@@ -317,3 +321,30 @@ def get_status(nzo_id):
     client_status.resource = nzb.get('NZBFilename')
 
     return client_status
+
+
+def remove_history(task_id):
+    """Hide an owned successful history entry, retaining files and duplicate data."""
+    if not str(task_id).startswith(task_prefix('nzbget')):
+        return False
+    nzb_id = native_id(task_id, 'nzbget')
+    if not nzb_id or not nzb_id.isdecimal() or int(nzb_id) <= 0:
+        return False
+    nzb_id = int(nzb_id)
+    url = 'http{}://{}:{}@{}/xmlrpc'.format(
+        's' if app.NZBGET_USE_HTTPS else '',
+        quote(app.NZBGET_USERNAME, safe=''), quote(app.NZBGET_PASSWORD, safe=''),
+        quote(app.NZBGET_HOST, safe='/:')
+    )
+    try:
+        with ServerProxy(url) as client:
+            # Read directly, bypassing the polling cache.
+            if not any(item.get('NZBID') == nzb_id and item.get('Status', '').startswith('SUCCESS/')
+                       for item in client.history()):
+                return False
+            version = int(client.version().split('.')[0])
+            if version < 18:
+                return client.editqueue('HistoryDelete', 0, '', [nzb_id]) is True
+            return client.editqueue('HistoryDelete', '', [nzb_id]) is True
+    except (Error, OSError, ValueError):
+        raise DownloadClientConnectionException('Unable to remove NZBGet history entry') from None

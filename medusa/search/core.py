@@ -29,6 +29,7 @@ from medusa.clients.nzb import (
     nzbget,
     sab,
 )
+from medusa.clients.nzb.tracking import task_prefix
 from medusa.common import (
     MULTI_EP_RESULT,
     Quality,
@@ -139,18 +140,21 @@ def snatch_result(result):
             log.warning('Error trying to get the nzb data from provider binsearch, no data returned')
             return False
 
+    nzb_method = app.NZB_METHOD
+    nzb_prefix = task_prefix(nzb_method) if nzb_method in ('sabnzbd', 'nzbget') else None
+
     # NZBs can be sent straight to SAB or saved to disk
     if result.result_type in (u'nzb', u'nzbdata'):
-        if app.NZB_METHOD == u'blackhole':
+        if nzb_method == u'blackhole':
             result_downloaded = _download_result(result)
-        elif app.NZB_METHOD == u'rss':
+        elif nzb_method == u'rss':
             result_downloaded = rss.add_result_to_feed(result)
-        elif app.NZB_METHOD == u'sabnzbd':
+        elif nzb_method == u'sabnzbd':
             result_downloaded = sab.send_nzb(result)
-        elif app.NZB_METHOD == u'nzbget':
+        elif nzb_method == u'nzbget':
             result_downloaded = nzbget.send_nzb(result, is_proper)
         else:
-            log.error(u'Unknown NZB action specified in config: {0}', app.NZB_METHOD)
+            log.error(u'Unknown NZB action specified in config: {0}', nzb_method)
             result_downloaded = False
 
     # Torrents can be sent to clients or saved to disk
@@ -185,9 +189,11 @@ def snatch_result(result):
 
     # Assign the nzb_id depending on the method.
     # We already have the info_hash (for torrents) in the SearchResult Object.
-    if result.result_type in (u'nzb', u'nzbdata') and app.NZB_METHOD != 'blackhole':
+    if result.result_type in (u'nzb', u'nzbdata') and nzb_method != 'blackhole':
         # We get this back from sabnzbd or nzbget
         result.nzb_id = result_downloaded
+        if nzb_prefix and not isinstance(result_downloaded, bool):
+            result.nzb_id = nzb_prefix + str(result_downloaded)
 
     if app.USE_FAILED_DOWNLOADS:
         failed_history.log_snatch(result)

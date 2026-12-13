@@ -269,6 +269,7 @@ class MedusaApp(object):
         self.USE_TORRENTS = False
 
         self.NZB_METHOD = None
+        self.NZB_REMOVE_FROM_HISTORY = False
         self._NZB_DIR = None
         self.USENET_RETENTION = None
         self.CACHE_TRIMMING = None

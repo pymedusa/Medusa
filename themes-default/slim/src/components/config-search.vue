@@ -157,6 +157,8 @@
                                             <config-textbox-number :min="1" :step="1" :max="500" v-model.number="clients.rss.max_items" label="Maximum number of items in RSS feed" id="rss_max_items" :explanations="['Oldest items will be removed to make space for new items']" />
                                         </div>
 
+                                        <config-toggle-slider v-if="['sabnzbd', 'nzbget'].includes(clients.nzb.method)" v-model="clients.nzb.removeFromHistory" label="Remove successfully processed downloads from client history" id="nzb_remove_from_history" :explanations="['Applies to newly tracked downloads after successful Medusa post-processing. Downloaded files are kept.']" />
+
                                         <div v-if="clients.nzb.method" v-show="clients.nzb.method === 'sabnzbd'" id="sabnzbd_settings">
 
                                             <config-textbox v-model="clients.nzb.sabnzbd.host" label="SABnzbd server URL" id="sab_host" validate-uri @change="save()">

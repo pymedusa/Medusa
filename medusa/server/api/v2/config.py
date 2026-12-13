@@ -222,6 +222,7 @@ class ConfigHandler(BaseRequestHandler):
         'clients.rss.max_items': IntegerField(app, 'RSS_MAX_ITEMS'),
         'clients.nzb.enabled': BooleanField(app, 'USE_NZBS'),
         'clients.nzb.dir': StringField(app, 'NZB_DIR'),
+        'clients.nzb.removeFromHistory': BooleanField(app, 'NZB_REMOVE_FROM_HISTORY'),
         'clients.nzb.method': StringField(app, 'NZB_METHOD'),
         'clients.nzb.nzbget.category': StringField(app, 'NZBGET_CATEGORY'),
         'clients.nzb.nzbget.categoryAnime': StringField(app, 'NZBGET_CATEGORY_ANIME'),
@@ -1220,6 +1221,7 @@ class DataGenerator(object):
         section_data['nzb']['enabled'] = bool(app.USE_NZBS)
         section_data['nzb']['dir'] = app.NZB_DIR
         section_data['nzb']['method'] = app.NZB_METHOD
+        section_data['nzb']['removeFromHistory'] = app.NZB_REMOVE_FROM_HISTORY
         section_data['nzb']['nzbget'] = {}
         section_data['nzb']['nzbget']['category'] = app.NZBGET_CATEGORY
         section_data['nzb']['nzbget']['categoryAnime'] = app.NZBGET_CATEGORY_ANIME

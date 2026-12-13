@@ -561,6 +561,7 @@ def config_clients():
     section_data['nzb']['enabled'] = bool(app.USE_NZBS)
     section_data['nzb']['dir'] = app.NZB_DIR
     section_data['nzb']['method'] = app.NZB_METHOD
+    section_data['nzb']['removeFromHistory'] = app.NZB_REMOVE_FROM_HISTORY
     section_data['nzb']['nzbget'] = {}
     section_data['nzb']['nzbget']['category'] = app.NZBGET_CATEGORY
     section_data['nzb']['nzbget']['categoryAnime'] = app.NZBGET_CATEGORY_ANIME
