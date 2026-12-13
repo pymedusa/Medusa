@@ -258,6 +258,17 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.updater.session.get.return_value.json.return_value = [older]
         self.assertFalse(self.updater.need_update())
 
+    def test_missing_nightly_digest_does_not_offer_a_downgrade(self):
+        self.old_manifest.update(channel='nightly', version='v1.0.0-nightly.20261202')
+        (self.live / 'release.json').write_text(json.dumps(self.old_manifest))
+        self.updater.branch = 'nightly'
+        incomplete = self.nightly_release(3)
+        del incomplete['assets'][0]['digest']
+        self.updater.session.get.return_value.json.return_value = [incomplete, self.nightly_release(1)]
+        self.assertFalse(self.updater.need_update())
+        self.assertIsNone(self.updater.release)
+        self.assertEqual(read_manifest(self.live / 'release.json'), self.old_manifest)
+
     def test_nightly_ignores_stable_releases_and_incomplete_nightlies(self):
         self.updater.branch = 'nightly'
         nightly = self.nightly_release()

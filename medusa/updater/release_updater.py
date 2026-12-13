@@ -130,14 +130,18 @@ class ReleaseUpdateManager(UpdateManager):
             candidates = [(release, digest) for release in candidates if (digest := self._release_digest(release))]
             if not candidates:
                 return False
-            release, digest = max(candidates, key=lambda candidate: candidate[0].get('id', 0))
+            # Nightly tags end in a validated UTC YYYYMMDD. An older release
+            # may be the newest usable candidate when a digest is missing.
+            release, digest = max(candidates, key=lambda candidate: candidate[0]['tag_name'][-8:])
             tag = release['tag_name']
             installed = read_manifest(self.root / 'release.json')
             if installed['channel'] == channel:
                 if channel == 'stable' and Version(tag[1:]) <= Version(self.current_version):
                     return False
-                if channel == 'nightly' and tag == installed['version']:
-                    return False
+                if channel == 'nightly':
+                    installed_date = re.search(r'-nightly\.([0-9]{8})$', installed['version'])
+                    if installed_date and tag[-8:] <= installed_date.group(1):
+                        return False
             self.release = release
             self.archive_digest = digest
             app.NEWEST_VERSION_STRING = (
