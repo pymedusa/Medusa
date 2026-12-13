@@ -8,11 +8,18 @@ import os
 from medusa.init.logconfig import standard_logger
 from medusa.post_processor import PostProcessor
 
-from mock.mock import Mock
+from mock.mock import MagicMock, Mock
 
 import pytest
 
 import rarfile
+
+
+def archive_mock(**kwargs):
+    """Model a reader whose context manager returns the archive itself."""
+    archive = MagicMock(**kwargs)
+    archive.__enter__.return_value = archive
+    return archive
 
 
 @pytest.fixture
@@ -46,12 +53,12 @@ def test_unreadable_candidate_does_not_hide_later_archive(
     bad, good = str(bad_path), str(good_path)
     error = OSError(error_number, os.strerror(error_number), bad)
 
-    match = Mock(namelist=Mock(return_value=['Show.S01E04.mkv']))
+    match = archive_mock(namelist=Mock(return_value=['Show.S01E04.mkv']))
     if stage == 'probe':
         fail_archive_probe(monkeypatch, bad, error)
         monkeypatch.setattr(rarfile, 'RarFile', Mock(return_value=match))
     else:
-        failed_archive = error if stage == 'open' else Mock(namelist=Mock(side_effect=error))
+        failed_archive = error if stage == 'open' else archive_mock(namelist=Mock(side_effect=error))
         monkeypatch.setattr(rarfile, 'RarFile', Mock(side_effect=[failed_archive, match]))
 
     assert PostProcessor._rar_basename('Show.S01E04.mkv', [bad, good]) == 'release.'
@@ -88,7 +95,7 @@ def test_archive_errors_still_skip_to_next_candidate(tmp_path, monkeypatch, erro
     for path in paths:
         path.write_bytes(rarfile.RAR_ID)
     monkeypatch.setattr(rarfile, 'RarFile', Mock(side_effect=[
-        error, Mock(namelist=Mock(return_value=['Show.mkv'])),
+        error, archive_mock(namelist=Mock(return_value=['Show.mkv'])),
     ]))
 
     assert PostProcessor._rar_basename('Show.mkv', [str(path) for path in paths]) == 'second.'
@@ -100,7 +107,7 @@ def test_non_archives_and_unrelated_archives_do_not_match(tmp_path, monkeypatch)
     archive = tmp_path / 'other.rar'
     plain.write_bytes(b'not an archive')
     archive.write_bytes(rarfile.RAR_ID)
-    open_archive = Mock(return_value=Mock(namelist=Mock(return_value=['Other.mkv'])))
+    open_archive = Mock(return_value=archive_mock(namelist=Mock(return_value=['Other.mkv'])))
     monkeypatch.setattr(rarfile, 'RarFile', open_archive)
 
     assert PostProcessor._rar_basename('Show.mkv', [

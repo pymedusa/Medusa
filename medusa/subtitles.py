@@ -50,6 +50,7 @@ from six import binary_type, iteritems, string_types, text_type
 from subliminal import ProviderPool, compute_score, provider_manager, refine, save_subtitles, scan_video
 from subliminal.score import episode_scores
 from subliminal.subtitle import get_subtitle_path
+from subliminal.video import VIDEO_EXTENSIONS
 
 
 logger = logging.getLogger(__name__)
@@ -608,6 +609,15 @@ def get_current_subtitles(tv_episode):
     video_path = tv_episode.location
     # invalidate the cached video entry for the given path
     invalidate_video_cache(video_path)
+
+    # With embedded tracks explicitly disabled, only external filenames matter.
+    # Read them afresh so additions/removals are visible without running video
+    # metadata/indexer refiners or retaining a potentially stale directory cache.
+    if (app.IGNORE_EMBEDDED_SUBS and video_path.lower().endswith(VIDEO_EXTENSIONS)
+            and os.path.isfile(video_path)):
+        languages = search_external_subtitles(video_path, directory=get_subtitles_dir(video_path)).values()
+        return sorted({language.opensubtitles for language in languages
+                       if hasattr(language, 'opensubtitles') and language.opensubtitles})
 
     # get the latest video information
     video = get_video(tv_episode, video_path)
