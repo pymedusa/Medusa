@@ -53,7 +53,6 @@ def smoke(archives, work):
     # Import the installed updater, never the workflow checkout.
     sys.path.insert(0, str(root))
     from medusa.updater.release_package import extract_package, file_digest, install_package, read_manifest
-
     from medusa.updater.release_verifier import extract_verifier
 
     verifier = extract_verifier(root, work)
@@ -105,5 +104,10 @@ def smoke(archives, work):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as temporary:
-        smoke(Path(sys.argv[1]).resolve(), Path(temporary).resolve())
+    if len(sys.argv) == 2:
+        # The updater imports MediaInfo. On Windows its DLL stays loaded until
+        # the interpreter exits, so the parent owns cleanup of the test tree.
+        with tempfile.TemporaryDirectory() as temporary:
+            subprocess.run([sys.executable, '-IS', __file__, sys.argv[1], temporary], check=True)
+    else:
+        smoke(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())

@@ -214,9 +214,10 @@ A systemd service template is available in [`runscripts/init.systemd`](runscript
 
 ### Release archives
 
-Release archives with prebuilt frontend assets and GitHub artifact attestations
-are documented in [Release packages](docs/release-packages.md), including
-verification instructions, in-place updates and stable and nightly channels.
+With Python 3.10 or later, extract the verified release archive and run
+`python start.py` from its `medusa` directory. The libraries, built frontend
+and update verifier are included. See [Release packages](docs/release-packages.md)
+for verification, stable and nightly updates, and recovery.
 
 ### Other platforms and community packages
 

@@ -11,11 +11,13 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import zipfile
 
 from medusa import app
 from medusa.server.api.v2.system import SystemHandler
 from medusa.updater.release_package import extract_package, install_package, read_manifest
 from medusa.updater.release_updater import ReleaseUpdateManager
+from medusa.updater.release_verifier import extract_verifier
 from medusa.updater.version_checker import CheckVersion, _UPDATE_LOCK
 
 import requests
@@ -49,9 +51,7 @@ class ReleaseFixture(unittest.TestCase):
         self.live = self.base / 'live'
         self.new = self.base / 'new'
         self.old_manifest = make_package(self.live, '1.0.0', {'start.py': b'old', 'obsolete.py': b'obsolete'})
-        self.new_manifest = make_package(self.new, '2.0.0', {
-            'start.py': b'new', 'new.py': b'added',
-        })
+        self.new_manifest = make_package(self.new, '2.0.0', {'start.py': b'new', 'new.py': b'added'})
         (self.live / 'config.ini').write_text('private config')
         (self.live / 'main.db').write_bytes(b'user database')
 
@@ -99,10 +99,35 @@ class ReleasePackageTests(ReleaseFixture):
             (root / name).write_bytes(b'library')
             manifest['files'][name] = hashlib.sha256(b'library').hexdigest()
             (root / 'release.json').write_text(json.dumps(manifest))
-        with (self.live / name).open('rb') as loaded:
+        original = (self.live / name).stat()
+        with (self.live / name).open('rb'):
             install_package(self.new, self.live, self.old_manifest, self.new_manifest)
-            self.assertTrue(os.path.samefile(self.live / name, loaded.fileno()))
+            self.assertTrue(os.path.samestat(original, (self.live / name).stat()))
         self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
+
+    def test_bundled_verifier_checks_integrity_before_extraction(self):
+        pins = self.live / 'medusa/updater/gh-checksums.txt'
+        pins.parent.mkdir(parents=True)
+        archive = self.live / 'lib/verification/gh_1_windows_amd64.zip'
+        archive.parent.mkdir(parents=True)
+        with zipfile.ZipFile(archive, 'w') as bundle:
+            bundle.writestr('bin/gh.exe', b'verifier')
+            bundle.writestr('LICENSE', b'license')
+        pins.write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name)
+        with patch('medusa.updater.release_verifier.platform') as host:
+            host.system.return_value = 'Windows'
+            host.machine.return_value = 'AMD64'
+            executable = extract_verifier(self.live, self.base)
+            self.assertEqual(executable.read_bytes(), b'verifier')
+            self.assertFalse((self.base / 'LICENSE').exists())
+            executable.unlink()
+            archive.write_bytes(b'tampered')
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                extract_verifier(self.live, self.base)
+            self.assertFalse(executable.exists())
+            host.machine.return_value = 'unknown'
+            with self.assertRaisesRegex(ValueError, 'No bundled'):
+                extract_verifier(self.live, self.base)
 
     def test_unowned_collision_aborts_before_changing_files(self):
         (self.live / 'new.py').write_bytes(b'user file')
@@ -389,8 +414,8 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertFalse(self.updater.can_update())
 
     def test_missing_verifier_disables_updates(self):
-        with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=1)):
-            self.assertFalse(self.updater.can_update())
+        self.assertFalse(self.updater.can_update())
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
 
     def test_verifier_pins_workflow_tag_repository_and_trigger(self):
         self.updater.release = self.release

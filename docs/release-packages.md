@@ -13,8 +13,9 @@ Both archives contain a single `medusa/` directory. Its `release.json`
 records the channel, package version, application version, full source commit,
 Python/database compatibility and a checksum inventory of managed files. These
 are source distributions with prebuilt frontend assets, not standalone Python
-executables. Python 3.10 or later and the normal runtime dependencies are still
-required; Node and Yarn are not needed to run a package.
+executables. Python 3.10 or later is the only prerequisite for starting
+Medusa. The package includes the existing vendored libraries and an update
+verifier. No pip, virtual environment, Git, Node or Yarn setup is required.
 
 ## Creating a release
 
@@ -136,6 +137,12 @@ Yarn 1.22.22:
 yarn --cwd themes-default/slim install --frozen-lockfile --ignore-scripts --non-interactive
 rm -rf themes themes-default/slim/dist
 yarn --cwd themes-default/slim build
+mkdir -p dist/verifiers
+while read -r _ name; do
+  version="${name#gh_}"
+  curl -fL --retry 3 -o "dist/verifiers/$name" \
+    "https://github.com/cli/cli/releases/download/v${version%%_*}/$name"
+done < medusa/updater/gh-checksums.txt
 python3 .github/scripts/package-release.py --version preview-local
 ```
 
@@ -144,10 +151,11 @@ themes with the fresh build, and copies original static images without running
 optional native image optimizers. Untracked local configuration, dependencies
 and Git metadata are not included. Results are written to `dist/release/`.
 
-To run the same smoke test as CI, use a disposable Python 3.12 virtual
-environment and run `python .github/scripts/smoke-release.py dist/release`
-on a directory containing one archive pair. It installs dependencies from
-the ZIP, starts Medusa on loopback, checks the web page and its JavaScript,
+To run the same smoke test as CI, run
+`python -IS .github/scripts/smoke-release.py dist/release` with Python 3.12
+on a directory containing one archive pair. It disables external Python
+packages, extracts the ZIP, runs the bundled verifier, starts Medusa on
+loopback, checks the web page and its JavaScript,
 and simulates an older installation with an obsolete managed file. It then
 forces a replacement failure, checks the restored files, restarts, retries
 from the tarball and restarts again. It compares the configuration and database
@@ -156,39 +164,40 @@ previous version. Live signing and verification run only for release builds.
 
 ## Installation and updates
 
-Extract a verified archive into a new directory, create a Python virtual
-environment, install `requirements-release.txt`, and run `python start.py`, as described
-in the [source installation instructions](../README.md#from-source). Git is not
-needed for these extracted packages. Use a separate data directory with
-`python start.py --datadir=/path/to/medusa-data` when testing an installation.
-
-`requirements-release.txt` adds Sigstore verification to the ordinary runtime
-dependencies. It is also available as the `release` extra in `pyproject.toml`.
-Medusa runs this verifier in an isolated Python subprocess to avoid conflicts
-with vendored modules. Users do not need Git, Node, the GitHub CLI or a GitHub
-login. GitHub rate limits still apply; a configured GitHub token is used for
-release-discovery API requests when available.
-
-After extracting the verified package, run these commands from its `medusa`
-directory with the virtual environment activated.
+Extract the verified archive into a new directory. From the extracted
+`medusa` directory run the following command.
 
 ```bash
-python -m pip install -r requirements-release.txt
 python start.py
 ```
+
+When testing, keep your existing data separate with
+`python start.py --datadir=/path/to/medusa-data`.
+
+Each archive includes the pinned [GitHub CLI](https://github.com/cli/cli)
+distributions and their licenses under `lib/verification`. The build checks
+their SHA-256 digests against `medusa/updater/gh-checksums.txt`. Medusa checks
+the local verifier again and extracts only the matching executable into
+temporary storage during an update. It does not install the CLI on your
+system or use a CLI login. A configured GitHub token may be used for release
+discovery. GitHub rate limits still apply.
+
+Bundled verification covers Linux (x86, x64, ARMv6/7 and ARM64), Windows
+(x86, x64 and ARM64) and macOS (Intel and Apple silicon). On other systems,
+or when the verifier cannot run, in-place updates stop. Download and verify
+a fresh package manually. Optional integrations can still require tools
+such as FFmpeg.
 
 Use the existing Check for Updates and Update controls, or enable automatic
 updates. A package installation is identified by `release.json`. The updater:
 
 1. Finds a complete release on the selected channel.
 2. Downloads and verifies the GitHub attestation against the expected repository,
-   workflow, ref and trigger. Development builds are also pinned to their exact
+   workflow, ref and trigger. Nightly builds are also pinned to their exact
    commit. Verification failures never fall back to unsigned source downloads.
-3. Checks archive paths, file checksums, Python and database compatibility,
-   installed dependency versions and direct download URLs. If a dependency
-   changes, prepare a separate environment with the verified target package's
-   `requirements-release.txt` before retrying. Medusa creates the normal
-   configuration and database backup before replacing files.
+3. Checks archive paths, file checksums, the bundled verifier, Python version
+   and database compatibility. Medusa creates the normal configuration and
+   database backup before replacing files.
 4. Replaces only files owned by the package, removes obsolete owned files, and
    restores replaced files if installation fails. Configuration, databases,
    logs, caches and unowned files are preserved. File collisions and symlinks
@@ -199,7 +208,9 @@ Only one update can run at a time. An incomplete rollback retains its recovery
 files under `.medusa-update-*` and blocks further updates until recovery. A
 process or power interruption during replacement also requires inspecting that
 recovery directory; the entire directory tree is not switched atomically.
-External Python dependencies and system tools are not installed automatically.
+Unchanged files stay in place. If a Windows update would replace or remove
+a DLL, stop Medusa and install the verified release in a fresh directory
+using your existing data directory.
 
 Docker installs can check for available versions, but in-place updates and
 branch switches are rejected in the backend, including direct API calls. Pull
@@ -219,7 +230,7 @@ restart the existing version and review the log before retrying.
 If a `.medusa-update-*` directory remains, keep its `journal.json` and `files/`
 directory. Do not start a partially replaced installation or delete recovery
 files. Extract a verified copy of the previous version into a fresh directory,
-use its matching Python environment, and point it at a copy of the saved data.
+use a compatible Python version, and point it at a copy of the saved data.
 If the newer application migrated the database, restore the matching pre-update
 configuration and database backup first. Confirm startup and library contents
 before changing the service path. Automatic rollback covers file replacement
