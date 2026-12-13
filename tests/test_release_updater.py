@@ -5,19 +5,15 @@ import io
 import json
 import os
 from pathlib import Path
-import shutil
 import tarfile
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-import zipfile
 
 from medusa import app
 from medusa.server.api.v2.system import SystemHandler
 from medusa.updater.release_package import extract_package, install_package, read_manifest
 from medusa.updater.release_updater import ReleaseUpdateManager
-from medusa.updater.release_verifier import extract_verifier
 from medusa.updater.version_checker import CheckVersion, _UPDATE_LOCK
 
 import requests
@@ -105,30 +101,6 @@ class ReleasePackageTests(ReleaseFixture):
             self.assertTrue(os.path.samestat(original, (self.live / name).stat()))
         self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
 
-    def test_bundled_verifier_checks_integrity_before_extraction(self):
-        pins = self.live / 'medusa/updater/gh-checksums.txt'
-        pins.parent.mkdir(parents=True)
-        archive = self.live / 'lib/verification/gh_1_windows_amd64.zip'
-        archive.parent.mkdir(parents=True)
-        with zipfile.ZipFile(archive, 'w') as bundle:
-            bundle.writestr('bin/gh.exe', b'verifier')
-            bundle.writestr('LICENSE', b'license')
-        pins.write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name)
-        with patch('medusa.updater.release_verifier.platform') as host:
-            host.system.return_value = 'Windows'
-            host.machine.return_value = 'AMD64'
-            executable = extract_verifier(self.live, self.base)
-            self.assertEqual(executable.read_bytes(), b'verifier')
-            self.assertFalse((self.base / 'LICENSE').exists())
-            executable.unlink()
-            archive.write_bytes(b'tampered')
-            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
-                extract_verifier(self.live, self.base)
-            self.assertFalse(executable.exists())
-            host.machine.return_value = 'unknown'
-            with self.assertRaisesRegex(ValueError, 'No bundled'):
-                extract_verifier(self.live, self.base)
-
     def test_unowned_collision_aborts_before_changing_files(self):
         (self.live / 'new.py').write_bytes(b'user file')
         with self.assertRaisesRegex(ValueError, 'unowned'):
@@ -194,12 +166,10 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.addCleanup(self.app_patch.stop)
         self.docker = patch.object(CheckVersion, 'runs_in_docker', return_value=False).start()
         self.addCleanup(patch.stopall)
-        self.extract = patch('medusa.updater.release_updater.extract_verifier', return_value=Path('staging/gh')).start()
         self.updater = ReleaseUpdateManager()
         self.addCleanup(self.updater.close)
         self.release = {'tag_name': 'v2.0.0', 'draft': False, 'prerelease': False, 'assets': [
-            {'name': 'medusa-v2.0.0.tar.gz', 'state': 'uploaded'},
-            {'name': 'attestation.jsonl', 'state': 'uploaded'},
+            {'name': 'medusa-v2.0.0.tar.gz', 'state': 'uploaded', 'digest': 'sha256:' + '0' * 64},
         ]}
         response = Mock()
         response.__enter__ = Mock(return_value=response)
@@ -208,19 +178,28 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.updater.session.get = Mock(return_value=response)
 
     def prepare_downloads(self):
-        archive = self.archive()
+        data = self.archive().read_bytes()
+        self.release['assets'][0]['digest'] = 'sha256:' + hashlib.sha256(data).hexdigest()
+        response = self.updater.session.get.return_value
+        response.json.return_value = [self.release] if self.release['prerelease'] else self.release
+        self.assertTrue(self.updater.need_update())
+        response.json.return_value = {'sha': self.new_manifest['commit']}
+        response.iter_content.return_value = [data[:25], data[25:]]
+        return response
 
-        def download(name, destination, limit):
-            if name.endswith('.tar.gz'):
-                shutil.copyfile(archive, destination)
-            else:
-                destination.write_text('{}')
-
-        patch('medusa.updater.release_updater.verifier_archive', return_value=Path('bundled')).start()
-        self.updater._download = Mock(side_effect=download)
-        self.updater._verify = Mock(return_value=self.new_manifest['commit'])
-        self.updater.can_update = Mock(return_value=True)
-        self.updater.release = self.release
+    def test_invalid_or_ambiguous_archive_digest_blocks_discovery(self):
+        asset = self.release['assets'][0].copy()
+        del asset['digest']
+        good = dict(asset, digest='sha256:' + 'a' * 64)
+        other = dict(good, name='medusa-v2.0.0.zip')
+        for invalid in ([asset], [dict(asset, digest=None)], [dict(asset, digest='sha256:bad')],
+                        [dict(asset, digest='md5:' + 'a' * 64)], [dict(good, state='starter')], [good, good]):
+            self.release['assets'] = [other, *invalid, {'name': 'attestation.jsonl', 'state': 'uploaded'}]
+            with self.subTest(assets=invalid):
+                self.assertFalse(self.updater.need_update())
+                self.assertIsNone(self.updater.release)
+                self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+                self.assertFalse(list(self.live.glob('.medusa-stage-*')))
 
     def test_discovers_newer_complete_stable_release(self):
         self.assertTrue(self.updater.need_update())
@@ -263,8 +242,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
     def nightly_release(self, identifier=2):
         tag = 'v1.0.0-nightly.202612{0:02d}'.format(identifier)
         return {'tag_name': tag, 'id': identifier, 'prerelease': True, 'draft': False, 'assets': [
-            {'name': 'medusa-{0}.tar.gz'.format(tag), 'state': 'uploaded'},
-            {'name': 'attestation.jsonl', 'state': 'uploaded'},
+            {'name': 'medusa-{0}.tar.gz'.format(tag), 'state': 'uploaded', 'digest': 'sha256:' + '0' * 64},
         ]}
 
     def test_nightly_finds_new_commit_without_a_version_bump(self):
@@ -313,29 +291,12 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '2.0.0')
         self.assertEqual(app.BRANCH, 'stable')
 
-    @staticmethod
-    def verification(trigger):
-        certificate = {'buildTrigger': trigger}
-        return SimpleNamespace(returncode=0, stdout=json.dumps([{'verificationResult': {'signature': {'certificate': certificate}}}]))
-
-    def test_nightly_verification_binds_the_specific_commit(self):
-        self.updater.branch = 'nightly'
-        self.updater.release = self.nightly_release()
-        self.updater.session.get.return_value.json.return_value = {'sha': 'b' * 40}
-        with patch('medusa.updater.release_updater.subprocess.run', return_value=self.verification('workflow_dispatch')) as run:
-            self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
-        command = run.call_args.args[0]
-        self.assertEqual(command[command.index('--source-digest') + 1], 'b' * 40)
-        self.assertEqual(command[command.index('--source-ref') + 1], 'refs/heads/develop')
-        self.assertTrue(command[command.index('--cert-identity') + 1].endswith('@refs/heads/develop'))
-
     def test_nightly_tag_lookup_works_without_a_github_token(self):
         self.updater.branch = 'nightly'
         self.updater.release = self.nightly_release()
         self.updater.session.get.return_value.json.return_value = {'sha': 'b' * 40}
-        with patch.object(app, 'GIT_TOKEN', ''), patch('medusa.updater.release_updater.subprocess.run',
-                                                    return_value=self.verification('workflow_dispatch')):
-            self.assertEqual(self.updater._verify(Path('package.tar.gz'), Path('bundle.json')), 'b' * 40)
+        with patch.object(app, 'GIT_TOKEN', ''):
+            self.assertEqual(self.updater._nightly_commit(), 'b' * 40)
         self.assertEqual(self.updater.session.get.call_args.kwargs['headers'], {})
         self.assertTrue(self.updater.session.get.call_args.args[0].endswith('/commits/v1.0.0-nightly.20261202'))
 
@@ -345,7 +306,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.new_manifest.update(channel='nightly', version=self.release['tag_name'], application_version='1.0.0')
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
         self.prepare_downloads()
-        self.updater._verify.return_value = 'b' * 40
+        self.updater.session.get.return_value.json.return_value = {'sha': 'b' * 40}
         self.assertFalse(self.updater.update())
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
         self.assertEqual(read_manifest(self.live / 'release.json'), self.old_manifest)
@@ -360,14 +321,13 @@ class ReleaseUpdaterTests(ReleaseFixture):
             with self.subTest(tag=tag):
                 self.assertFalse(self.updater.need_update())
 
-    def test_invalid_nightly_commit_aborts_before_verification(self):
+    def test_invalid_nightly_commit_aborts_before_extraction(self):
         self.updater.branch = 'nightly'
-        self.updater.release = self.nightly_release()
-        self.updater.session.get.return_value.json.return_value = {'sha': 'nightly'}
-        with patch('medusa.updater.release_updater.subprocess.run') as verify:
-            with self.assertRaisesRegex(ValueError, 'source commit'):
-                self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
-        verify.assert_not_called()
+        self.release = self.nightly_release()
+        self.prepare_downloads().json.return_value = {'sha': 'nightly'}
+        with self.assertRaisesRegex(ValueError, 'source commit'):
+            self.updater.prepare()
+        self.assertFalse(list(self.live.glob('.medusa-stage-*')))
 
     def test_channel_switch_rejects_database_downgrade(self):
         self.old_manifest['channel'] = 'nightly'
@@ -395,16 +355,24 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.updater.session.get.side_effect = requests.RequestException('network unavailable')
         self.assertFalse(self.updater.need_update())
 
-    def test_failed_signature_leaves_installation_untouched(self):
-        self.prepare_downloads()
-        self.updater._verify.side_effect = ValueError('invalid signature')
-        self.assertFalse(self.updater.update())
+    def test_digest_mismatch_blocks_extraction_and_allows_retry(self):
+        response = self.prepare_downloads()
+        valid = response.iter_content.return_value
+        response.iter_content.return_value = [*valid, b'tampered']
+        with patch('medusa.updater.release_updater.extract_package') as extract:
+            self.assertFalse(self.updater.update())
+            extract.assert_not_called()
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
+        self.assertEqual(read_manifest(self.live / 'release.json'), self.old_manifest)
         self.assertFalse(list(self.live.glob('.medusa-stage-*')))
+        response.iter_content.return_value = valid
+        self.assertTrue(self.updater.update())
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
 
     def test_interrupted_download_leaves_installation_untouched(self):
         self.prepare_downloads()
-        self.updater._download.side_effect = requests.RequestException('Connection interrupted')
+        self.updater.session.get.return_value.iter_content.side_effect = requests.RequestException('Connection interrupted')
         self.assertFalse(self.updater.update())
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
         self.assertFalse(list(self.live.glob('.medusa-stage-*')))
@@ -413,33 +381,6 @@ class ReleaseUpdaterTests(ReleaseFixture):
         (self.live / '.medusa-update-interrupted').mkdir()
         self.assertFalse(self.updater.can_update())
 
-    def test_missing_verifier_disables_updates(self):
-        self.assertFalse(self.updater.can_update())
-        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
-
-    def test_verifier_pins_workflow_tag_repository_and_trigger(self):
-        self.updater.release = self.release
-        with patch('medusa.updater.release_updater.subprocess.run', return_value=self.verification('push')) as run:
-            self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
-        command = run.call_args.args[0]
-        self.assertEqual(command[:3], [str(Path('staging/gh')), 'attestation', 'verify'])
-        self.assertEqual(command[command.index('--repo') + 1], 'pymedusa/Medusa')
-        self.assertEqual(command[command.index('--source-ref') + 1], 'refs/tags/v2.0.0')
-        self.assertEqual(command[command.index('--cert-identity') + 1],
-                         'https://github.com/pymedusa/Medusa/.github/workflows/release-packages.yml@refs/tags/v2.0.0')
-
-    def test_wrong_trigger_is_rejected(self):
-        self.updater.release = self.release
-        with patch('medusa.updater.release_updater.subprocess.run', return_value=self.verification('pull_request')):
-            with self.assertRaisesRegex(ValueError, 'trigger'):
-                self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
-
-    def test_verifier_failure_is_fatal(self):
-        self.updater.release = self.release
-        with patch('medusa.updater.release_updater.subprocess.run', return_value=SimpleNamespace(returncode=1)):
-            with self.assertRaisesRegex(ValueError, 'attestation verification failed'):
-                self.updater._verify(Path('package.tar.gz'), Path('bundle.json'))
-
     def test_python_incompatibility_aborts_update(self):
         self.new_manifest['requires_python'] = '>=99'
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
@@ -447,20 +388,11 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertFalse(self.updater.update())
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
 
-    def test_incomplete_package_aborts_before_replacement_and_allows_retry(self):
-        self.prepare_downloads()
-        with patch('medusa.updater.release_updater.verifier_archive', side_effect=ValueError('missing verifier')):
-            self.assertFalse(self.updater.update())
-        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
-        self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
-        self.assertFalse(list(self.live.glob('.medusa-stage-*')))
-        self.assertTrue(self.updater.update())
-        self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
-
     def test_install_from_verified_download(self):
+        self.release['assets'].append({'name': 'medusa-v2.0.0.zip', 'state': 'uploaded', 'digest': 'sha256:' + 'f' * 64})
         self.prepare_downloads()
         self.assertTrue(self.updater.update())
-        self.updater._verify.assert_called_once()
+        self.updater.session.get.return_value.iter_content.assert_called_once()
         self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
         self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
 
@@ -497,7 +429,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
             connection.return_value.checkDBVersion.return_value = (44, 0)
             self.assertEqual(checker.getDBcompare(), 'equal')
         checker.session.get.assert_not_called()
-        self.updater._verify.assert_called_once()
+        self.updater.session.get.return_value.iter_content.assert_called_once()
 
     def test_coordinator_requires_backup_and_safety_checks(self):
         checker = CheckVersion.__new__(CheckVersion)

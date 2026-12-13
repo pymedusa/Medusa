@@ -14,8 +14,8 @@ records the channel, package version, application version, full source commit,
 Python/database compatibility and a checksum inventory of managed files. These
 are source distributions with prebuilt frontend assets, not standalone Python
 executables. Python 3.10 or later is the only prerequisite for starting
-Medusa. The package includes the existing vendored libraries and an update
-verifier. No pip, virtual environment, Git, Node or Yarn setup is required.
+Medusa. The package includes its Python libraries and prebuilt themes.
+No pip, virtual environment, Git, GitHub CLI, Node or Yarn setup is required.
 
 ## Creating a release
 
@@ -85,9 +85,8 @@ database downgrade safe automatically.
 
 Stable tags and release titles are `vX.Y.Z`. Nightly tags and titles are
 `vX.Y.Z-nightly.YYYYMMDD`; both kinds of archive use the `medusa-` prefix.
-The package manifest retains the full source commit. Nightly verification resolves
-the release tag to its commit, verifies that exact commit's attestation, and
-checks the manifest agrees. It does not rely on GitHub's `target_commitish`
+The package manifest retains the full source commit. For nightly updates, Medusa
+resolves the release tag to its commit and checks that the manifest agrees. It does not rely on GitHub's `target_commitish`
 field, which can contain a branch name.
 
 `X.Y.Z` is the upcoming stable version. After publishing a stable release,
@@ -137,12 +136,6 @@ Yarn 1.22.22:
 yarn --cwd themes-default/slim install --frozen-lockfile --ignore-scripts --non-interactive
 rm -rf themes themes-default/slim/dist
 yarn --cwd themes-default/slim build
-mkdir -p dist/verifiers
-while read -r _ name; do
-  version="${name#gh_}"
-  curl -fL --retry 3 -o "dist/verifiers/$name" \
-    "https://github.com/cli/cli/releases/download/v${version%%_*}/$name"
-done < medusa/updater/gh-checksums.txt
 python3 .github/scripts/package-release.py --version preview-local
 ```
 
@@ -154,7 +147,7 @@ and Git metadata are not included. Results are written to `dist/release/`.
 To run the same smoke test as CI, run
 `python -IS .github/scripts/smoke-release.py dist/release` with Python 3.12
 on a directory containing one archive pair. It disables external Python
-packages, extracts the ZIP, runs the bundled verifier, starts Medusa on
+packages, extracts the ZIP, starts Medusa on
 loopback, checks the web page and its JavaScript,
 and simulates an older installation with an obsolete managed file. It then
 forces a replacement failure, checks the restored files, restarts, retries
@@ -174,28 +167,24 @@ python start.py
 When testing, keep your existing data separate with
 `python start.py --datadir=/path/to/medusa-data`.
 
-Each archive includes the pinned [GitHub CLI](https://github.com/cli/cli)
-distributions and their licenses under `lib/verification`. The build checks
-their SHA-256 digests against `medusa/updater/gh-checksums.txt`. Medusa checks
-the local verifier again and extracts only the matching executable into
-temporary storage during an update. It does not install the CLI on your
-system or use a CLI login. A configured GitHub token may be used for release
-discovery. GitHub rate limits still apply.
+Medusa checks the downloaded tarball against the SHA-256 digest that
+[GitHub reports for the release asset](https://docs.github.com/en/rest/releases/assets).
+This detects corrupted or substituted downloads as long as the API metadata
+is trustworthy. The updater does not independently verify who built the
+archive. The release workflow still signs and verifies the archives, and
+you can [verify the attestation manually](#verifying-a-download).
 
-Bundled verification covers Linux (x86, x64, ARMv6/7 and ARM64), Windows
-(x86, x64 and ARM64) and macOS (Intel and Apple silicon). On other systems,
-or when the verifier cannot run, in-place updates stop. Download and verify
-a fresh package manually. Optional integrations can still require tools
-such as FFmpeg.
+A configured GitHub token may be used for release discovery. GitHub rate
+limits still apply. Optional integrations can require tools such as FFmpeg.
 
 Use the existing Check for Updates and Update controls, or enable automatic
-updates. A package installation is identified by `release.json`. The updater:
+updates. Medusa identifies package installations by `release.json`.
 
-1. Finds a complete release on the selected channel.
-2. Downloads and verifies the GitHub attestation against the expected repository,
-   workflow, ref and trigger. Nightly builds are also pinned to their exact
-   commit. Verification failures never fall back to unsigned source downloads.
-3. Checks archive paths, file checksums, the bundled verifier, Python version
+1. Selects a release only when exactly one matching tarball is uploaded
+   with a valid `sha256:` digest.
+2. Computes SHA-256 while downloading and rejects a mismatch before
+   extraction. Nightly updates also check the source commit against the tag.
+3. Checks archive paths, file checksums, Python version
    and database compatibility. Medusa creates the normal configuration and
    database backup before replacing files.
 4. Replaces only files owned by the package, removes obsolete owned files, and

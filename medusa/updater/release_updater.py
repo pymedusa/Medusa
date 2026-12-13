@@ -1,11 +1,9 @@
-"""Update packaged installations from attested GitHub release assets."""
+"""Update packaged installations from GitHub release assets."""
 
-import json
+import hashlib
 import logging
-import os
 import re
 import shutil
-import subprocess
 import sys
 import tarfile
 import tempfile
@@ -17,7 +15,6 @@ from urllib.parse import quote
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.updater.release_package import extract_package, install_package, read_manifest, release_channel
-from medusa.updater.release_verifier import extract_verifier, verifier_archive
 from medusa.updater.update_manager import UpdateManager
 
 from packaging.specifiers import SpecifierSet
@@ -28,7 +25,6 @@ import requests
 
 log = BraceAdapter(logging.getLogger(__name__))
 REPOSITORY = 'pymedusa/Medusa'
-WORKFLOW = '.github/workflows/release-packages.yml'
 
 
 class ReleaseUpdateManager(UpdateManager):
@@ -38,6 +34,7 @@ class ReleaseUpdateManager(UpdateManager):
         self.root = Path(app.PROG_DIR).resolve()
         self.branch = read_manifest(self.root / 'release.json')['channel']
         self.release = None
+        self.archive_digest = None
         self.prepared = None
         self.temporary = None
         # Do not inherit the application's option to disable TLS verification.
@@ -88,28 +85,38 @@ class ReleaseUpdateManager(UpdateManager):
         """Expose package channels independently of source branches."""
         return ['stable', 'nightly']
 
-    def _complete_release(self, release):
-        tag = release.get('tag_name', '')
-        if release.get('draft'):
-            return False
+    def _release_digest(self, release):
+        if not isinstance(release, dict) or not isinstance(release.get('tag_name'), str) or release.get('draft'):
+            return None
+        tag = release['tag_name']
         if self.branch == 'stable':
             if release.get('prerelease') or not re.fullmatch(r'v[0-9]+(?:\.[0-9]+){2}', tag):
-                return False
+                return None
         else:
             match = re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+-nightly\.([0-9]{8})', tag)
             if not release.get('prerelease') or not match:
-                return False
+                return None
             try:
                 datetime.strptime(match.group(1), '%Y%m%d')
             except ValueError:
-                return False
-        names = {asset['name'] for asset in release.get('assets', []) if asset.get('state') == 'uploaded'}
-        return {'medusa-{0}.tar.gz'.format(tag), 'attestation.jsonl'}.issubset(names)
+                return None
+        name = 'medusa-{0}.tar.gz'.format(tag)
+        assets = release.get('assets')
+        if not isinstance(assets, list):
+            return None
+        matches = [asset for asset in assets if isinstance(asset, dict) and asset.get('name') == name]
+        if len(matches) != 1 or matches[0].get('state') != 'uploaded':
+            return None
+        digest = matches[0].get('digest')
+        if isinstance(digest, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+            return digest[7:]
+        return None
 
     def need_update(self):
         """Check the selected stable/nightly channel, also allowing channel switches."""
         self.close()
         self.release = None
+        self.archive_digest = None
         try:
             channel = self.branch = release_channel(self.branch)
             headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
@@ -118,10 +125,12 @@ class ReleaseUpdateManager(UpdateManager):
                 response.raise_for_status()
                 result = response.json()
             candidates = [result] if channel == 'stable' else result
-            candidates = [release for release in candidates if self._complete_release(release)]
+            if not isinstance(candidates, list):
+                return False
+            candidates = [(release, digest) for release in candidates if (digest := self._release_digest(release))]
             if not candidates:
                 return False
-            release = max(candidates, key=lambda candidate: candidate.get('id', 0))
+            release, digest = max(candidates, key=lambda candidate: candidate[0].get('id', 0))
             tag = release['tag_name']
             installed = read_manifest(self.root / 'release.json')
             if installed['channel'] == channel:
@@ -130,6 +139,7 @@ class ReleaseUpdateManager(UpdateManager):
                 if channel == 'nightly' and tag == installed['version']:
                     return False
             self.release = release
+            self.archive_digest = digest
             app.NEWEST_VERSION_STRING = (
                 'Medusa {0} is available &mdash; <a href="{1}">Update Now</a>'
             ).format(tag, self.get_update_url())
@@ -139,7 +149,7 @@ class ReleaseUpdateManager(UpdateManager):
             return False
 
     def can_update(self):
-        """Refuse containers, unsafe installs and missing verification dependencies."""
+        """Refuse containers and unsafe installations."""
         from medusa.updater.version_checker import CheckVersion
         if CheckVersion.runs_in_docker():
             return False
@@ -148,15 +158,16 @@ class ReleaseUpdateManager(UpdateManager):
             read_manifest(self.root / 'release.json')
             if (self.root / '.git').exists() or list(self.root.glob('.medusa-update-*')):
                 raise ValueError('Git checkout or unfinished update found; inspect the installation before updating')
-            verifier_archive(self.root)
             return True
-        except (ValueError, OSError, subprocess.SubprocessError) as error:
+        except (ValueError, OSError) as error:
             log.warning('Release update unavailable: {0}', error)
             app.NEWEST_VERSION_STRING = 'A release update could not be prepared. Check the logs for the required installation steps.'
             return False
 
-    def _download(self, name, destination, limit):
+    def _download(self, destination):
         tag = self.release['tag_name']
+        name = 'medusa-{0}.tar.gz'.format(tag)
+        digest = hashlib.sha256()
         url = 'https://github.com/{0}/releases/download/{1}/{2}'.format(REPOSITORY, quote(tag, safe=''), quote(name, safe=''))
         with self.session.get(url, stream=True, timeout=(15, 120)) as response:
             response.raise_for_status()
@@ -165,58 +176,37 @@ class ReleaseUpdateManager(UpdateManager):
             with destination.open('wb') as output:
                 for chunk in response.iter_content(1024 * 1024):
                     size += len(chunk)
-                    if size > limit or time.monotonic() - started > 600:
+                    if size > 512 * 1024 * 1024 or time.monotonic() - started > 600:
                         raise ValueError('Release download exceeds the size limit')
                     output.write(chunk)
+                    digest.update(chunk)
+        if digest.hexdigest() != self.archive_digest:
+            raise ValueError('Release archive does not match the GitHub SHA-256 digest')
 
-    def _verify(self, archive, bundle):
+    def _nightly_commit(self):
         tag = self.release['tag_name']
-        ref = 'refs/tags/' + tag if self.branch == 'stable' else 'refs/heads/develop'
-        command = [str(extract_verifier(self.root, archive.parent)), 'attestation', 'verify', str(archive),
-                   '--cert-identity', 'https://github.com/{0}/{1}@{2}'.format(REPOSITORY, WORKFLOW, ref),
-                   '--repo', REPOSITORY, '--source-ref', ref, '--bundle', str(bundle), '--format', 'json']
-        commit = None
-        if self.branch == 'nightly':
-            # Resolve the dated tag instead of trusting target_commitish, which
-            # GitHub may return as a branch name even for an existing tag.
-            headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
-            url = 'https://api.github.com/repos/{0}/commits/{1}'.format(REPOSITORY, quote(tag, safe=''))
-            with self.session.get(url, timeout=30, headers=headers) as response:
-                response.raise_for_status()
-                commit = response.json()['sha']
-            if not isinstance(commit, str) or not re.fullmatch(r'[a-f0-9]{40}', commit):
-                raise ValueError('Invalid nightly source commit')
-            command.extend(['--source-digest', commit])
-        # Never use a user's CLI configuration, credentials or executable.
-        environment = {key: value for key, value in os.environ.items()
-                       if not key.upper().startswith(('GH_', 'GITHUB_', 'SIGSTORE_'))}
-        environment.update(GH_CONFIG_DIR=str(archive.parent), GH_NO_UPDATE_NOTIFIER='1', GH_PROMPT_DISABLED='1')
-        if app.SSL_CA_BUNDLE:
-            environment['SSL_CERT_FILE'] = app.SSL_CA_BUNDLE
-        result = subprocess.run(command, capture_output=True, timeout=180, env=environment)
-        if result.returncode:
-            raise ValueError('GitHub artifact attestation verification failed; no application files were changed')
-        verified = json.loads(result.stdout)
-        expected = 'push' if self.branch == 'stable' else 'workflow_dispatch'
-        if len(verified) != 1 or verified[0]['verificationResult']['signature']['certificate']['buildTrigger'] != expected:
-            raise ValueError('Unexpected release workflow trigger')
+        # Resolve the dated tag instead of trusting target_commitish, which
+        # GitHub may return as a branch name even for an existing tag.
+        headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
+        url = 'https://api.github.com/repos/{0}/commits/{1}'.format(REPOSITORY, quote(tag, safe=''))
+        with self.session.get(url, timeout=30, headers=headers) as response:
+            response.raise_for_status()
+            commit = response.json()['sha']
+        if not isinstance(commit, str) or not re.fullmatch(r'[a-f0-9]{40}', commit):
+            raise ValueError('Invalid nightly source commit')
         return commit
 
     def prepare(self):
-        """Download, authenticate and validate the release before touching live files."""
+        """Download and validate the release before touching live files."""
         if self.prepared:
             return self.prepared
-        if not self.release:
+        if not self.release or not self.archive_digest:
             raise ValueError('No release selected')
         try:
             self.temporary = Path(tempfile.mkdtemp(prefix='.medusa-stage-', dir=str(self.root)))
             archive = self.temporary / 'package.tar.gz'
-            bundle = self.temporary / 'attestation.jsonl'
-            self._download('medusa-{0}.tar.gz'.format(self.release['tag_name']), archive, 512 * 1024 * 1024)
-            self._download('attestation.jsonl', bundle, 10 * 1024 * 1024)
-            # The workflow emits one Sigstore bundle containing all archive subjects.
-            json.loads(bundle.read_text(encoding='utf-8'))
-            verified_commit = self._verify(archive, bundle)
+            self._download(archive)
+            verified_commit = self._nightly_commit() if self.branch == 'nightly' else None
             source, manifest = extract_package(archive, self.temporary / 'extracted')
             if manifest['version'] != self.release['tag_name'] or manifest['channel'] != self.branch:
                 raise ValueError('Release version does not match the selected GitHub tag')
@@ -232,7 +222,6 @@ class ReleaseUpdateManager(UpdateManager):
                 raise ValueError('Refusing a release downgrade')
             if Version('.'.join(map(str, sys.version_info[:3]))) not in SpecifierSet(manifest['requires_python']):
                 raise ValueError('The new release requires Python {0}'.format(manifest['requires_python']))
-            verifier_archive(source)
             self.prepared = (source, manifest)
             return self.prepared
         except BaseException:
@@ -265,7 +254,7 @@ class ReleaseUpdateManager(UpdateManager):
             app.BRANCH = manifest['channel']
             log.info('Installed Medusa {0}; restart to use the new version', manifest['version'])
             return True
-        except (ValueError, KeyError, OSError, tarfile.TarError, requests.RequestException, subprocess.SubprocessError) as error:
+        except (ValueError, KeyError, OSError, tarfile.TarError, requests.RequestException) as error:
             log.exception('Release update failed: {0}', error)
             return False
         finally:

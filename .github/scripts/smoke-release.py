@@ -53,10 +53,7 @@ def smoke(archives, work):
     # Import the installed updater, never the workflow checkout.
     sys.path.insert(0, str(root))
     from medusa.updater.release_package import extract_package, file_digest, install_package, read_manifest
-    from medusa.updater.release_verifier import extract_verifier
 
-    verifier = extract_verifier(root, work)
-    subprocess.run([str(verifier), 'attestation', 'verify', '--help'], check=True)
     source, target = extract_package(tar_path, work / 'staged')
     assert read_manifest(root / 'release.json') == target
     assert all(file_digest(root / name) == digest for name, digest in target['files'].items())
