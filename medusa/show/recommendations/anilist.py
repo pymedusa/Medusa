@@ -9,6 +9,7 @@ from medusa.cache import recommended_series_cache
 from medusa.indexers.config import EXTERNAL_ANILIST
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
+from medusa.show.recommendations.library_lookup import batch_library_matches
 from medusa.show.recommendations.recommended import (
     BasePopular,
     RecommendedShow,
@@ -66,6 +67,7 @@ class AniListPopular(BasePopular):  # pylint: disable=too-few-public-methods
 
         return rec_show
 
+    @batch_library_matches
     def fetch_popular_shows(self, year, season):
         """Get popular show information from IMDB."""
         result = []
@@ -94,9 +96,9 @@ class AniListPopular(BasePopular):  # pylint: disable=too-few-public-methods
             try:
                 recommended_show = self._create_recommended_show(show)
                 if recommended_show:
-                    recommended_show.save_to_db()
                     result.append(recommended_show)
             except Exception:
                 log.warning('Could not parse AniDB show, with exception: {0}', traceback.format_exc())
 
+        RecommendedShow.save_many(result)
         return result
