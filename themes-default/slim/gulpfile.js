@@ -24,7 +24,8 @@ const makeMoveImagesTask = theme => {
         const dest = `${buildDest}/assets/img`;
         return gulp
             .src('static/images/**/*', {
-                base: 'static/images/'
+                base: 'static/images/',
+                encoding: false
             })
             .pipe(changed(dest))
             .pipe(imagemin({
@@ -32,7 +33,7 @@ const makeMoveImagesTask = theme => {
                 svgoPlugins: [{ removeViewBox: false }, { cleanupIDs: false }],
                 use: [pngquant()]
             }))
-            .pipe(gulp.dest(dest));
+            .pipe(gulp.dest(dest, { encoding: false }));
     };
 
     // Rename `moveImages` function so it has a more descriptive name
