@@ -1177,7 +1177,7 @@ class DataGenerator(object):
         if app.version_check_scheduler:
             updater = app.version_check_scheduler.action.updater
             if isinstance(updater, ReleaseUpdateManager):
-                section_data['releaseChannel'] = updater.branch
+                section_data['releaseChannel'] = updater.installed_channel
                 section_data['gitRemoteBranches'] = updater.list_remote_branches()
         section_data['cpuPresets'] = cpu_presets
         section_data['newestVersionMessage'] = app.NEWEST_VERSION_STRING

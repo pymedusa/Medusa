@@ -60,8 +60,10 @@ the next night.
 New commits produce a dated prerelease such as `v1.0.29-nightly.20261210`,
 with matching archive names (`medusa-v1.0.29-nightly.20261210.tar.gz` and `.zip`).
 The date is the UTC date when the run selects its build, and is passed unchanged
-through packaging and publication even if the run crosses midnight. Failed drafts are retried;
-API errors fail the check instead of triggering a duplicate build.
+through packaging and publication even if the run crosses midnight.
+A retry can replace draft assets only when the draft and any existing nightly
+tag point to the build commit. If `develop` has advanced, rerun the original
+failed job or wait for the next dated nightly. API errors stop discovery.
 It uploads and attests all files before publishing. These prereleases do not
 replace the stable release marked Latest on GitHub. Existing published release
 assets are never overwritten.
@@ -211,6 +213,9 @@ without `release.json` retain their existing updater. This does not migrate
 those installations to release packages automatically.
 
 Git and legacy source updates install the commit checked for database compatibility.
+Git updates fetch the current branch from the selected Git remote. Configure
+its URL in Git. Medusa leaves fetch URLs, push URLs and branch tracking settings
+unchanged, including in linked worktrees.
 Scheduled Git updates only fast-forward a clean checkout. They skip tracked edits
 and local commits, even when Git reset is enabled, and leave untracked files in
 place. Save local changes before running a manual Git update. Manual updates can

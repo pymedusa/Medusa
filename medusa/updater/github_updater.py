@@ -49,17 +49,17 @@ class GitUpdateManager(UpdateManager):
 
     @property
     def current_version(self):
-        self.update_commit_hash()
-        cur_version = self._run_git(self._git_path, 'describe --tags --abbrev=0 {0}'.format(
-            self._cur_commit_hash))[0]
+        if not self.update_commit_hash():
+            return None
+        cur_version = self._run_git(self._git_path, ['describe', '--tags', '--abbrev=0', self._cur_commit_hash])[0]
         if cur_version:
             return cur_version.lstrip('v')
 
     @property
     def newest_version(self):
-        self.update_newest_commit_hash()
-        new_version = self._run_git(self._git_path, 'describe --tags --abbrev=0 {0}'.format(
-            self._newest_commit_hash))[0]
+        if not self.update_newest_commit_hash():
+            return None
+        new_version = self._run_git(self._git_path, ['describe', '--tags', '--abbrev=0', self._newest_commit_hash])[0]
         if new_version:
             return new_version.lstrip('v')
 
@@ -72,12 +72,12 @@ class GitUpdateManager(UpdateManager):
         return self._num_commits_ahead
 
     def _find_working_git(self):
-        test_cmd = 'version'
+        test_cmd = ['version']
         main_git = 'git'
 
         if app.GIT_PATH:
             if os.path.isfile(app.GIT_PATH):
-                main_git = '"' + app.GIT_PATH + '"'
+                main_git = app.GIT_PATH
             else:
                 log.warning(u'Invalid git path {0} specified. Using default instead', app.GIT_PATH)
 
@@ -132,12 +132,12 @@ class GitUpdateManager(UpdateManager):
         # If we have a valid git remove the git warning
         # String will be updated as soon we check github
         app.NEWEST_VERSION_STRING = None
-        cmd = git_path + ' ' + args
+        cmd = [git_path, *args]
 
         try:
             log.debug(u'Executing {cmd} with your shell in {dir}', {'cmd': cmd, 'dir': app.PROG_DIR})
             p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 shell=True, cwd=app.PROG_DIR)
+                                 cwd=app.PROG_DIR)
             output, err = p.communicate()
             exit_status = p.returncode
 
@@ -164,17 +164,9 @@ class GitUpdateManager(UpdateManager):
             else:
                 log.warning(u'{cmd} returned no data', {'cmd': cmd})
 
-        elif exit_status == 128:
+        elif exit_status in (128, 129):
             log.warning('{cmd} returned ({status}) : {output}',
                         {'cmd': cmd, 'status': exit_status, 'output': output})
-
-        elif exit_status == 129:
-            if 'unknown option' in output and 'set-upstream-to' in output:
-                log.info("Can't set upstream to origin/{0} because you're running an old version of git."
-                         '\nPlease upgrade your git installation to its latest version.', app.BRANCH)
-            else:
-                log.warning('{cmd} returned ({status}) : {output}',
-                            {'cmd': cmd, 'status': exit_status, 'output': output})
 
         else:
             log.warning(u'{cmd} returned : {output}. Treat as error for now', {'cmd': cmd, 'output': output})
@@ -187,11 +179,11 @@ class GitUpdateManager(UpdateManager):
 
         Uses git to get commit version.
         """
-        output, _, exit_status = self._run_git(self._git_path, 'rev-parse HEAD')
+        output, _, exit_status = self._run_git(self._git_path, ['rev-parse', 'HEAD'])
 
         if exit_status == 0 and output:
             cur_commit_hash = output.strip()
-            if not re.match('^[a-z0-9]+$', cur_commit_hash):
+            if not re.fullmatch('[0-9a-f]{40}', cur_commit_hash):
                 log.warning(u"Output doesn't look like a hash, not using it")
                 return False
 
@@ -202,24 +194,21 @@ class GitUpdateManager(UpdateManager):
         return False
 
     def update_newest_commit_hash(self):
-        # update remote origin url
-        self.update_remote_origin()
-
-        # Configure local branch with upstream
-        self.set_upstream_branch()
-
-        # get all new info from github
-        output, _, exit_status = self._run_git(self._git_path, 'fetch --prune {0}'.format(app.GIT_REMOTE))
-        if not exit_status == 0:
-            log.warning(u"Unable to contact github, can't check for update")
+        # Fetch exactly the selected remote branch without changing shared
+        # repository configuration or the current branch's upstream.
+        remote = app.GIT_REMOTE
+        ref = 'refs/remotes/{0}/{1}'.format(remote, self.branch)
+        refspec = '+refs/heads/{0}:{1}'.format(self.branch, ref)
+        _, _, exit_status = self._run_git(self._git_path, ['fetch', '--', remote, refspec])
+        if exit_status != 0:
+            log.warning(u"Unable to fetch the selected branch, can't check for update")
             return False
 
-        # get latest commit_hash from remote
-        output, _, exit_status = self._run_git(self._git_path, 'rev-parse --verify --quiet "@{upstream}"')
+        output, _, exit_status = self._run_git(self._git_path, ['rev-parse', '--verify', '--quiet', ref])
 
         if exit_status == 0 and output:
             cur_commit_hash = output.strip()
-            if not re.match('^[a-z0-9]+$', cur_commit_hash):
+            if not re.fullmatch('[0-9a-f]{40}', cur_commit_hash):
                 log.debug(u"Output doesn't look like a hash, not using it")
                 return False
             else:
@@ -230,7 +219,7 @@ class GitUpdateManager(UpdateManager):
             return False
 
     def _find_installed_branch(self):
-        branch_info, _, exit_status = self._run_git(self._git_path, 'symbolic-ref -q HEAD')
+        branch_info, _, exit_status = self._run_git(self._git_path, ['symbolic-ref', '-q', 'HEAD'])
         if exit_status == 0 and branch_info:
             branch = branch_info.strip().replace('refs/heads/', '', 1)
             if branch:
@@ -246,7 +235,7 @@ class GitUpdateManager(UpdateManager):
             return False
 
         # get number of commits behind and ahead (option --count not supported git < 1.7.2)
-        output, _, exit_status = self._run_git(self._git_path, 'rev-list --left-right "@{upstream}"...HEAD')
+        output, _, exit_status = self._run_git(self._git_path, ['rev-list', '--left-right', self._newest_commit_hash + '...HEAD'])
         if exit_status == 0 and output:
             try:
                 self._num_commits_behind = int(output.count('<'))
@@ -315,7 +304,7 @@ class GitUpdateManager(UpdateManager):
 
     def safe_for_auto_update(self):
         """Skip unattended updates when tracked files or local history have changed."""
-        output, _, status = self._run_git(self._git_path, 'status --porcelain --untracked-files=no')
+        output, _, status = self._run_git(self._git_path, ['status', '--porcelain', '--untracked-files=no'])
         return status == 0 and not output and not self._num_commits_ahead
 
     def update(self, automatic=False):
@@ -329,7 +318,7 @@ class GitUpdateManager(UpdateManager):
             self.clean()
         else:
             # Never reset or clean a user's checkout during scheduled updates.
-            command = 'merge --ff-only --no-overwrite-ignore ' + self._newest_commit_hash
+            command = ['merge', '--ff-only', '--no-overwrite-ignore', self._newest_commit_hash]
             _, _, exit_status = self._run_git(self._git_path, command)
             if exit_status != 0:
                 return False
@@ -366,29 +355,19 @@ class GitUpdateManager(UpdateManager):
         """
         folders = (app.LIB_FOLDER, app.LIB2_FOLDER, app.LIB3_FOLDER, app.EXT_FOLDER,
                    app.EXT2_FOLDER, app.EXT3_FOLDER, app.SRC_FOLDER, app.STATIC_FOLDER) + app.LEGACY_SRC_FOLDERS
-        _, _, exit_status = self._run_git(self._git_path, 'clean -d -f -x {0}'.format(' '.join(folders)))
+        _, _, exit_status = self._run_git(self._git_path, ['clean', '-d', '-f', '-x', '--', *folders])
 
         return exit_status
 
     def reset(self):
         """Call git reset --hard to perform a hard reset."""
-        _, _, exit_status = self._run_git(self._git_path, 'reset --hard ' + self._newest_commit_hash)
+        _, _, exit_status = self._run_git(self._git_path, ['reset', '--hard', self._newest_commit_hash])
         if exit_status == 0:
             return True
 
     def list_remote_branches(self):
-        # update remote origin url
-        self.update_remote_origin()
         app.BRANCH = self._find_installed_branch()
-
-        branches, _, exit_status = self._run_git(self._git_path, 'ls-remote --heads {0}'.format(app.GIT_REMOTE))
+        branches, _, exit_status = self._run_git(self._git_path, ['ls-remote', '--heads', '--', app.GIT_REMOTE])
         if exit_status == 0 and branches:
             return re.findall(r'refs/heads/(.*)', branches)
         return []
-
-    def update_remote_origin(self):
-        self._run_git(self._git_path, 'config remote.{0}.url {1}'.format(app.GIT_REMOTE, app.GIT_REMOTE_URL))
-        self._run_git(self._git_path, 'config remote.{0}.pushurl {1}'.format(app.GIT_REMOTE, app.GIT_REMOTE_URL))
-
-    def set_upstream_branch(self):
-        self._run_git(self._git_path, 'branch {0} --set-upstream-to origin/{1}'.format(app.BRANCH, app.BRANCH))

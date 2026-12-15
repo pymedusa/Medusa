@@ -32,7 +32,7 @@ class ReleaseUpdateManager(UpdateManager):
 
     def __init__(self):
         self.root = Path(app.PROG_DIR).resolve()
-        self.branch = read_manifest(self.root / 'release.json')['channel']
+        self.branch = self.installed_channel
         self.release = None
         self.archive_digest = None
         self.prepared = None
@@ -45,6 +45,11 @@ class ReleaseUpdateManager(UpdateManager):
     def __str__(self):
         """Identify this updater in logs and system information."""
         return 'Release Updater'
+
+    @property
+    def installed_channel(self):
+        """Read the channel installed by the most recent successful update."""
+        return read_manifest(self.root / 'release.json')['channel']
 
     @property
     def current_version(self):
@@ -112,13 +117,14 @@ class ReleaseUpdateManager(UpdateManager):
             return digest[7:]
         return None
 
-    def need_update(self):
+    def need_update(self, follow_installed=False):
         """Check the selected stable/nightly channel, also allowing channel switches."""
         self.close()
         self.release = None
         self.archive_digest = None
         try:
-            channel = self.branch = release_channel(self.branch)
+            installed = read_manifest(self.root / 'release.json')
+            channel = self.branch = installed['channel'] if follow_installed else release_channel(self.branch)
             headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
             endpoint = 'releases/latest' if channel == 'stable' else 'releases?per_page=100'
             with self.session.get('https://api.github.com/repos/{0}/{1}'.format(REPOSITORY, endpoint), timeout=30, headers=headers) as response:
@@ -134,9 +140,8 @@ class ReleaseUpdateManager(UpdateManager):
             # may be the newest usable candidate when a digest is missing.
             release, digest = max(candidates, key=lambda candidate: candidate[0]['tag_name'][-8:])
             tag = release['tag_name']
-            installed = read_manifest(self.root / 'release.json')
             if installed['channel'] == channel:
-                if channel == 'stable' and Version(tag[1:]) <= Version(self.current_version):
+                if channel == 'stable' and Version(tag[1:]) <= Version(installed['application_version']):
                     return False
                 if channel == 'nightly':
                     installed_date = re.search(r'-nightly\.([0-9]{8})$', installed['version'])

@@ -305,3 +305,56 @@ def test_git_database_check_failure_is_safe_to_retry(install, monkeypatch, reque
     assert checker.update()
     assert git(install, 'rev-parse', 'HEAD') == target
     assert_preserved(install)
+
+
+def test_git_automatic_update_uses_selected_remote(install, monkeypatch, requests_mock):
+    target = git_install(install, 'master', monkeypatch)
+    git(install, 'remote', 'rename', 'origin', 'official')
+    git(install, 'clone', '-q', '.', '../fork')
+    fork = install.parent / 'fork'
+    (fork / 'start.py').write_bytes(b'fork')
+    git(fork, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'fork')
+    git(install, 'remote', 'add', 'origin', '../fork')
+    git(install, 'fetch', '-q', 'origin')
+    git(install, 'branch', '--set-upstream-to', 'origin/master')
+    app.GIT_REMOTE = 'official'
+    check = database_version(requests_mock, target)
+    wrong = database_version(requests_mock, git(fork, 'rev-parse', 'HEAD'))
+    assert CheckVersion().update(automatic=True)
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert check.called and not wrong.called
+    assert git(install, 'rev-parse', '--abbrev-ref', '@{upstream}') == 'origin/master'
+    assert_preserved(install)
+
+
+def test_worktree_discovery_preserves_shared_git_config(install, monkeypatch):
+    git_install(install, 'master', monkeypatch)
+    linked = install.parent / 'linked'
+    git(install, 'worktree', 'add', '-q', '-b', 'linked', str(linked))
+    git(install, 'remote', 'set-url', 'origin', str(install.parent / 'remote'))
+    git(install, 'remote', 'set-url', '--push', 'origin', '../push')
+    before = git(install, 'config', '--local', '--list')
+    app.PROG_DIR = str(linked)
+    checker = CheckVersion()
+    assert checker.list_remote_branches() == ['master']
+    assert not checker.need_update()
+    assert git(install, 'config', '--local', '--list') == before
+
+
+def test_git_missing_remote_branch_does_not_install_stale_ref(install, monkeypatch, requests_mock):
+    target = git_install(install, 'master', monkeypatch)
+    original = git(install, 'rev-parse', 'HEAD')
+    check = database_version(requests_mock, target)
+    checker = CheckVersion()
+    assert checker.need_update()
+    remote = install.parent / 'remote'
+    git(remote, 'branch', '-m', 'other')
+    assert not checker.update(automatic=True)
+    assert not check.called
+    assert git(install, 'rev-parse', 'HEAD') == original
+    assert_preserved(install, backup=False)
+    git(remote, 'branch', '-m', 'master')
+    assert checker.update(automatic=True)
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert_preserved(install)

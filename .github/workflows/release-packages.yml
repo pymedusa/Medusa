@@ -186,9 +186,23 @@ jobs:
           RELEASE_TAG: ${{ github.ref == 'refs/heads/develop' && needs.select.outputs.release_tag || github.ref_name }}
         run: |
           set -euo pipefail
-          if gh release view "$RELEASE_TAG" --json isDraft > release-state.json; then
+          if [[ "$GITHUB_REF" == 'refs/heads/develop' ]]; then
+            # An existing tag takes precedence over a draft's target commit.
+            gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" > refs.json
+            jq -e --arg ref "refs/tags/$RELEASE_TAG" --arg sha "$GITHUB_SHA" \
+              'all(.[] | select(.ref == $ref); .object.sha == $sha)' refs.json > /dev/null || {
+              echo 'Nightly tag points to a different commit.' >&2
+              exit 1
+            }
+          fi
+          if gh release view "$RELEASE_TAG" --json isDraft,targetCommitish > release-state.json; then
             if ! jq -e '.isDraft == true' release-state.json > /dev/null; then
               echo 'Refusing to replace assets on a published release.' >&2
+              exit 1
+            fi
+            if [[ "$GITHUB_REF" == 'refs/heads/develop' ]] &&
+                ! jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' release-state.json > /dev/null; then
+              echo 'Nightly draft targets another commit. Retry the original run.' >&2
               exit 1
             fi
           elif [[ "$GITHUB_REF" == 'refs/heads/develop' ]]; then

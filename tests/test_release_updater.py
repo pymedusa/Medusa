@@ -279,7 +279,24 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertTrue(self.updater.need_update())
         self.assertEqual(self.updater.release, nightly)
 
+    def test_scheduler_follows_channel_switch_before_restart(self):
+        scheduler = CheckVersion()
+        stable = self.release
+        scheduler.updater.session.get = self.updater.session.get
+        self.switch_to_nightly()
+        response = scheduler.updater.session.get.return_value
+        response.json.side_effect = lambda: (
+            stable if scheduler.updater.session.get.call_args.args[0].endswith('/latest') else [self.release])
+        self.assertFalse(scheduler.check_for_new_version(force=True))
+        self.assertEqual(scheduler.get_branch(), 'nightly')
+        self.assertFalse(scheduler.update(automatic=True))
+        self.assertIsNone(scheduler.updater.release)
+        self.assertEqual(read_manifest(self.live / 'release.json')['channel'], 'nightly')
+
     def test_stable_can_switch_to_nightly_at_the_same_application_version(self):
+        self.switch_to_nightly()
+
+    def switch_to_nightly(self):
         self.release = self.nightly_release()
         self.new_manifest.update(channel='nightly', commit='b' * 40, application_version='1.0.0', version=self.release['tag_name'])
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))

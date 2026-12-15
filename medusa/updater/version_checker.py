@@ -279,7 +279,7 @@ class CheckVersion(object):
         if not app.AUTO_UPDATE:
             log.info(u'Checking for updates using {0}', self.updater)
 
-        if not self.updater.need_update():
+        if not self.need_update():
             app.NEWEST_VERSION_STRING = None
 
             if force:
@@ -329,7 +329,12 @@ class CheckVersion(object):
 
         return news
 
-    def need_update(self):
+    def need_update(self, branch=None):
+        if branch is not None and self.updater:
+            self.updater.branch = branch
+        if isinstance(self.updater, ReleaseUpdateManager):
+            # A separate API request may have switched channels since startup.
+            return self.updater.need_update(follow_installed=branch is None)
         if self.updater:
             return self.updater.need_update()
 
@@ -342,13 +347,11 @@ class CheckVersion(object):
         try:
             # Package updates follow their installed channel unless the user
             # explicitly requests a switch. Saved Git settings may be stale.
-            if branch is not None:
-                self.updater.branch = branch
-            elif app.BRANCH and not isinstance(self.updater, ReleaseUpdateManager):
+            if branch is None and app.BRANCH and not isinstance(self.updater, ReleaseUpdateManager):
                 self.updater.branch = app.BRANCH
 
             # check for updates
-            if self.updater.need_update() and self.updater.can_update():
+            if self.need_update(branch) and self.updater.can_update():
                 if automatic and isinstance(self.updater, GitUpdateManager) and not self.updater.safe_for_auto_update():
                     log.warning('Skipping automatic Git update because the checkout is not clean or has local commits')
                     return False
@@ -369,6 +372,8 @@ class CheckVersion(object):
         return app.GIT_REMOTE_BRANCHES
 
     def get_branch(self):
+        if isinstance(self.updater, ReleaseUpdateManager):
+            return self.updater.installed_channel
         if self.updater:
             return self.updater.branch
 
