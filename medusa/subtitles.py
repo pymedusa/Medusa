@@ -1025,7 +1025,18 @@ class SubtitlesFinder(object):
         # Shows with air date <= 30 days, have a limit of 100 results
         # Shows with air date > 30 days, have a limit of 200 results
         sql_args = [{'age_comparison': '<=', 'limit': 100}, {'age_comparison': '>', 'limit': 200}]
-        sql_like_languages = '%' + ','.join(sorted(wanted_languages())) + '%' if app.SUBTITLES_MULTI else '%und%'
+        # Select episodes missing at least one wanted language. e.subtitles is
+        # a comma separated list of codes (e.g. 'cze,fre,rum,slo,und'), so each
+        # wanted language is matched on its own, delimited by commas; matching
+        # the joined wanted list as one substring ('%cze,slo%') would miss
+        # episodes where other languages sit in between.
+        if app.SUBTITLES_MULTI:
+            sql_like_languages = ['%,{0},%'.format(code) for code in sorted(wanted_languages())]
+        else:
+            sql_like_languages = ['%,und,%']
+        sql_missing_language = ' OR '.join(
+            ["(',' || e.subtitles || ',') NOT LIKE ?"] * len(sql_like_languages)
+        ) or '0'
         sql_results = []
         for args in sql_args:
             sql_results += main_db_con.select(
@@ -1052,12 +1063,12 @@ class SubtitlesFinder(object):
                 'AND e.season > 0 '
                 "AND e.location != '' "
                 'AND age {} 30 '
-                'AND e.subtitles NOT LIKE ? '
+                'AND ({}) '
                 'ORDER BY '
                 'lastsearch ASC '
                 'LIMIT {}'.format
-                (args['age_comparison'], args['limit']),
-                [datetime.datetime.now().toordinal(), DOWNLOADED, sql_like_languages]
+                (args['age_comparison'], sql_missing_language, args['limit']),
+                [datetime.datetime.now().toordinal(), DOWNLOADED] + sql_like_languages
             )
 
         if not sql_results:
@@ -1080,11 +1091,13 @@ class SubtitlesFinder(object):
 
             if app.SUBTITLES_STOP_AT_FIRST and ep_to_sub['subtitles']:
                 logger.debug('Episode already has one subtitle, skipping %s %s', ep_to_sub['show_name'], ep_num)
+                self._touch_lastsearch(ep_to_sub, ep_num)
                 continue
 
             if not needs_subtitles(ep_to_sub['subtitles']):
                 logger.debug('Episode already has all needed subtitles, skipping %s %s',
                              ep_to_sub['show_name'], ep_num)
+                self._touch_lastsearch(ep_to_sub, ep_num)
                 continue
 
             try:
@@ -1125,6 +1138,29 @@ class SubtitlesFinder(object):
 
         # Push an update to any open Web UIs through the WebSocket
         ws.Message('QueueItemUpdate', self._to_json).push()
+
+    @staticmethod
+    def _touch_lastsearch(ep_to_sub, ep_num):
+        """Move a skipped episode to the back of the search queue.
+
+        The finder only picks the episodes with the oldest last search time
+        (limited to 100/200 per run). An episode skipped without updating
+        its last search time stays at the front forever, so once enough of
+        them pile up, every run picks the same episodes and nothing else is
+        ever searched.
+        """
+        show_object = Show.find_by_id(app.showList, ep_to_sub['indexer'], ep_to_sub['showid'])
+        if not show_object:
+            return
+
+        episode_object = show_object.get_episode(ep_to_sub['season'], ep_to_sub['episode'])
+        if not episode_object or isinstance(episode_object, str):
+            return
+
+        episode_object.subtitles_lastsearch = datetime.datetime.now().strftime(dateTimeFormat)
+        logger.debug('Updated last subtitle search time of skipped episode %s %s',
+                     ep_to_sub['show_name'], ep_num)
+        episode_object.save_to_db()
 
 
 def run_subs_pre_scripts(video_path):
