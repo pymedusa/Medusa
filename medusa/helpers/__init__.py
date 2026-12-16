@@ -1029,10 +1029,9 @@ def backup_config_zip(file_list, archive, arcname=None):
     :return: True on success, False on failure
     """
     try:
-        a = zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, allowZip64=True)
-        for f in file_list:
-            a.write(f, os.path.relpath(f, arcname))
-        a.close()
+        with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as output:
+            for f in file_list:
+                output.write(f, os.path.relpath(f, arcname))
         return True
     except OSError as error:
         log.warning(u'Zip creation error: {0!r} ', error)

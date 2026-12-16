@@ -16,6 +16,7 @@ from medusa import app, db
 from medusa.classes import ErrorViewer
 from medusa.github_client import get_github_repo, token_authenticate
 from medusa.logger.adapters.style import BraceAdapter
+from medusa.updater.update_manager import UpdateCheckError
 
 from six import text_type
 
@@ -173,8 +174,11 @@ class IssueSubmitter(object):
         if not ErrorViewer.errors:
             return result(self.NO_ISSUES, logging.INFO)
 
-        if not app.DEVELOPER and version_checker.need_update():
-            return result(self.UNSUPPORTED_VERSION)
+        try:
+            if not app.DEVELOPER and version_checker.need_update():
+                return result(self.UNSUPPORTED_VERSION)
+        except UpdateCheckError:
+            return result('Unable to check for updates. Please try again.')
 
         if self.running:
             return result(self.ALREADY_RUNNING)

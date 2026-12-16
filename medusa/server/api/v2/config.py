@@ -52,6 +52,7 @@ from medusa.subtitles import (
     subtitle_code_filter,
     wanted_languages
 )
+from medusa.updater.release_updater import ReleaseUpdateManager
 
 from six import iteritems, itervalues, text_type
 from six.moves import map
@@ -1173,6 +1174,11 @@ class DataGenerator(object):
         section_data['webRoot'] = app.WEB_ROOT
         section_data['runsInDocker'] = bool(app.RUNS_IN_DOCKER)
         section_data['gitRemoteBranches'] = app.GIT_REMOTE_BRANCHES
+        if app.version_check_scheduler:
+            updater = app.version_check_scheduler.action.updater
+            if isinstance(updater, ReleaseUpdateManager):
+                section_data['releaseChannel'] = updater.installed_channel
+                section_data['gitRemoteBranches'] = updater.list_remote_branches()
         section_data['cpuPresets'] = cpu_presets
         section_data['newestVersionMessage'] = app.NEWEST_VERSION_STRING
         try:
