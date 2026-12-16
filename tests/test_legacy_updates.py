@@ -816,3 +816,76 @@ def test_git_reset_checks_config_path_components(install, monkeypatch, requests_
     assert operation('UPDATE') == 'Update failed'
     assert git(install, 'rev-parse', 'HEAD') == original
     assert Path(app.CONFIG_FILE).read_bytes() == config.read_bytes() == b'private'
+
+
+@pytest.mark.parametrize('incoming', ['custom', 'custom/main.db', 'custom/backup'])
+def test_git_reset_protects_separate_data_and_backup(install, monkeypatch, requests_mock, incoming):
+    git_install(install, 'master', monkeypatch)
+    original = git(install, 'rev-parse', 'HEAD')
+    data = install / 'custom'
+    data.mkdir()
+    shutil.copyfile(install / 'main.db', data / 'main.db')
+    monkeypatch.setattr(db.DBConnection, 'path', property(lambda self: str(data / 'main.db')))
+    app.DATA_DIR = str(data)
+    app.GIT_RESET = True
+    remote = install.parent / 'remote'
+    (remote / incoming).parent.mkdir(parents=True, exist_ok=True)
+    (remote / incoming).write_bytes(b'upstream')
+    git(remote, 'add', incoming)
+    git(remote, 'commit', '-qm', 'collision')
+    database_version(requests_mock, git(remote, 'rev-parse', 'HEAD'))
+    assert operation('UPDATE') == 'Update failed'
+    assert git(install, 'rev-parse', 'HEAD') == original
+    assert (data / 'main.db').read_bytes() == (install / 'main.db').read_bytes()
+    assert db.DBConnection().select('SELECT name FROM library') == [{'name': 'Keep this show'}]
+    backup, = (data / 'backup').glob('backup-*.zip')
+    with ZipFile(backup) as archive:
+        assert archive.read('main.db') == (data / 'main.db').read_bytes()
+
+    git(remote, 'rm', '-q', incoming)
+    git(remote, 'commit', '-qm', 'remove collision')
+    target = git(remote, 'rev-parse', 'HEAD')
+    database_version(requests_mock, target)
+    assert operation('UPDATE') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert (data / 'main.db').read_bytes() == (install / 'main.db').read_bytes()
+
+
+@pytest.mark.parametrize('directory', [False, True])
+def test_git_reset_preserves_intermediate_config_links(install, monkeypatch, requests_mock, directory):
+    target = git_install(install, 'master', monkeypatch)
+    database_version(requests_mock, target)
+    app.GIT_RESET = True
+    middle = install / 'medusa' / 'middle'
+    middle.parent.mkdir()
+    link = install / 'settings'
+    try:
+        middle.symlink_to('..' if directory else '../config.ini', target_is_directory=directory)
+        link.symlink_to('medusa/middle', target_is_directory=directory)
+    except OSError:
+        pytest.skip('Creating symlinks is not permitted on this platform')
+    app.CONFIG_FILE = str(link / 'config.ini' if directory else link)
+    assert operation('UPDATE') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert link.is_symlink() and middle.is_symlink()
+    assert Path(app.CONFIG_FILE).read_bytes() == (install / 'config.ini').read_bytes()
+
+
+@pytest.mark.parametrize('dirty', [False, True])
+def test_git_branch_switch_reconciles_failed_post_checkout_hook(install, monkeypatch, requests_mock, dirty):
+    target = git_branch(install, monkeypatch, requests_mock)
+    database_version(requests_mock, target)
+    hook = install / '.git/hooks/post-checkout'
+    edit = b'echo edited > start.py\n' if dirty else b''
+    hook.write_bytes(b'#!/bin/sh\necho ran > hook-ran\n' + edit + b'exit 1\n')
+    hook.chmod(0o755)
+    result = operation('CHECKOUT_BRANCH', branch='develop')
+    assert (install / 'hook-ran').read_text().strip() == 'ran'
+    assert git(install, 'branch', '--show-current') == 'develop'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert result == ('Update failed' if dirty else 'created')
+    assert app.BRANCH == app.CUR_COMMIT_BRANCH == 'develop'
+    assert app.CUR_COMMIT_HASH == target
+    assert (install / 'start.py').read_text().strip() == ('edited' if dirty else 'develop')
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'Already on branch'
+    assert_preserved(install)

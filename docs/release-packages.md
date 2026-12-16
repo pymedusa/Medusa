@@ -227,8 +227,11 @@ Medusa leaves Git fetch URLs, push URLs and branch tracking settings unchanged,
 including in linked worktrees. When switching branches, Medusa checks the selected
 branch's database limits and checks out that exact commit. It stops if you have
 tracked edits or switching would discard commits on the destination branch.
-Git updates also stop if the index or incoming tree conflicts with your
-configuration file, including a custom path outside the source folders.
+If a post-checkout hook fails, Medusa reports success with a warning only
+when the selected branch and commit are installed and tracked files are clean.
+Git updates stop if the index or incoming tree conflicts with your configuration
+file, databases, backup directory or a separate data directory inside the checkout.
+Medusa checks intermediate symlinks as well as their destinations before cleanup.
 Scheduled Git updates only fast-forward a clean checkout. They skip tracked edits
 and local commits, even when Git reset is enabled, and leave untracked files in
 place. Save local changes before running a manual Git update. Manual updates can

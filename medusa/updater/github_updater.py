@@ -337,32 +337,56 @@ class GitUpdateManager(UpdateManager):
         output, _, status = self._run_git(self._git_path, ['status', '--porcelain', '--untracked-files=no'])
         return status == 0 and not output and not self._num_commits_ahead
 
-    def _config_is_safe(self):
-        """Check the index and incoming tree, including files replacing parent directories."""
-        if not app.CONFIG_FILE:
-            return True
-        root = Path(app.PROG_DIR).absolute()
-        config = Path(app.CONFIG_FILE).absolute()
-        protected = set()
-        config_dirs = []
+    @staticmethod
+    def _checkout_paths(paths):
+        """Yield checkout-relative paths for each symlink hop and its destination."""
+        root = Path(app.PROG_DIR).resolve()
+        for path in filter(None, paths):
+            location = Path(path).absolute()
+            # resolve() alone loses intermediate links that git clean can remove.
+            pending = list(reversed(location.parts))
+            current = Path(pending.pop())
+            hops = 0
+            while pending:
+                part = pending.pop()
+                if part == '..':
+                    current = current.parent
+                    continue
+                current = current / part
+                if current.is_symlink():
+                    hops += 1
+                    if hops > 40:
+                        raise OSError('Too many symlinks in update path')
+                    if root in current.parents:
+                        yield current.relative_to(root)
+                    target = current.readlink()
+                    current = current.parent
+                    pending.extend(reversed(target.parts))
+            destination = location.resolve()
+            if root in destination.parents:
+                yield destination.relative_to(root)
+
+    def _user_paths_are_safe(self):
+        """Reject index or incoming tree conflicts with user files and their parents."""
         try:
-            for base, path in ((root, config), (root.resolve(), config.resolve())):
-                if path.is_relative_to(base):
-                    relative = path.relative_to(base)
-                    protected.update(item.as_posix().casefold() for item in (relative, *relative.parents))
-                    config_dirs.append(relative.as_posix().casefold() + '/')
+            paths = self.protected_paths(Path(app.PROG_DIR).resolve())
+            paths.append(app.CONFIG_FILE)
+            if app.DATA_DIR:
+                paths.append(Path(app.DATA_DIR) / app.BACKUP_DIR)
+            locations = set(self._checkout_paths(paths))
         except (OSError, RuntimeError) as error:
-            log.warning('Cannot verify Git configuration path: {0}', error)
+            log.warning('Cannot verify Git update paths: {0}', error)
             return False
-        if not protected:
+        if not locations:
             return True
         # A hard reset can replace even ignored files outside the clean folders.
+        protected = {item.as_posix().casefold() for path in locations for item in (path, *path.parents)}
+        prefixes = tuple(path.as_posix().casefold() + '/' for path in locations)
         files, _, status = self._run_git(self._git_path, [
             'ls-files', '-z', '--cached', '--with-tree=' + self._newest_commit_hash
         ])
-        prefixes = tuple(config_dirs)
         if status or any(name.casefold() in protected or name.casefold().startswith(prefixes) for name in files.split('\0')):
-            log.warning('Cannot safely update Git checkout with the configured file path')
+            log.warning('Cannot safely update Git checkout with the configured data or configuration paths')
             return False
         return True
 
@@ -379,20 +403,31 @@ class GitUpdateManager(UpdateManager):
         elif status != 1:
             return False
         command = ['checkout', '--no-overwrite-ignore', '--no-track', '-B', self.branch, self._newest_commit_hash]
-        return self._run_git(self._git_path, command)[2] == 0
+        _, _, status = self._run_git(self._git_path, command)
+        # Git propagates a post-checkout hook failure after switching branches.
+        if self._find_installed_branch() != self.branch:
+            return False
+        app.CUR_COMMIT_BRANCH = self.branch
+        if not self.update_commit_hash() or self._cur_commit_hash != self._newest_commit_hash:
+            return False
+        if status:
+            if not self.safe_for_auto_update():
+                return False
+            log.warning('Git checkout returned {0} but the verified branch and commit are installed', status)
+        return True
 
     def update(self, automatic=False):
         """Apply the fetched commit that passed the database check."""
         if (self._switch_from or self.branch) != self._find_installed_branch():
             return False
-        if not re.fullmatch('[0-9a-f]{40}', self._newest_commit_hash or '') or not self._config_is_safe():
+        if not re.fullmatch('[0-9a-f]{40}', self._newest_commit_hash or '') or not self._user_paths_are_safe():
             return False
 
-        if self._switch_from:
+        switching = self._switch_from is not None
+        if switching:
             if automatic or not self._checkout():
                 return False
             self._switch_from = None
-            app.BRANCH = app.CUR_COMMIT_BRANCH = self.branch
         elif not automatic and self._is_hard_reset_allowed():
             if not self.reset():
                 return False
@@ -405,16 +440,14 @@ class GitUpdateManager(UpdateManager):
             if exit_status != 0:
                 return False
 
-        if self.update_commit_hash() and self._cur_commit_hash == self._newest_commit_hash:
-            # Notify update successful
-            if app.NOTIFY_ON_UPDATE:
-                try:
-                    notifiers.notify_git_update(app.CUR_COMMIT_HASH or '')
-                except Exception:
-                    log.debug(u'Unable to send update notification. Continuing the update process')
-            return True
-
-        return False
+        if not switching and (not self.update_commit_hash() or self._cur_commit_hash != self._newest_commit_hash):
+            return False
+        if app.NOTIFY_ON_UPDATE:
+            try:
+                notifiers.notify_git_update(app.CUR_COMMIT_HASH or '')
+            except Exception:
+                log.debug(u'Unable to send update notification. Continuing the update process')
+        return True
 
     @staticmethod
     def _clean_folders():
@@ -429,22 +462,12 @@ class GitUpdateManager(UpdateManager):
         paths = [app.DATA_DIR, app.CONFIG_FILE, app.CACHE_DIR, app.LOG_DIR]
         if app.DATA_DIR:
             paths.append(os.path.join(app.DATA_DIR, app.BACKUP_DIR))
-        root = Path(app.PROG_DIR).absolute()
         folders = {name.casefold() for name in self._clean_folders()}
-        # Protect both a configured symlink and its destination.
         try:
-            resolved_root = root.resolve()
-            for path in filter(None, paths):
-                location = Path(path).absolute()
-                for base, item in ((root, location), (resolved_root, location.resolve())):
-                    if item.is_relative_to(base):
-                        parts = item.relative_to(base).parts
-                        if parts and parts[0].casefold() in folders:
-                            return False
+            return not any(path.parts[0].casefold() in folders for path in self._checkout_paths(paths))
         except (OSError, RuntimeError) as error:
             log.warning('Cannot verify Git cleanup paths, skipping hard reset: {0}', error)
             return False
-        return True
 
     def clean(self):
         """Remove untracked files from the source folders after a permitted reset."""
