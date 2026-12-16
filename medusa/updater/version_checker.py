@@ -84,7 +84,6 @@ class CheckVersion(object):
                 os.mkdir(backup_dir)
 
             if self._backup(backup_dir):
-                self._keeplatestbackup(backup_dir)
                 log.info(u'Config backup successful')
                 ui.notifications.message('Backup', 'Config backup successful')
                 return True
@@ -98,12 +97,17 @@ class CheckVersion(object):
             return False
 
     @staticmethod
-    def _keeplatestbackup(backup_dir):
-        # Keep the two most recent completed Medusa backups.
+    def _keeplatestbackup(backup_dir, current):
+        # Local timestamps in filenames can go backwards when daylight saving ends.
+        # Always keep the new archive and the most recently written previous one.
         pattern = re.escape(app.BACKUP_FILENAME).replace(re.escape('{timestamp}'), r'\d{14}')
-        backups = sorted(name for name in os.listdir(backup_dir) if re.fullmatch(pattern, name))
-        for name in backups[:-2]:
-            os.remove(os.path.join(backup_dir, name))
+        previous = []
+        with os.scandir(backup_dir) as entries:
+            for entry in entries:
+                if entry.name != current and re.fullmatch(pattern, entry.name) and entry.is_file(follow_symlinks=False):
+                    previous.append((entry.stat(follow_symlinks=False).st_mtime_ns, entry.path))
+        for _, path in sorted(previous)[:-1]:
+            os.remove(path)
 
     # TODO: Merge with backup in helpers
     @staticmethod
@@ -138,6 +142,7 @@ class CheckVersion(object):
             if not helpers.backup_config_zip(source, archive, app.DATA_DIR):
                 return False
             os.replace(archive, target)
+        CheckVersion._keeplatestbackup(backup_dir, os.path.basename(target))
         return True
 
     def safe_to_update(self):

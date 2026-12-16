@@ -454,3 +454,50 @@ def test_source_scheduler_follows_successful_switch(install, requests_mock):
     assert not scheduler.need_update()
     assert scheduler.updater.current_commit_hash == NEW
     assert_preserved(install)
+
+
+def test_web_refresh_during_automatic_git_backup_preserves_checked_commit(install, monkeypatch, requests_mock):
+    checked = git_install(install, 'master', monkeypatch)
+    lookup = database_version(requests_mock, checked)
+    scheduler = CheckVersion()
+    monkeypatch.setattr(app, 'version_check_scheduler', SimpleNamespace(action=scheduler))
+    monkeypatch.setattr(CheckVersion, 'check_for_new_news', Mock())
+    backup = helpers.backup_config_zip
+
+    def refresh_during_backup(*args):
+        remote = install.parent / 'remote'
+        (remote / 'start.py').write_bytes(b'unchecked version')
+        git(remote, 'commit', '-qam', 'newer')
+        Home.updateCheck(Mock(), pid=app.PID)
+        return backup(*args)
+
+    monkeypatch.setattr(helpers, 'backup_config_zip', refresh_during_backup)
+    assert scheduler.update(automatic=True)
+    newer = git(install.parent / 'remote', 'rev-parse', 'HEAD')
+    assert git(install, 'rev-parse', 'origin/master') == newer != checked
+    assert lookup.call_count == 1
+    assert git(install, 'rev-parse', 'HEAD') == app.CUR_COMMIT_HASH == checked
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert_preserved(install)
+    assert scheduler.need_update()
+    assert scheduler.updater.newest_commit_hash == newer
+
+
+def test_backup_retention_across_repeated_hour(install, monkeypatch):
+    checker = CheckVersion()
+    directory = install / 'backup'
+    # Local times on either side of the UK autumn clock change, in creation order.
+    times = ['20261025014500', '20261025015500', '20261025010500', '20261025011500']
+    for index, stamp in enumerate(times):
+        monkeypatch.setattr('medusa.updater.version_checker.time.strftime', lambda *args: stamp)
+        (install / 'config.ini').write_text(stamp)
+        assert checker._runbackup()
+        current = directory / ('backup-' + stamp + '.zip')
+        assert current.is_file()
+        # Give the completed archives distinct, deterministic modification times.
+        os.utime(current, (1700000000 + 60 * index,) * 2)
+        expected = times[max(0, index - 1):index + 1]
+        assert sorted(path.name for path in directory.iterdir()) == sorted('backup-' + t + '.zip' for t in expected)
+        for previous in expected:
+            with ZipFile(directory / ('backup-' + previous + '.zip')) as archive:
+                assert archive.read('config.ini') == previous.encode()

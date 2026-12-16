@@ -535,8 +535,10 @@ class Home(WebRoot):
         if text_type(pid) != text_type(app.PID):
             return self.redirect('/home/')
 
-        app.version_check_scheduler.action.check_for_new_version(force=True)
-        app.version_check_scheduler.action.check_for_new_news(force=True)
+        # The scheduler may already be installing the version it checked.
+        checker = CheckVersion()
+        checker.check_for_new_version(force=True)
+        checker.check_for_new_news(force=True)
 
         return self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
 
