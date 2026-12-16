@@ -213,9 +213,16 @@ without `release.json` retain their existing updater. This does not migrate
 those installations to release packages automatically.
 
 Git and legacy source updates install the commit checked for database compatibility.
-Git updates fetch the current branch from the selected Git remote. Configure
-its URL in Git. Medusa leaves fetch URLs, push URLs and branch tracking settings
-unchanged, including in linked worktrees.
+Legacy source updates stage the download and roll back failed file replacements.
+Without a package inventory, these updates can replace local edits at paths in
+the incoming source archive. They leave files absent from the archive in place.
+Keep custom files and a separate backup outside the installation directory.
+
+Git updates fetch the current branch from the selected Git remote. A custom
+`git_remote_url` in `config.ini` overrides that remote for discovery and fetching.
+The default URL saved by older versions leaves the named remote in effect.
+Medusa leaves Git fetch URLs, push URLs and branch tracking settings unchanged,
+including in linked worktrees.
 Scheduled Git updates only fast-forward a clean checkout. They skip tracked edits
 and local commits, even when Git reset is enabled, and leave untracked files in
 place. Save local changes before running a manual Git update. Manual updates can

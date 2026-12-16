@@ -88,6 +88,37 @@ class ReleasePackageTests(ReleaseFixture):
         self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '1.0.0')
         self.assertFalse(list(self.live.glob('.medusa-update-*')))
 
+    def test_failed_rollback_keeps_recovery_files_and_blocks_replacement(self):
+        replace = os.replace
+
+        def locked(source, target):
+            if Path(target) == self.live / 'start.py':
+                raise PermissionError('locked during installation and rollback')
+            return replace(source, target)
+
+        with patch('os.replace', side_effect=locked):
+            with self.assertRaisesRegex(OSError, 'incomplete'):
+                install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        recovery, = self.live.glob('.medusa-update-*')
+        saved = recovery / 'files/start.py'
+        self.assertEqual(saved.read_bytes(), b'old')
+        self.assertEqual((self.live / 'obsolete.py').read_bytes(), b'obsolete')
+        self.assertFalse((self.live / 'new.py').exists())
+        self.assertTrue((recovery / 'journal.json').is_file())
+        with self.assertRaisesRegex(ValueError, 'Unfinished update'):
+            install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual(saved.read_bytes(), b'old')
+        self.assertEqual((self.live / 'config.ini').read_text(), 'private config')
+
+    def test_failed_journal_write_allows_retry(self):
+        with patch.object(Path, 'write_text', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertFalse(list(self.live.glob('.medusa-update-*')))
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
+
     def test_unchanged_loaded_library_is_not_replaced(self):
         name = 'lib/native/windows/x86_64/MediaInfo.dll'
         for root, manifest in ((self.live, self.old_manifest), (self.new, self.new_manifest)):
@@ -442,6 +473,20 @@ class ReleaseUpdaterTests(ReleaseFixture):
         (self.live / '.git').write_text('gitdir: /some/worktree')
         with patch('medusa.updater.version_checker.GitUpdateManager') as git:
             self.assertIs(checker.find_install_type(), git.return_value)
+
+    def test_broken_manifest_disables_updates_without_breaking_startup(self):
+        manifest = self.live / 'release.json'
+        manifest.write_bytes(b'{')
+        checker = CheckVersion()
+        self.assertIsInstance(checker.updater, ReleaseUpdateManager)
+        self.assertFalse(checker.updater.can_update())
+        self.assertFalse(checker.need_update())
+        self.assertIsNone(checker.updater.current_version)
+        self.assertIsNone(checker.updater.current_commit_hash)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        manifest.write_text(json.dumps(self.old_manifest))
+        self.assertTrue(checker.updater.can_update())
+        self.assertEqual(checker.get_branch(), 'stable')
 
     def test_source_archive_without_manifest_keeps_source_updater(self):
         from medusa.updater.source_updater import SourceUpdateManager

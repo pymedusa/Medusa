@@ -132,20 +132,25 @@ class GitUpdateManager(UpdateManager):
         # If we have a valid git remove the git warning
         # String will be updated as soon we check github
         app.NEWEST_VERSION_STRING = None
-        cmd = [git_path, *args]
+        command = [git_path, *args]
+        # Git can echo credentials from a configured URL on failure.
+        remote_operation = args[0] in ('fetch', 'ls-remote')
+        cmd = args[0] if remote_operation else command
 
         try:
-            log.debug(u'Executing {cmd} with your shell in {dir}', {'cmd': cmd, 'dir': app.PROG_DIR})
-            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            log.debug(u'Executing {cmd} in {dir}', {'cmd': cmd, 'dir': app.PROG_DIR})
+            p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  cwd=app.PROG_DIR)
             output, err = p.communicate()
             exit_status = p.returncode
 
             # Convert bytes to string in python3
             if isinstance(output, (bytes, bytearray)):
-                output = output.decode('utf-8')
+                output = output.decode('utf-8', errors='replace')
 
-            if output:
+            if remote_operation and exit_status:
+                output = 'Remote operation failed'
+            elif output:
                 output = output.strip()
 
         except OSError:
@@ -193,11 +198,19 @@ class GitUpdateManager(UpdateManager):
 
         return False
 
+    @staticmethod
+    def _fetch_source():
+        # Older installs always save the default URL, even with a named remote.
+        # Honor explicit URL overrides without editing a checkout's Git config.
+        if app.GIT_REMOTE_URL and app.GIT_REMOTE_URL != app.APPLICATION_URL:
+            return app.GIT_REMOTE_URL, 'refs/medusa/updates'
+        return app.GIT_REMOTE, 'refs/remotes/' + app.GIT_REMOTE
+
     def update_newest_commit_hash(self):
         # Fetch exactly the selected remote branch without changing shared
         # repository configuration or the current branch's upstream.
-        remote = app.GIT_REMOTE
-        ref = 'refs/remotes/{0}/{1}'.format(remote, self.branch)
+        remote, namespace = self._fetch_source()
+        ref = '{0}/{1}'.format(namespace, self.branch)
         refspec = '+refs/heads/{0}:{1}'.format(self.branch, ref)
         _, _, exit_status = self._run_git(self._git_path, ['fetch', '--', remote, refspec])
         if exit_status != 0:
@@ -367,7 +380,8 @@ class GitUpdateManager(UpdateManager):
 
     def list_remote_branches(self):
         app.BRANCH = self._find_installed_branch()
-        branches, _, exit_status = self._run_git(self._git_path, ['ls-remote', '--heads', '--', app.GIT_REMOTE])
+        remote, _ = self._fetch_source()
+        branches, _, exit_status = self._run_git(self._git_path, ['ls-remote', '--heads', '--', remote])
         if exit_status == 0 and branches:
             return re.findall(r'refs/heads/(.*)', branches)
         return []

@@ -1,7 +1,10 @@
 """Exercise legacy installations through the shared update coordinator."""
 
+import errno
 import io
 import json
+import os
+from pathlib import Path
 import shutil
 import subprocess
 import tarfile
@@ -33,7 +36,7 @@ def install(tmp_path, monkeypatch):
         SYS_ENCODING='utf-8', PROG_DIR=str(root), DATA_DIR=str(root), CONFIG_FILE=str(root / 'config.ini'),
         APPLICATION_DB='main.db', BACKUP_DIR='backup', BACKUP_CACHE_DB=False, BACKUP_CACHE_FILES=False,
         RUNS_IN_DOCKER=False, BRANCH='master', CUR_COMMIT_BRANCH='master', CUR_COMMIT_HASH=OLD,
-        GIT_ORG='pymedusa', GIT_REPO='Medusa', GIT_REMOTE='origin', GIT_REMOTE_URL='../remote',
+        GIT_ORG='pymedusa', GIT_REPO='Medusa', GIT_REMOTE='origin', GIT_REMOTE_URL=app.APPLICATION_URL,
         _GIT_PATH='', GIT_RESET=False, GIT_RESET_BRANCHES=[], NOTIFY_ON_UPDATE=False,
         GIT_REMOTE_BRANCHES=[], WEB_ROOT='', NEWEST_VERSION_STRING=None, AUTO_UPDATE=False,
     )
@@ -85,7 +88,7 @@ def database_version(http, commit, version=44):
                     text='MAX_DB_VERSION = {0}\n'.format(version))
 
 
-def source_release(http, branch, version=44):
+def source_release(http, branch, version=44, files=None):
     http.get('https://api.github.com:443/orgs/pymedusa', json={'login': 'pymedusa'})
     http.get(API, json={'url': API.replace(':443', ''), 'default_branch': 'other'})
     http.get(API + '/compare/' + branch + '...' + OLD,
@@ -94,9 +97,10 @@ def source_release(http, branch, version=44):
     check = database_version(http, NEW, version)
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode='w:gz') as archive:
-        member = tarfile.TarInfo('Medusa-target/start.py')
-        member.size = len(b'updated')
-        archive.addfile(member, io.BytesIO(b'updated'))
+        for name, contents in (files or {'start.py': b'updated'}).items():
+            member = tarfile.TarInfo('Medusa-target/' + name)
+            member.size = len(contents)
+            archive.addfile(member, io.BytesIO(contents))
     download = http.get('https://github.com/pymedusa/Medusa/tarball/' + NEW, content=data.getvalue())
     return check, download
 
@@ -357,4 +361,96 @@ def test_git_missing_remote_branch_does_not_install_stale_ref(install, monkeypat
     git(remote, 'branch', '-m', 'master')
     assert checker.update(automatic=True)
     assert git(install, 'rev-parse', 'HEAD') == target
+    assert_preserved(install)
+
+
+def test_git_custom_url_does_not_change_remote(install, monkeypatch, requests_mock):
+    target = git_install(install, 'master', monkeypatch)
+    app.GIT_REMOTE_URL = '../remote'
+    git(install, 'remote', 'set-url', 'origin', '../unavailable')
+    before = git(install, 'config', '--local', '--list')
+    database_version(requests_mock, target)
+    checker = CheckVersion()
+    assert checker.list_remote_branches() == ['master']
+    assert checker.update(automatic=True)
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert git(install, 'config', '--local', '--list') == before
+    assert_preserved(install)
+
+
+@pytest.mark.parametrize('error', [PermissionError(errno.EACCES, 'locked'), OSError(errno.ENOSPC, 'disk full')])
+def test_source_install_failure_rolls_back_and_retries(install, requests_mock, monkeypatch, error):
+    source_release(requests_mock, 'master', files={'added.py': b'new', 'start.py': b'updated'})
+    monkeypatch.setattr('medusa.updater.version_checker.time.strftime', lambda *args: '20020101000000')
+
+    def fail_install(move):
+        def move_file(src, dst, *args, **kwargs):
+            if Path(dst) == install / 'start.py' and Path(src).read_bytes() == b'updated':
+                raise error
+            return move(src, dst, *args, **kwargs)
+        return move_file
+
+    with monkeypatch.context() as failure:
+        failure.setattr(os, 'rename', fail_install(os.rename))
+        failure.setattr(os, 'replace', fail_install(os.replace))
+        assert operation('UPDATE') == 'Update failed'
+    assert (install / 'start.py').read_bytes() == b'original'
+    assert not (install / 'added.py').exists()
+    assert app.CUR_COMMIT_HASH == OLD
+    assert not list(install.glob('.medusa-update-*'))
+    assert_preserved(install)
+    assert operation('UPDATE') == 'created'
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert (install / 'added.py').read_bytes() == b'new'
+    assert_preserved(install)
+
+
+def test_source_respects_recovery_and_unrelated_files(install, requests_mock):
+    _, download = source_release(requests_mock, 'master')
+    recovery = install / '.medusa-update-interrupted'
+    recovery.mkdir()
+    saved = recovery / 'journal.json'
+    saved.write_bytes(b'recovery')
+    assert operation('UPDATE') == 'Update failed'
+    assert not download.called
+    assert saved.read_bytes() == b'recovery'
+    assert_preserved(install, backup=False)
+    recovery.rename(install / 'medusa-update')
+    assert operation('UPDATE') == 'created'
+    assert (install / 'medusa-update/journal.json').read_bytes() == b'recovery'
+
+
+@pytest.mark.parametrize('name', ['config.ini', 'main.db', 'release.json', 'data/example.txt'])
+def test_source_rejects_protected_files(install, requests_mock, name):
+    source_release(requests_mock, 'master', files={'start.py': b'updated', name: b'bad'})
+    assert operation('UPDATE') == 'Update failed'
+    assert (install / 'start.py').read_bytes() == b'original'
+    assert not (install / 'release.json').exists()
+    assert not (install / 'data/example.txt').exists()
+    assert_preserved(install)
+
+
+def test_source_unknown_commit_survives_failed_release_check(install, requests_mock):
+    app.CUR_COMMIT_HASH = ''
+    _, download = source_release(requests_mock, 'master')
+    requests_mock.get(API + '/releases/latest', status_code=404, json={'message': 'Not Found'})
+    assert not CheckVersion().need_update()
+    assert not app.CUR_COMMIT_HASH
+    assert not download.called
+    requests_mock.get(API + '/releases/latest', json={'tag_name': 'v99.0.0'})
+    assert CheckVersion().update()
+    assert app.CUR_COMMIT_HASH == NEW
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert_preserved(install)
+
+
+def test_source_scheduler_follows_successful_switch(install, requests_mock):
+    scheduler = CheckVersion()
+    source_release(requests_mock, 'develop')
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'created'
+    requests_mock.get(API + '/compare/develop...' + NEW,
+                      json={'base_commit': {'sha': NEW}, 'behind_by': 0, 'ahead_by': 0})
+    assert scheduler.get_branch() == 'develop'
+    assert not scheduler.need_update()
+    assert scheduler.updater.current_commit_hash == NEW
     assert_preserved(install)

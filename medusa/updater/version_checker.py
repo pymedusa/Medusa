@@ -332,6 +332,8 @@ class CheckVersion(object):
     def need_update(self, branch=None):
         if branch is not None and self.updater:
             self.updater.branch = branch
+        elif isinstance(self.updater, SourceUpdateManager):
+            self.updater.branch = self.get_branch()
         if isinstance(self.updater, ReleaseUpdateManager):
             # A separate API request may have switched channels since startup.
             return self.updater.need_update(follow_installed=branch is None)
@@ -374,6 +376,8 @@ class CheckVersion(object):
     def get_branch(self):
         if isinstance(self.updater, ReleaseUpdateManager):
             return self.updater.installed_channel
+        if isinstance(self.updater, SourceUpdateManager) and not isinstance(self.updater, DockerUpdateManager):
+            return app.CUR_COMMIT_BRANCH or self.updater.branch
         if self.updater:
             return self.updater.branch
 

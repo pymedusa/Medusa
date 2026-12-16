@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import logging
+from pathlib import Path
 
 from github import GithubException
 
@@ -31,6 +32,18 @@ class UpdateManager(object):
     @staticmethod
     def get_update_url():
         return app.WEB_ROOT + '/home/update'
+
+    @staticmethod
+    def protected_paths(root):
+        """Keep configuration and database files outside both archive installers."""
+        protected = [Path(app.CONFIG_FILE).resolve()] if app.CONFIG_FILE else []
+        if app.DATA_DIR:
+            data = Path(app.DATA_DIR).resolve()
+            if root in data.parents:
+                protected.append(data)
+            else:
+                protected.extend(data / name for name in (app.APPLICATION_DB, app.FAILED_DB, app.CACHE_DB, app.RECOMMENDED_DB))
+        return protected
 
     def current_version(self):
         """Get the current verion of the app."""

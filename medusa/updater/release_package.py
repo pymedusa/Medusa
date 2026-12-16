@@ -67,8 +67,8 @@ def read_manifest(path):
     return manifest
 
 
-def extract_package(archive_path, destination):
-    """Extract only regular files under medusa/, rejecting links and traversal."""
+def extract_tree(archive_path, destination, root_name=None):
+    """Extract a single directory of regular files, rejecting links and traversal."""
     total = 0
     seen = set()
     with tarfile.open(archive_path, 'r:gz') as archive:
@@ -77,7 +77,9 @@ def extract_package(archive_path, destination):
                 raise ValueError('Too many release archive entries')
             name = member.name.rstrip('/') if member.isdir() else member.name
             path = safe_path(name)
-            if path.parts[0] != 'medusa' or name.casefold() in seen:
+            if root_name is None:
+                root_name = path.parts[0]
+            if path.parts[0] != root_name or name.casefold() in seen:
                 raise ValueError('Invalid or duplicate release archive entry')
             seen.add(name.casefold())
             if not member.isdir() and not member.isfile():
@@ -94,7 +96,14 @@ def extract_package(archive_path, destination):
                     shutil.copyfileobj(source, output)
                 target.chmod(member.mode & 0o777)
 
-    root = destination / 'medusa'
+    if not root_name or not (destination / root_name).is_dir():
+        raise ValueError('Missing archive root directory')
+    return destination / root_name
+
+
+def extract_package(archive_path, destination):
+    """Validate the package inventory before installing any files."""
+    root = extract_tree(archive_path, destination, 'medusa')
     manifest = read_manifest(root / 'release.json')
     actual = {path.relative_to(root).as_posix() for path in root.rglob('*') if path.is_file()}
     if actual != set(manifest['files']) | {'release.json'}:
@@ -117,7 +126,15 @@ def file_digest(path):
 def install_package(source, destination, old_manifest, new_manifest, protected=()):
     """Replace owned files, retaining a rollback copy until installation succeeds."""
     old_files = set(old_manifest['files']) | {'release.json'}
-    new_files = set(new_manifest['files']) | {'release.json'}
+    digests = {**new_manifest['files'], 'release.json': None}
+    install_files(source, destination, old_files, digests, protected)
+
+
+def install_files(source, destination, old_files, digests, protected):
+    """Apply a verified file inventory with rollback on replacement failures."""
+    if any(destination.glob('.medusa-update-*')):
+        raise ValueError('Unfinished update found; inspect the recovery directory before retrying')
+    new_files = set(digests)
     paths = sorted(old_files | new_files, key=lambda name: (name == 'release.json', name))
     reserved = {'.git', '.venv', 'venv', 'data', 'logs', 'cache', 'restore', 'backup', 'backups'}
     protected = [Path(path).absolute() for path in protected]
@@ -136,16 +153,20 @@ def install_package(source, destination, old_manifest, new_manifest, protected=(
 
         # A loaded Windows DLL can be renamed but cannot be deleted. Do not
         # move identical files into rollback storage, even on a retry.
-        if target.is_file() and name in new_manifest['files'] and file_digest(target) == new_manifest['files'][name]:
+        if target.is_file() and digests.get(name) and file_digest(target) == digests[name]:
             continue
         if os.name == 'nt' and target.is_file() and target.suffix.lower() == '.dll':
             raise ValueError('Replace changed DLLs with Medusa stopped: {0}'.format(name))
         replacements.append(name)
 
+    if not replacements:
+        return
+
     backup = Path(tempfile.mkdtemp(prefix='.medusa-update-', dir=str(destination)))
-    (backup / 'journal.json').write_text(json.dumps({'old_files': sorted(old_files), 'new_files': sorted(new_files)}), encoding='utf-8')
     changed = []
     try:
+        journal = {'old_files': sorted(old_files), 'new_files': sorted(new_files)}
+        (backup / 'journal.json').write_text(json.dumps(journal), encoding='utf-8')
         for name in replacements:
             target = destination / name
             saved = backup / 'files' / name

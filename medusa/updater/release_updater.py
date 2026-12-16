@@ -46,20 +46,29 @@ class ReleaseUpdateManager(UpdateManager):
         """Identify this updater in logs and system information."""
         return 'Release Updater'
 
+    def _installed_value(self, key):
+        # Keep startup and status APIs usable while a manifest is being
+        # repaired. Update operations still require a valid manifest.
+        try:
+            return read_manifest(self.root / 'release.json')[key]
+        except (OSError, ValueError) as error:
+            log.warning('Cannot read installed release metadata: {0}', error)
+            return None
+
     @property
     def installed_channel(self):
         """Read the channel installed by the most recent successful update."""
-        return read_manifest(self.root / 'release.json')['channel']
+        return self._installed_value('channel')
 
     @property
     def current_version(self):
         """Return the installed package version, including for preview packages."""
-        return read_manifest(self.root / 'release.json')['application_version']
+        return self._installed_value('application_version')
 
     @property
     def current_commit_hash(self):
         """Return the source commit embedded in the installed package."""
-        return read_manifest(self.root / 'release.json')['commit']
+        return self._installed_value('commit')
 
     @property
     def newest_version(self):
@@ -163,8 +172,8 @@ class ReleaseUpdateManager(UpdateManager):
         if CheckVersion.runs_in_docker():
             return False
         try:
-            self.branch = release_channel(self.branch)
-            read_manifest(self.root / 'release.json')
+            installed = read_manifest(self.root / 'release.json')
+            self.branch = installed['channel'] if self.branch is None else release_channel(self.branch)
             if (self.root / '.git').exists() or list(self.root.glob('.medusa-update-*')):
                 raise ValueError('Git checkout or unfinished update found; inspect the installation before updating')
             return True
@@ -227,7 +236,7 @@ class ReleaseUpdateManager(UpdateManager):
                 if manifest['commit'] != verified_commit:
                     raise ValueError('Nightly package does not match its verified commit')
             current = read_manifest(self.root / 'release.json')
-            if self.branch == current['channel'] == 'stable' and Version(manifest['application_version']) <= Version(self.current_version):
+            if self.branch == current['channel'] == 'stable' and Version(manifest['application_version']) <= Version(current['application_version']):
                 raise ValueError('Refusing a release downgrade')
             if Version('.'.join(map(str, sys.version_info[:3]))) not in SpecifierSet(manifest['requires_python']):
                 raise ValueError('The new release requires Python {0}'.format(manifest['requires_python']))
@@ -250,14 +259,7 @@ class ReleaseUpdateManager(UpdateManager):
                 return False
             source, manifest = self.prepare()
             current = read_manifest(self.root / 'release.json')
-            protected = [app.CONFIG_FILE] if app.CONFIG_FILE else []
-            if app.DATA_DIR:
-                data = Path(app.DATA_DIR).resolve()
-                if data != self.root:
-                    protected.append(data)
-                else:
-                    protected.extend(data / name for name in (app.APPLICATION_DB, app.FAILED_DB, app.CACHE_DB, app.RECOMMENDED_DB))
-            install_package(source, self.root, current, manifest, protected=protected)
+            install_package(source, self.root, current, manifest, protected=self.protected_paths(self.root))
             app.CUR_COMMIT_HASH = manifest['commit']
             app.CUR_COMMIT_BRANCH = manifest['channel']
             app.BRANCH = manifest['channel']
