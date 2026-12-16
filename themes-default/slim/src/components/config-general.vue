@@ -620,7 +620,7 @@
                             </div>
 
                             <div class="modal-footer">
-                                <button type="button" class="btn-medusa btn-danger" data-dismiss="modal" @click="$modal.hide('query-upgrade-database'); checkoutBranchMessage = ''">No</button>
+                                <button type="button" class="btn-medusa btn-danger" data-dismiss="modal" @click="$modal.hide('query-upgrade-database'); cancelCheckout()">No</button>
                                 <button type="button" class="btn-medusa btn-success" data-dismiss="modal" @click="checkoutBranch(); $modal.hide('query-upgrade-database')">Yes</button>
                             </div>
                         </div>
@@ -720,6 +720,7 @@ export default {
             resetBranchSelected: null,
             saving: false,
             selectedBranch: '',
+            pendingCheckout: null,
             checkoutBranchMessage: ''
         };
     },
@@ -965,59 +966,63 @@ export default {
         async compareDBUpgrade() {
             const { client, checkoutBranch, selectedBranch } = this;
 
+            this.pendingCheckout = null;
+            this.checkoutBranchMessage = 'Checking database compatibility';
             try {
-                this.checkoutBranchMessage = 'Checking if the checkout requires a database upgrade / downgrade';
-                const result = await client.apiRoute.get('home/getDBcompare', {
+                const { data } = await client.apiRoute.get('home/getDBcompare', {
                     params: { branch: selectedBranch },
                     timeout: 1200000
                 });
-                if (result.data.status === 'success') {
-                    if (result.data.message === 'equal') {
-                        // Checkout Branch
-                        checkoutBranch();
-                    }
+                this.checkoutBranchMessage = '';
+                if (this.selectedBranch !== selectedBranch) {
+                    return;
+                }
+                if (data.status !== 'success') {
+                    this.$snotify.error('Unable to check database compatibility. Please try again.');
+                    return;
+                }
+                if (data.message === 'downgrade') {
+                    this.$snotify.error('Cannot switch because this would downgrade the database.');
+                    return;
+                }
 
-                    if (result.data.message === 'upgrade') {
-                        this.$modal.show('query-upgrade-database', { selectedBranch });
-                    }
-
-                    if (result.data.message === 'downgrade') {
-                        this.$snotify.error(
-                            'Can\'t switch branch as this will result in a database downgrade.',
-                            'Error'
-                        );
-                    }
-                } else {
-                    this.$snotify.error(
-                        'Error while trying to compare db versions for checkout',
-                        `Error: ${result.data.status}`
-                    );
+                this.pendingCheckout = { type: 'CHECKOUT_BRANCH', branch: selectedBranch };
+                if (data.preview) {
+                    this.pendingCheckout.preview = data.preview;
+                }
+                if (data.message === 'equal') {
+                    await checkoutBranch();
+                } else if (data.message === 'upgrade') {
+                    this.$modal.show('query-upgrade-database', { selectedBranch });
                 }
             } catch (error) {
-                console.log(error);
+                this.checkoutBranchMessage = '';
+                this.$snotify.error('Unable to check database compatibility. Please try again.');
             }
         },
-        /**
-         * Validate if we need a compareDb, or directly checkout.
-         *
-         * If whe're running a master or develop branch, we check for database changes.
-         * This to prepare the user, by showing a few modals.
-         * If the user is running another branch like, a feature branch. We asume the user knows what he's doing.
-         *
-         */
         validateCheckoutBranch() {
             const { compareDBUpgrade, selectedBranch } = this;
 
-            if (!selectedBranch) {
+            if (!selectedBranch || this.checkoutBranchMessage) {
                 return;
             }
             compareDBUpgrade();
         },
         async checkoutBranch() {
-            const { client, selectedBranch } = this;
+            const { client, selectedBranch, pendingCheckout } = this;
+            this.pendingCheckout = null;
+            if (!pendingCheckout || pendingCheckout.branch !== selectedBranch) {
+                this.$snotify.error('Selection changed. Please check again.');
+                return;
+            }
             this.checkoutBranchMessage = `Checking out branch ${selectedBranch}`;
-
-            await client.api.post('system/operation', { type: 'CHECKOUT_BRANCH', branch: selectedBranch }, { timeout: 1200000 });
+            try {
+                await client.api.post('system/operation', pendingCheckout, { timeout: 1200000 });
+            } catch (error) {
+                this.checkoutBranchMessage = '';
+                this.$snotify.error('Switch failed. Check the selected version again before retrying.');
+                return;
+            }
             this.checkoutBranchMessage = `Finished checking out branch ${selectedBranch}`;
 
             setTimeout(() => {
@@ -1026,6 +1031,7 @@ export default {
             this.$modal.show('query-restart');
         },
         cancelCheckout() {
+            this.pendingCheckout = null;
             this.checkoutBranchMessage = '';
         }
     }

@@ -15,7 +15,7 @@ from medusa.github_client import get_github_repo, get_latest_release
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSafeSession
 from medusa.updater.release_package import discard_tree, extract_tree, file_digest, install_files
-from medusa.updater.update_manager import UpdateManager
+from medusa.updater.update_manager import UpdateCheckError, UpdateManager
 
 from packaging.version import Version
 
@@ -66,8 +66,11 @@ class SourceUpdateManager(UpdateManager):
 
     @property
     def newest_version(self):
-        latest_release = get_latest_release(self.github_org, self.github_repo)
-        return latest_release.tag_name.lstrip('v')
+        try:
+            latest_release = get_latest_release(self.github_org, self.github_repo)
+            return latest_release.tag_name.lstrip('v')
+        except (GithubException, RequestException, AttributeError) as error:
+            raise UpdateCheckError('Unable to read the latest source version') from error
 
     @property
     def commits_behind(self):
@@ -77,30 +80,34 @@ class SourceUpdateManager(UpdateManager):
     def commits_ahead(self):
         return self._num_commits_ahead
 
-    def need_update(self):
+    def _newer_version(self):
+        """Check the release once for untracked archives and Docker images."""
+        try:
+            latest = Version(self.newest_version)
+            return str(latest) if latest > Version(self.current_version) else None
+        except ValueError as error:
+            raise UpdateCheckError('Invalid source release version') from error
+
+    def need_update(self, target=None):
+        self.branch = (app.CUR_COMMIT_BRANCH or app.BRANCH or 'master') if target is None else target
         self._cur_commit_hash = app.CUR_COMMIT_HASH
         try:
             self.check_for_update()
         except Exception as error:
-            log.warning(u"Unable to contact github, can't check for update: {0!r}", error)
-            return False
+            raise UpdateCheckError('Unable to check the source branch') from error
 
         if not self._newest_commit_hash:
-            return False
+            raise UpdateCheckError('No source commit found')
         if self.branch != self._find_installed_branch():
             return True
 
         # A version check cannot establish which commit an untracked archive
         # contains. Record a commit only after successfully installing it.
         if self.branch == 'master' and not self._cur_commit_hash:
-            try:
-                latest = Version(self.newest_version)
-                if latest <= Version(self.current_version):
-                    return False
-            except (GithubException, RequestException, ValueError) as error:
-                log.warning('Unable to check the latest source release: {0!r}', error)
+            latest = self._newer_version()
+            if not latest:
                 return False
-            self._set_update_text(str(latest))
+            self._set_update_text(latest)
             return True
 
         if self._num_commits_behind > 0 or self._num_commits_ahead > 0:

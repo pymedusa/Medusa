@@ -89,6 +89,7 @@ from medusa.show.show import Show
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
 from medusa.tv.series import commit_episode_changes
+from medusa.updater.update_manager import UpdateCheckError
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -1442,22 +1443,25 @@ class CMD_CheckVersion(ApiCall):
 
     def run(self):
         check_version = CheckVersion()
-        needs_update = check_version.check_for_new_version()
+        try:
+            needs_update = check_version.check_for_new_version()
 
-        data = {
-            'current_version': {
-                'branch': check_version.get_branch(),
-                'commit': check_version.updater.current_commit_hash,
-                'version': check_version.updater.current_version,
-            },
-            'latest_version': {
-                'branch': check_version.get_branch(),
-                'commit': check_version.updater.newest_commit_hash,
-                'version': check_version.updater.newest_version,
-            },
-            'commits_offset': check_version.updater.commits_behind,
-            'needs_update': needs_update,
-        }
+            data = {
+                'current_version': {
+                    'branch': check_version.get_branch(),
+                    'commit': check_version.updater.current_commit_hash,
+                    'version': check_version.updater.current_version,
+                },
+                'latest_version': {
+                    'branch': check_version.get_branch(),
+                    'commit': check_version.updater.newest_commit_hash,
+                    'version': check_version.updater.newest_version,
+                },
+                'commits_offset': check_version.updater.commits_behind,
+                'needs_update': needs_update,
+            }
+        except UpdateCheckError:
+            return _responds(RESULT_FAILURE, msg='Unable to check for updates. Please try again.')
 
         return _responds(RESULT_SUCCESS, data)
 

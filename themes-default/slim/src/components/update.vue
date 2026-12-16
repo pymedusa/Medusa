@@ -13,6 +13,7 @@
                 Checking if medusa needs an update
                 <state-switch :theme="layout.themeName" :state="needUpdateStatus" />
             </div>
+            <p v-if="checkMessage">{{checkMessage}}</p>
             <div v-if="needUpdateStatus === 'yes'" id="starting_update">
                 Waiting for Medusa to back up and update:
                 <state-switch :theme="layout.themeName" :state="updateStatus" />
@@ -43,6 +44,7 @@ export default {
         return {
             startUpdate: false,
             updateStatus: 'loading',
+            checkMessage: '',
             needUpdateStatus: 'loading'
         };
     },
@@ -66,6 +68,9 @@ export default {
                 this.needUpdateStatus = 'yes';
             } catch (error) {
                 this.needUpdateStatus = 'no';
+                const { response } = error;
+                this.checkMessage = response && response.status === 400 && response.data && response.data.error === 'Update not needed' ?
+                    'Update not needed.' : 'Unable to check for updates. Please try again.';
             }
 
             if (this.needUpdateStatus === 'yes') {

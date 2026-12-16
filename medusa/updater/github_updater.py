@@ -12,7 +12,7 @@ from pathlib import Path
 
 from medusa import app, notifiers
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.updater.update_manager import UpdateManager
+from medusa.updater.update_manager import UpdateCheckError, UpdateManager
 
 from six import text_type
 
@@ -247,17 +247,14 @@ class GitUpdateManager(UpdateManager):
         self._num_commits_behind = self._num_commits_ahead = 0
         self._newest_commit_hash = None
         if not self.update_commit_hash() or not self.update_newest_commit_hash():
-            return False
+            raise UpdateCheckError('Unable to resolve Git update commits')
 
         # get number of commits behind and ahead (option --count not supported git < 1.7.2)
         output, _, exit_status = self._run_git(self._git_path, ['rev-list', '--left-right', self._newest_commit_hash + '...HEAD'])
-        if exit_status == 0 and output:
-            try:
-                self._num_commits_behind = int(output.count('<'))
-                self._num_commits_ahead = int(output.count('>'))
-            except Exception:
-                log.debug(u"git didn't return numbers for behind and ahead, not using it")
-                return False
+        if exit_status:
+            raise UpdateCheckError('Unable to compare Git commits')
+        self._num_commits_behind = output.count('<')
+        self._num_commits_ahead = output.count('>')
 
         log.debug(u'cur_commit = {0}, newest_commit = {1}, num_commits_behind = {2}, num_commits_ahead = {3}',
                   self._cur_commit_hash, self._newest_commit_hash, self._num_commits_behind, self._num_commits_ahead)
@@ -274,19 +271,18 @@ class GitUpdateManager(UpdateManager):
         if self._run_git(self._git_path, ['check-ref-format', 'refs/heads/' + branch])[2]:
             return False
         self.branch = branch
-        return self.update_commit_hash() and self.update_newest_commit_hash()
+        if not self.update_commit_hash() or not self.update_newest_commit_hash():
+            raise UpdateCheckError('Unable to resolve the requested Git branch')
+        return True
 
-    def need_update(self):
+    def need_update(self, target=None):
+        if target is not None:
+            return self.prepare_checkout(target)
         self._switch_from = None
         self.branch = self._find_installed_branch()
         if not self.branch:
-            return False
-
-        try:
-            self.check_for_update()
-        except Exception as e:
-            log.warning(u"Unable to contact github, can't check for update: {0!r}", e)
-            return False
+            raise UpdateCheckError('Unable to determine the current Git branch')
+        self.check_for_update()
 
         if self._num_commits_behind > 0 or self._num_commits_ahead > 0:
             self._set_update_text()

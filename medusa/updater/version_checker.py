@@ -19,6 +19,7 @@ from medusa.updater.docker_updater import DockerUpdateManager
 from medusa.updater.github_updater import GitUpdateManager
 from medusa.updater.release_updater import ReleaseUpdateManager
 from medusa.updater.source_updater import SourceUpdateManager
+from medusa.updater.update_manager import UpdateCheckError
 
 
 log = BraceAdapter(logging.getLogger(__name__))
@@ -53,26 +54,33 @@ class CheckVersion(object):
             # set current branch version
             app.BRANCH = self.get_branch()
 
-            if self.check_for_new_version(force):
-                if app.AUTO_UPDATE:
-                    log.info(u'New update found, starting auto-updater ...')
-                    ui.notifications.message('New update found, starting auto-updater')
-                    if self.update(automatic=True):
-                        log.info(u'Update was successful!')
-                        ui.notifications.message('Update was successful')
-                        app.events.put(app.events.SystemEvent.RESTART)
-                    else:
-                        log.info(u'Update failed!')
-                        ui.notifications.message('Update failed!')
+            try:
+                available = self.check_for_new_version(force)
+            except UpdateCheckError as error:
+                log.warning('Update check failed: {0}', error)
+                available = False
+            if available and app.AUTO_UPDATE:
+                log.info(u'New update found, starting auto-updater ...')
+                ui.notifications.message('New update found, starting auto-updater')
+                if self.update(automatic=True):
+                    log.info(u'Update was successful!')
+                    ui.notifications.message('Update was successful')
+                    app.events.put(app.events.SystemEvent.RESTART)
+                else:
+                    log.info(u'Update failed!')
+                    ui.notifications.message('Update failed!')
 
             self.check_for_new_news(force)
 
         self.amActive = False
 
-    def run_backup_if_safe(self):
-        if self.runs_in_docker():
+    def run_backup_if_safe(self, preview=None):
+        if self.runs_in_docker() or self.safe_to_update() is not True:
             return False
-        return self.safe_to_update() is True and self._runbackup() is True
+        if preview is not None and preview != self.updater.preview_identity:
+            log.warning('The selected release has changed. Check the channel again before switching.')
+            return False
+        return self._runbackup() is True
 
     def _runbackup(self):
         # Do a system backup before update
@@ -213,6 +221,21 @@ class CheckVersion(object):
             raise ValueError('Missing or inconsistent database version limits')
         return bounds['MIN'], bounds['MAX']
 
+    def preview_update(self, branch=None):
+        """Return compatibility and the verified package identity, then discard the preview files."""
+        try:
+            status = self.getDBcompare(branch=branch)
+            if status not in ('upgrade', 'equal', 'downgrade'):
+                log.warning('Unable to compare database versions for checkout: {0}', status)
+                return {'status': 'error', 'message': 'General exception'}
+            result = {'status': 'success', 'message': status}
+            if branch is not None and isinstance(self.updater, ReleaseUpdateManager):
+                result['preview'] = self.updater.preview_identity
+            return result
+        finally:
+            if isinstance(self.updater, ReleaseUpdateManager):
+                self.updater.close()
+
     def getDBcompare(self, branch=None):
         """
         Compare the current DB version with the new branch version.
@@ -286,9 +309,8 @@ class CheckVersion(object):
         if not app.AUTO_UPDATE:
             log.info(u'Checking for updates using {0}', self.updater)
 
+        app.NEWEST_VERSION_STRING = None
         if not self.need_update():
-            app.NEWEST_VERSION_STRING = None
-
             if force:
                 ui.notifications.message('No update needed')
                 log.info(u'No update needed')
@@ -337,39 +359,32 @@ class CheckVersion(object):
         return news
 
     def need_update(self, branch=None):
-        if branch is not None and isinstance(self.updater, GitUpdateManager):
-            return self.updater.prepare_checkout(branch)
-        if branch is not None and self.updater:
-            self.updater.branch = branch
-        elif isinstance(self.updater, SourceUpdateManager):
-            self.updater.branch = self.get_branch()
-        if isinstance(self.updater, ReleaseUpdateManager):
-            # A separate API request may have switched channels since startup.
-            return self.updater.need_update(follow_installed=branch is None)
         if self.updater:
-            return self.updater.need_update()
+            return self.updater.need_update(target=branch)
+        return False
 
-    def update(self, branch=None, automatic=False):
+    def update(self, branch=None, automatic=False, preview=None):
         if self.runs_in_docker() or not self.updater:
             return False
         if not _UPDATE_LOCK.acquire(blocking=False):
             log.warning('An update is already in progress')
             return False
         try:
-            # Package updates follow their installed channel unless the user
-            # explicitly requests a switch. Saved Git settings may be stale.
-            if branch is None and app.BRANCH and not isinstance(self.updater, ReleaseUpdateManager):
-                self.updater.branch = app.BRANCH
-
-            # check for updates
             if self.need_update(branch) and self.updater.can_update():
                 if automatic and isinstance(self.updater, GitUpdateManager) and not self.updater.safe_for_auto_update():
                     log.warning('Skipping automatic Git update because the checkout is not clean or has local commits')
                     return False
-                if self.run_backup_if_safe():
+                switching = branch is not None and isinstance(self.updater, ReleaseUpdateManager)
+                if switching and not isinstance(preview, dict):
+                    log.warning('A verified release preview is required to switch channels')
+                    return False
+                if self.run_backup_if_safe(preview if switching else None):
                     if isinstance(self.updater, GitUpdateManager):
                         return self.updater.update(automatic=automatic)
                     return self.updater.update()
+        except UpdateCheckError as error:
+            log.warning('Update check failed: {0}', error)
+            return False
         finally:
             if isinstance(self.updater, ReleaseUpdateManager):
                 self.updater.close()

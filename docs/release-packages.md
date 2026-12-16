@@ -195,6 +195,18 @@ updates. Medusa identifies package installations by `release.json`.
    abort the update instead of overwriting unrelated data.
 5. Prompts for restart after a manual update, or restarts after an automatic one.
 
+When switching package channels, the web UI previews database compatibility
+before asking you to approve a migration. The preview download is discarded.
+The installation request downloads and verifies the package again and checks
+its channel, tag, commit and SHA-256 against the preview before backup. If the
+release changed, select the channel again to review the new version.
+
+API clients switching package channels must include the `preview` object from
+`home/getDBcompare?branch=<channel>` in the `CHECKOUT_BRANCH` request. Git
+and source branch switches keep their existing request format. A failed
+`CHECKFORUPDATE` or `NEED_UPDATE` lookup returns HTTP 503 so clients can
+distinguish it from a successful check that found no update.
+
 Only one update can run at a time. An incomplete rollback retains its recovery
 files under `.medusa-update-*` and blocks further updates until recovery. A
 process or power interruption during replacement also requires inspecting that

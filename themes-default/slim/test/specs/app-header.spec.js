@@ -63,3 +63,19 @@ describe('AppHeader.test.js', () => {
         });
     });
 });
+
+describe('Checking for updates', () => {
+    it.each([
+        [{ response: { status: 400, data: { error: 'Version already up to date' } } }, true],
+        [{ response: { status: 503 } }, false],
+        [new Error('Offline'), false]
+    ])('distinguishes a confirmed current version from failed requests', async (error, current) => {
+        const post = jest.fn().mockRejectedValue(error);
+        const $snotify = { info: jest.fn(), error: jest.fn() };
+        const confirmDialog = jest.fn();
+        await AppHeader.methods.checkForupdates.call({ client: { api: { post } }, $snotify, confirmDialog });
+        expect($snotify.info).toHaveBeenCalledTimes(current ? 2 : 1);
+        expect($snotify.error).toHaveBeenCalledTimes(current ? 0 : 1);
+        expect(confirmDialog).not.toHaveBeenCalled();
+    });
+});

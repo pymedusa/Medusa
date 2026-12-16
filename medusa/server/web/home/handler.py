@@ -50,6 +50,7 @@ from medusa.server.web.core import (
 from medusa.show.show import Show
 from medusa.tv.cache import Cache
 from medusa.tv.series import Series, SeriesIdentifier
+from medusa.updater.update_manager import UpdateCheckError
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -535,7 +536,10 @@ class Home(WebRoot):
 
         # The scheduler may already be installing the version it checked.
         checker = CheckVersion()
-        checker.check_for_new_version(force=True)
+        try:
+            checker.check_for_new_version(force=True)
+        except UpdateCheckError:
+            ui.notifications.error('Unable to check for updates. Please try again.')
         checker.check_for_new_news(force=True)
 
         return self.redirect('/{page}/'.format(page=app.DEFAULT_PAGE))
@@ -559,38 +563,7 @@ class Home(WebRoot):
 
     @staticmethod
     def getDBcompare(branch=None):
-        checkversion = CheckVersion()  # @TODO: replace with settings var
-        try:
-            db_status = checkversion.getDBcompare(branch=branch)
-        finally:
-            close = getattr(checkversion.updater, 'close', None)
-            if close:
-                close()
-
-        if db_status == 'upgrade':
-            logger.log(u'Checkout branch has a new DB version - Upgrade', logger.DEBUG)
-            return json.dumps({
-                'status': 'success',
-                'message': 'upgrade',
-            })
-        elif db_status == 'equal':
-            logger.log(u'Checkout branch has the same DB version - Equal', logger.DEBUG)
-            return json.dumps({
-                'status': 'success',
-                'message': 'equal',
-            })
-        elif db_status == 'downgrade':
-            logger.log(u'Checkout branch has an old DB version - Downgrade', logger.DEBUG)
-            return json.dumps({
-                'status': 'success',
-                'message': 'downgrade',
-            })
-        else:
-            logger.log(u"Checkout branch couldn't compare DB version.", logger.WARNING)
-            return json.dumps({
-                'status': 'error',
-                'message': 'General exception',
-            })
+        return json.dumps(CheckVersion().preview_update(branch))
 
     def getSeasonSceneExceptions(self, showslug=None):
         """Get show name scene exceptions per season

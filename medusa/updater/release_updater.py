@@ -14,7 +14,7 @@ from urllib.parse import quote
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.updater.release_package import discard_tree, extract_package, install_package, read_manifest, release_channel
-from medusa.updater.update_manager import UpdateManager
+from medusa.updater.update_manager import UpdateCheckError, UpdateManager
 
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
@@ -125,14 +125,14 @@ class ReleaseUpdateManager(UpdateManager):
             return digest[7:]
         return None
 
-    def need_update(self, follow_installed=False):
+    def need_update(self, target=None):
         """Check the selected stable/nightly channel, also allowing channel switches."""
         self.close()
         self.release = None
         self.archive_digest = None
         try:
             installed = read_manifest(self.root / 'release.json')
-            channel = self.branch = installed['channel'] if follow_installed else release_channel(self.branch)
+            channel = self.branch = installed['channel'] if target is None else release_channel(target)
             headers = {'Authorization': 'Bearer ' + app.GIT_TOKEN} if app.GIT_TOKEN else {}
             endpoint = 'releases/latest' if channel == 'stable' else 'releases?per_page=100'
             with self.session.get('https://api.github.com/repos/{0}/{1}'.format(REPOSITORY, endpoint), timeout=30, headers=headers) as response:
@@ -140,10 +140,10 @@ class ReleaseUpdateManager(UpdateManager):
                 result = response.json()
             candidates = [result] if channel == 'stable' else result
             if not isinstance(candidates, list):
-                return False
+                raise UpdateCheckError('Invalid release discovery response')
             candidates = [(release, digest) for release in candidates if (digest := self._release_digest(release))]
             if not candidates:
-                return False
+                raise UpdateCheckError('No verifiable release found for the selected channel')
             # Nightly tags end in a validated UTC YYYYMMDD. An older release
             # may be the newest usable candidate when a digest is missing.
             release, digest = max(candidates, key=lambda candidate: candidate[0]['tag_name'][-8:])
@@ -157,13 +157,13 @@ class ReleaseUpdateManager(UpdateManager):
                         return False
             self.release = release
             self.archive_digest = digest
-            app.NEWEST_VERSION_STRING = (
-                'Medusa {0} is available &mdash; <a href="{1}">Update Now</a>'
-            ).format(tag, self.get_update_url())
+            if target is None:
+                app.NEWEST_VERSION_STRING = (
+                    'Medusa {0} is available &mdash; <a href="{1}">Update Now</a>'
+                ).format(tag, self.get_update_url())
             return True
         except (requests.RequestException, ValueError, KeyError, OSError) as error:
-            log.warning('Unable to check GitHub releases: {0}', error)
-            return False
+            raise UpdateCheckError('Unable to check GitHub releases') from error
 
     def can_update(self):
         """Refuse containers and unsafe installations."""
@@ -245,6 +245,13 @@ class ReleaseUpdateManager(UpdateManager):
             self.close()
             raise
 
+    @property
+    def preview_identity(self):
+        """Identify the verified package without retaining staging files across requests."""
+        manifest = self.prepared[1]
+        return dict(channel=manifest['channel'], tag=manifest['version'],
+                    commit=manifest['commit'], sha256=self.archive_digest)
+
     def database_range(self):
         """Read database compatibility from the verified release metadata."""
         manifest = self.prepare()[1]
@@ -265,7 +272,7 @@ class ReleaseUpdateManager(UpdateManager):
             app.BRANCH = manifest['channel']
             log.info('Installed Medusa {0}; restart to use the new version', manifest['version'])
             return True
-        except (ValueError, KeyError, OSError, tarfile.TarError, requests.RequestException) as error:
+        except (UpdateCheckError, ValueError, KeyError, OSError, tarfile.TarError, requests.RequestException) as error:
             log.exception('Release update failed: {0}', error)
             return False
         finally:

@@ -13,12 +13,15 @@ from unittest.mock import Mock
 from zipfile import ZipFile
 
 from medusa import app, db, helpers, notifiers, ui
-from medusa.server.api.v1.core import CMD_Update
+from medusa.server.api.v1.core import CMD_CheckVersion, CMD_Update
 from medusa.server.api.v2.system import SystemHandler
 from medusa.server.web.home.handler import Home
+from medusa.updater.update_manager import UpdateCheckError
 from medusa.updater.version_checker import CheckVersion
 
 import pytest
+
+from requests import Timeout
 
 
 API = 'https://api.github.com:443/repos/pymedusa/Medusa'
@@ -78,6 +81,7 @@ def assert_preserved(root, backup=True):
 def operation(kind, **params):
     handler = SystemHandler.__new__(SystemHandler)
     handler.request = SimpleNamespace(body=json.dumps(dict(type=kind, **params)).encode())
+    handler.api_response = lambda status, error: (status, error)
     handler._bad_request = lambda message: message
     handler._created = lambda: 'created'
     return handler.post('operation')
@@ -342,7 +346,8 @@ def test_worktree_discovery_preserves_shared_git_config(install, monkeypatch):
     app.PROG_DIR = str(linked)
     checker = CheckVersion()
     assert checker.list_remote_branches() == ['master']
-    assert not checker.need_update()
+    with pytest.raises(UpdateCheckError):
+        checker.need_update()
     assert git(install, 'config', '--local', '--list') == before
 
 
@@ -434,7 +439,8 @@ def test_source_unknown_commit_survives_failed_release_check(install, requests_m
     app.CUR_COMMIT_HASH = ''
     _, download = source_release(requests_mock, 'master')
     requests_mock.get(API + '/releases/latest', status_code=404, json={'message': 'Not Found'})
-    assert not CheckVersion().need_update()
+    with pytest.raises(UpdateCheckError):
+        CheckVersion().need_update()
     assert not app.CUR_COMMIT_HASH
     assert not download.called
     requests_mock.get(API + '/releases/latest', json={'tag_name': 'v99.0.0'})
@@ -892,3 +898,45 @@ def test_git_branch_switch_reconciles_failed_post_checkout_hook(install, monkeyp
     assert (install / 'start.py').read_text().strip() == ('edited' if dirty else 'develop')
     assert operation('CHECKOUT_BRANCH', branch='develop') == 'Already on branch'
     assert_preserved(install)
+
+
+@pytest.mark.parametrize('kind', ['CHECKFORUPDATE', 'NEED_UPDATE'])
+def test_check_timeout_then_current_then_available(install, requests_mock, kind):
+    requests_mock.get('https://api.github.com:443/orgs/pymedusa', exc=Timeout('offline'))
+    app.NEWEST_VERSION_STRING = 'stale update'
+    assert operation(kind) == (503, 'Unable to check for updates. Please try again.')
+    ui.notifications.message.assert_not_called()
+    source_release(requests_mock, 'master')
+    requests_mock.get(API + '/compare/master...' + OLD,
+                      json={'base_commit': {'sha': OLD}, 'ahead_by': 0, 'behind_by': 0})
+    assert operation(kind) == ('Version already up to date' if kind == 'CHECKFORUPDATE' else 'Update not needed')
+    source_release(requests_mock, 'master')
+    assert operation(kind) == 'created'
+    assert_preserved(install, backup=False)
+
+
+def test_failed_check_does_not_trigger_scheduled_update_or_v1_success(install, monkeypatch, requests_mock):
+    requests_mock.get('https://api.github.com:443/orgs/pymedusa', exc=Timeout('offline'))
+    monkeypatch.setattr(helpers, 'get_broken_providers', lambda: None)
+    monkeypatch.setattr(app, 'events', Mock())
+    app.AUTO_UPDATE = True
+    checker = CheckVersion()
+    monkeypatch.setattr(checker, 'check_for_new_news', Mock())
+    checker.run(force=True)
+    assert not checker.amActive
+    app.events.put.assert_not_called()
+    ui.notifications.message.assert_not_called()
+    assert CMD_CheckVersion([], {}).run()['result'] == 'failure'
+    assert_preserved(install, backup=False)
+
+
+def test_docker_check_failure_and_retry(install, requests_mock):
+    app.RUNS_IN_DOCKER = True
+    requests_mock.get('https://api.github.com:443/orgs/pymedusa', exc=Timeout('offline'))
+    assert operation('CHECKFORUPDATE') == (503, 'Unable to check for updates. Please try again.')
+    source_release(requests_mock, 'master')
+    latest = requests_mock.get(API + '/releases/latest', json={'tag_name': 'v99.0.0'})
+    assert operation('CHECKFORUPDATE') == 'created'
+    assert latest.call_count == 1
+    assert 'Pull the latest Docker image' in app.NEWEST_VERSION_STRING
+    assert_preserved(install, backup=False)

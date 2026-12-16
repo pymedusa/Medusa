@@ -10,12 +10,16 @@ describe('Manual updates', () => {
         expect(state.updateStatus).toBe('yes');
     });
 
-    it('stops when no update is available', async () => {
-        const post = jest.fn().mockRejectedValue(new Error('No update'));
+    it.each([
+        [{ response: { status: 400, data: { error: 'Update not needed' } } }, 'Update not needed.'],
+        [new Error('Timeout'), 'Unable to check for updates. Please try again.']
+    ])('stops and explains why an update cannot proceed', async (error, message) => {
+        const post = jest.fn().mockRejectedValue(error);
         const state = { ...Update.data(), client: { api: { post } } };
         await Update.methods.performUpdate.call(state);
 
         expect(post).toHaveBeenCalledTimes(1);
         expect(state.needUpdateStatus).toBe('no');
+        expect(state.checkMessage).toBe(message);
     });
 });

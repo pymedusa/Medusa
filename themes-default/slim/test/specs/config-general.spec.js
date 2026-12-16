@@ -80,3 +80,41 @@ describe('ConfigGeneral.test.js', () => {
         expect(wrapper.element).toMatchSnapshot();
     });
 });
+
+describe('Channel preview', () => {
+    it('prevents overlapping previews and discards a result after the selection changes', async () => {
+        const get = jest.fn().mockResolvedValue({ data: { status: 'success', message: 'equal' } });
+        const state = { selectedBranch: 'nightly', client: { apiRoute: { get } }, checkoutBranch: jest.fn() };
+        state.compareDBUpgrade = ConfigGeneral.methods.compareDBUpgrade.bind(state);
+        const first = state.compareDBUpgrade();
+        ConfigGeneral.methods.validateCheckoutBranch.call(state);
+        state.selectedBranch = 'stable';
+        await first;
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(state.checkoutBranch).not.toHaveBeenCalled();
+        expect(state.pendingCheckout).toBeNull();
+    });
+
+    it.each(['upgrade', 'equal'])('sends the verified preview for %s and handles stale releases', async message => {
+        const preview = { channel: 'nightly', tag: 'v1.0.0-nightly.20261201', commit: 'a'.repeat(40), sha256: 'b'.repeat(64) };
+        const get = jest.fn().mockResolvedValue({ data: { status: 'success', message, preview } });
+        const post = jest.fn().mockRejectedValue(new Error('Release changed'));
+        const state = {
+            selectedBranch: 'nightly',
+            client: { apiRoute: { get }, api: { post } },
+            $modal: { show: jest.fn() },
+            $snotify: { error: jest.fn() }
+        };
+        state.checkoutBranch = ConfigGeneral.methods.checkoutBranch.bind(state);
+        await ConfigGeneral.methods.compareDBUpgrade.call(state);
+        expect(post).toHaveBeenCalledTimes(message === 'upgrade' ? 0 : 1);
+        expect(state.$modal.show.mock.calls).toEqual(message === 'upgrade' ? [['query-upgrade-database', { selectedBranch: 'nightly' }]] : []);
+        if (message === 'upgrade') {
+            await state.checkoutBranch();
+        }
+        expect(post).toHaveBeenCalledWith('system/operation', { type: 'CHECKOUT_BRANCH', branch: 'nightly', preview }, { timeout: 1200000 });
+        expect(state.$modal.show).not.toHaveBeenCalledWith('query-restart');
+        expect(state.$snotify.error).toHaveBeenCalled();
+        expect(state.checkoutBranchMessage).toBe('');
+    });
+});

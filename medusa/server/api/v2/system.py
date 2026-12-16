@@ -12,6 +12,7 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
+from medusa.updater.update_manager import UpdateCheckError
 from medusa.updater.version_checker import CheckVersion
 
 from tornado.escape import json_decode
@@ -56,7 +57,7 @@ class SystemHandler(BaseRequestHandler):
             if CheckVersion().get_branch() != data['branch']:
                 ui.notifications.message('Checking out branch: ', data['branch'])
 
-                if self._update(data['branch']):
+                if self._update(data['branch'], preview=data.get('preview')):
                     return self._created()
                 else:
                     return self._bad_request('Update failed')
@@ -64,11 +65,16 @@ class SystemHandler(BaseRequestHandler):
                 ui.notifications.message('Already on branch: ', data['branch'])
                 return self._bad_request('Already on branch')
 
-        if data['type'] == 'NEED_UPDATE':
-            if self._need_update():
-                return self._created()
-            else:
-                return self._bad_request('Update not needed')
+        if data['type'] in ('NEED_UPDATE', 'CHECKFORUPDATE'):
+            try:
+                if data['type'] == 'NEED_UPDATE':
+                    return self._created() if self._need_update() else self._bad_request('Update not needed')
+                if CheckVersion().check_for_new_version(force=True) or app.NEWEST_VERSION_STRING:
+                    return self._created()
+                return self._bad_request('Version already up to date')
+            except UpdateCheckError as error:
+                log.warning('Update check failed: {0}', error)
+                return self.api_response(503, error='Unable to check for updates. Please try again.')
 
         if data['type'] == 'UPDATE':
             if self._update():
@@ -81,13 +87,6 @@ class SystemHandler(BaseRequestHandler):
                 return self._created()
             else:
                 return self._bad_request('Backup failed')
-
-        if data['type'] == 'CHECKFORUPDATE':
-            check_version = CheckVersion()
-            if check_version.check_for_new_version(force=True) or app.NEWEST_VERSION_STRING:
-                return self._created()
-            else:
-                return self._bad_request('Version already up to date')
 
         if data['type'] == 'FORCEADH':
             if app.download_handler_scheduler.forceRun():
@@ -126,9 +125,9 @@ class SystemHandler(BaseRequestHandler):
                 branch=' for branch {0}'.format(branch) if branch else ''
             ), 'Check logs for more information.')
 
-    def _update(self, branch=None):
+    def _update(self, branch=None, preview=None):
         checkversion = CheckVersion()
-        if checkversion.update(branch=branch):
+        if checkversion.update(branch=branch, preview=preview):
             return True
         else:
             ui.notifications.message('Update failed{branch}'.format(

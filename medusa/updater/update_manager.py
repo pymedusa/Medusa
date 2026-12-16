@@ -2,21 +2,14 @@
 
 from __future__ import unicode_literals
 
-import logging
 from pathlib import Path
 
-from github import GithubException
-
 from medusa import app
-from medusa.logger.adapters.style import BraceAdapter
-
-from packaging.version import Version
-
-from requests.exceptions import RequestException
+from medusa.helper.exceptions import ApplicationException
 
 
-log = BraceAdapter(logging.getLogger(__name__))
-log.logger.addHandler(logging.NullHandler())
+class UpdateCheckError(ApplicationException):
+    """The update source could not establish whether an update is available."""
 
 
 class UpdateManager(object):
@@ -53,12 +46,6 @@ class UpdateManager(object):
         """Get the newest verion of the app."""
         raise NotImplementedError
 
-    def is_latest_version(self):
-        """Compare the current installed version with the remote version."""
-        try:
-            if Version(self.newest_version) > Version(self.current_version):
-                return False
-        except (GithubException, RequestException) as error:
-            log.warning("Unable to contact GitHub, can't get latest version: {0!r}", error)
-
-        return True
+    def need_update(self, target=None):
+        """Check the installed or requested target. Raise UpdateCheckError if discovery fails."""
+        raise NotImplementedError
