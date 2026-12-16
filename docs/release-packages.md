@@ -227,6 +227,9 @@ Scheduled Git updates only fast-forward a clean checkout. They skip tracked edit
 and local commits, even when Git reset is enabled, and leave untracked files in
 place. Save local changes before running a manual Git update. Manual updates can
 still clean source folders and reset the checkout when configured to do so.
+If a source folder contains configured data, configuration, backups, logs or
+cache files, manual updates also use fast-forward only. A conflict stops the
+update so you can move the affected files before retrying.
 
 ## Recovery
 

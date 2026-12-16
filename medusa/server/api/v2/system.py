@@ -53,7 +53,7 @@ class SystemHandler(BaseRequestHandler):
             return self._created()
 
         if data['type'] == 'CHECKOUT_BRANCH' and data['branch']:
-            if app.BRANCH != data['branch']:
+            if CheckVersion().get_branch() != data['branch']:
                 ui.notifications.message('Checking out branch: ', data['branch'])
 
                 if self._update(data['branch']):
@@ -119,9 +119,7 @@ class SystemHandler(BaseRequestHandler):
     def _need_update(self, branch=None):
         """Check if we need an update."""
         checkversion = CheckVersion()
-        if branch:
-            checkversion.updater.branch = branch
-        if checkversion.updater.need_update() and checkversion.updater.can_update():
+        if checkversion.need_update(branch=branch) and checkversion.updater.can_update():
             return True
         else:
             ui.notifications.message('No updated needed{branch}'.format(

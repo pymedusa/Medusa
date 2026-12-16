@@ -501,3 +501,113 @@ def test_backup_retention_across_repeated_hour(install, monkeypatch):
         for previous in expected:
             with ZipFile(directory / ('backup-' + previous + '.zip')) as archive:
                 assert archive.read('config.ini') == previous.encode()
+
+
+@pytest.mark.parametrize('folder', ['medusa', 'lib', 'gui'])
+def test_manual_reset_preserves_nested_data_and_backup(install, monkeypatch, requests_mock, folder):
+    target = git_install(install, 'master', monkeypatch)
+    database_version(requests_mock, target)
+    data = install / folder / 'user data'
+    data.mkdir(parents=True)
+    for name in ('config.ini', 'main.db'):
+        shutil.copyfile(install / name, data / name)
+    monkeypatch.setattr(db.DBConnection, 'path', property(lambda self: str(data / 'main.db')))
+    app.DATA_DIR = str(data)
+    app.CONFIG_FILE = str(data / 'config.ini')
+    app.GIT_RESET = True
+    (data / '.hidden').write_bytes(b'keep')
+    assert operation('UPDATE') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert (data / '.hidden').read_bytes() == b'keep'
+    assert_preserved(data)
+
+
+def test_manual_reset_refuses_config_collision_then_retries(install, monkeypatch, requests_mock):
+    git_install(install, 'master', monkeypatch)
+    original = git(install, 'rev-parse', 'HEAD')
+    remote = install.parent / 'remote'
+    for root in (install, remote):
+        (root / 'medusa').mkdir()
+    config = install / 'medusa/settings.ini'
+    config.write_bytes(b'private')
+    app.CONFIG_FILE = str(config)
+    app.GIT_RESET = True
+    (remote / 'medusa/settings.ini').write_bytes(b'upstream')
+    git(remote, 'add', 'medusa/settings.ini')
+    git(remote, 'commit', '-qm', 'collision')
+    database_version(requests_mock, git(remote, 'rev-parse', 'HEAD'))
+    assert operation('UPDATE') == 'Update failed'
+    assert git(install, 'rev-parse', 'HEAD') == original
+    assert config.read_bytes() == b'private'
+    git(remote, 'rm', '-q', 'medusa/settings.ini')
+    git(remote, 'commit', '-qm', 'remove collision')
+    target = git(remote, 'rev-parse', 'HEAD')
+    database_version(requests_mock, target)
+    assert operation('UPDATE') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert config.read_bytes() == b'private'
+
+
+@pytest.mark.parametrize('available', [False, True])
+def test_source_preflight_follows_installed_branch(install, requests_mock, available):
+    app.BRANCH = 'master'
+    app.CUR_COMMIT_BRANCH = 'develop'
+    check, download = source_release(requests_mock, 'develop')
+    stale = requests_mock.get(API + '/commits?sha=master', json=[] if available else [{'sha': NEW}])
+    if not available:
+        requests_mock.get(API + '/compare/develop...' + OLD,
+                          json={'base_commit': {'sha': OLD}, 'behind_by': 0, 'ahead_by': 0})
+    assert operation('NEED_UPDATE') == ('created' if available else 'Update not needed')
+    assert not stale.called and not download.called and not check.called
+    assert_preserved(install, backup=False)
+    assert operation('UPDATE') == ('created' if available else 'Update failed')
+    assert (install / 'start.py').read_bytes() == (b'updated' if available else b'original')
+    assert app.CUR_COMMIT_BRANCH == 'develop'
+    assert_preserved(install, backup=available)
+
+
+def test_source_checkout_can_select_stale_saved_branch(install, requests_mock):
+    app.BRANCH = 'master'
+    app.CUR_COMMIT_BRANCH = 'develop'
+    source_release(requests_mock, 'master')
+    assert operation('CHECKOUT_BRANCH', branch='master') == 'created'
+    assert app.CUR_COMMIT_BRANCH == 'master'
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert_preserved(install)
+
+
+@pytest.mark.parametrize('nested_link', [True, False])
+def test_manual_reset_preserves_config_symlink_and_target(install, monkeypatch, requests_mock, nested_link):
+    target = git_install(install, 'master', monkeypatch)
+    database_version(requests_mock, target)
+    (install / 'medusa').mkdir()
+    link, config = install / 'medusa/custom.ini', install / 'custom.ini'
+    if not nested_link:
+        link, config = config, link
+    config.write_bytes(b'private')
+    try:
+        link.symlink_to(config)
+    except OSError:
+        pytest.skip('Creating symlinks is not permitted on this platform')
+    app.CONFIG_FILE = str(link)
+    app.GIT_RESET = True
+    assert operation('UPDATE') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert link.is_symlink()
+    assert link.read_bytes() == b'private'
+
+
+def test_manual_reset_still_cleans_ordinary_source_folder(install, monkeypatch, requests_mock):
+    target = git_install(install, 'master', monkeypatch)
+    database_version(requests_mock, target)
+    (install / 'medusa').mkdir()
+    obsolete = install / 'medusa/obsolete.py'
+    obsolete.write_bytes(b'old')
+    (install / 'start.py').write_bytes(b'local edits')
+    app.GIT_RESET = True
+    assert operation('UPDATE') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert not obsolete.exists()
+    assert_preserved(install)

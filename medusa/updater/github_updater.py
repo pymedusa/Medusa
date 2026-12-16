@@ -8,6 +8,7 @@ import platform
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 from medusa import app, notifiers
 from medusa.logger.adapters.style import BraceAdapter
@@ -330,7 +331,8 @@ class GitUpdateManager(UpdateManager):
                 return False
             self.clean()
         else:
-            # Never reset or clean a user's checkout during scheduled updates.
+            # Scheduled updates and checkouts containing user data in source
+            # folders must stop on conflicts instead of discarding local files.
             command = ['merge', '--ff-only', '--no-overwrite-ignore', self._newest_commit_hash]
             _, _, exit_status = self._run_git(self._git_path, command)
             if exit_status != 0:
@@ -348,26 +350,38 @@ class GitUpdateManager(UpdateManager):
         return False
 
     @staticmethod
-    def _is_hard_reset_allowed():
-        """Return whether git hard reset is allowed or not.
+    def _clean_folders():
+        return (app.LIB_FOLDER, app.LIB2_FOLDER, app.LIB3_FOLDER, app.EXT_FOLDER,
+                app.EXT2_FOLDER, app.EXT3_FOLDER, app.SRC_FOLDER, app.STATIC_FOLDER) + app.LEGACY_SRC_FOLDERS
 
-        :return:
-        :rtype: bool
-        """
-        return app.GIT_RESET and (not app.GIT_RESET_BRANCHES or
-                                  app.BRANCH in app.GIT_RESET_BRANCHES)
+    def _is_hard_reset_allowed(self):
+        """Avoid both hard reset and clean when source folders contain user data."""
+        if not app.GIT_RESET or (app.GIT_RESET_BRANCHES and app.BRANCH not in app.GIT_RESET_BRANCHES):
+            return False
+
+        paths = [app.DATA_DIR, app.CONFIG_FILE, app.CACHE_DIR, app.LOG_DIR]
+        if app.DATA_DIR:
+            paths.append(os.path.join(app.DATA_DIR, app.BACKUP_DIR))
+        root = Path(app.PROG_DIR).absolute()
+        folders = {name.casefold() for name in self._clean_folders()}
+        # Protect both a configured symlink and its destination.
+        try:
+            resolved_root = root.resolve()
+            for path in filter(None, paths):
+                location = Path(path).absolute()
+                for base, item in ((root, location), (resolved_root, location.resolve())):
+                    if item.is_relative_to(base):
+                        parts = item.relative_to(base).parts
+                        if parts and parts[0].casefold() in folders:
+                            return False
+        except (OSError, RuntimeError) as error:
+            log.warning('Cannot verify Git cleanup paths, skipping hard reset: {0}', error)
+            return False
+        return True
 
     def clean(self):
-        """Call git clean to remove all untracked files.
-
-        It only affects source folders and libX and extX folders,
-        to prevent deleting untracked user data not known by .gitignore
-
-        :return:
-        :rtype: int
-        """
-        folders = (app.LIB_FOLDER, app.LIB2_FOLDER, app.LIB3_FOLDER, app.EXT_FOLDER,
-                   app.EXT2_FOLDER, app.EXT3_FOLDER, app.SRC_FOLDER, app.STATIC_FOLDER) + app.LEGACY_SRC_FOLDERS
+        """Remove untracked files from the source folders after a permitted reset."""
+        folders = self._clean_folders()
         _, _, exit_status = self._run_git(self._git_path, ['clean', '-d', '-f', '-x', '--', *folders])
 
         return exit_status
