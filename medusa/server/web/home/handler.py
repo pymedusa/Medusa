@@ -50,8 +50,6 @@ from medusa.server.web.core import (
 from medusa.show.show import Show
 from medusa.tv.cache import Cache
 from medusa.tv.series import Series, SeriesIdentifier
-from medusa.updater.release_updater import ReleaseUpdateManager
-from medusa.updater.source_updater import SourceUpdateManager
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -562,10 +560,8 @@ class Home(WebRoot):
     @staticmethod
     def getDBcompare(branch=None):
         checkversion = CheckVersion()  # @TODO: replace with settings var
-        if branch is not None and isinstance(checkversion.updater, (ReleaseUpdateManager, SourceUpdateManager)):
-            checkversion.updater.branch = branch
         try:
-            db_status = checkversion.getDBcompare()
+            db_status = checkversion.getDBcompare(branch=branch)
         finally:
             close = getattr(checkversion.updater, 'close', None)
             if close:

@@ -523,24 +523,26 @@ def test_manual_reset_preserves_nested_data_and_backup(install, monkeypatch, req
     assert_preserved(data)
 
 
-def test_manual_reset_refuses_config_collision_then_retries(install, monkeypatch, requests_mock):
+@pytest.mark.parametrize('folder', ['medusa', 'custom'])
+def test_manual_reset_refuses_config_collision_then_retries(install, monkeypatch, requests_mock, folder):
     git_install(install, 'master', monkeypatch)
     original = git(install, 'rev-parse', 'HEAD')
     remote = install.parent / 'remote'
     for root in (install, remote):
-        (root / 'medusa').mkdir()
-    config = install / 'medusa/settings.ini'
+        (root / folder).mkdir()
+    (install / '.git/info/exclude').write_text('settings.ini\n')
+    config = install / folder / 'settings.ini'
     config.write_bytes(b'private')
     app.CONFIG_FILE = str(config)
     app.GIT_RESET = True
-    (remote / 'medusa/settings.ini').write_bytes(b'upstream')
-    git(remote, 'add', 'medusa/settings.ini')
+    (remote / folder / 'settings.ini').write_bytes(b'upstream')
+    git(remote, 'add', folder + '/settings.ini')
     git(remote, 'commit', '-qm', 'collision')
     database_version(requests_mock, git(remote, 'rev-parse', 'HEAD'))
     assert operation('UPDATE') == 'Update failed'
     assert git(install, 'rev-parse', 'HEAD') == original
     assert config.read_bytes() == b'private'
-    git(remote, 'rm', '-q', 'medusa/settings.ini')
+    git(remote, 'rm', '-q', folder + '/settings.ini')
     git(remote, 'commit', '-qm', 'remove collision')
     target = git(remote, 'rev-parse', 'HEAD')
     database_version(requests_mock, target)
@@ -683,3 +685,134 @@ def test_source_cleanup_failure_keeps_installed_commit_and_allows_next_update(in
     assert (install / 'start.py').read_bytes() == b'next version'
     assert app.CUR_COMMIT_BRANCH == 'develop'
     assert app.CUR_COMMIT_HASH == next_commit
+
+
+def git_branch(install, monkeypatch, requests_mock):
+    master = git_install(install, 'master', monkeypatch)
+    database_version(requests_mock, master)
+    remote = install.parent / 'remote'
+    git(remote, 'checkout', '-qb', 'develop')
+    (remote / 'start.py').write_bytes(b'develop')
+    git(remote, 'commit', '-qam', 'develop')
+    return git(remote, 'rev-parse', 'HEAD')
+
+
+def test_git_branch_preview_and_checkout(install, monkeypatch, requests_mock):
+    target = git_branch(install, monkeypatch, requests_mock)
+    original = git(install, 'rev-parse', 'HEAD')
+    scheduler = CheckVersion()
+    database_version(requests_mock, target, version=43)
+    assert json.loads(Home.getDBcompare(branch='develop')) == {'status': 'success', 'message': 'downgrade'}
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'Update failed'
+    assert git(install, 'rev-parse', 'HEAD') == original
+    assert git(install, 'branch', '--show-current') == 'master'
+    assert_preserved(install, backup=False)
+
+    database_version(requests_mock, target)
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'created'
+    assert git(install, 'rev-parse', 'HEAD') == target == app.CUR_COMMIT_HASH
+    assert git(install, 'branch', '--show-current') == app.BRANCH == 'develop'
+    assert git(install, 'rev-parse', 'master') == original
+    assert (install / 'start.py').read_bytes() == b'develop'
+    assert_preserved(install)
+    scheduler.list_remote_branches()
+    assert scheduler.get_branch() == 'develop'
+    assert not scheduler.need_update()
+    assert operation('CHECKOUT_BRANCH', branch='master') == 'created'
+    assert git(install, 'branch', '--show-current') == 'master'
+    assert (install / 'start.py').read_bytes() == b'updated'
+
+
+@pytest.mark.parametrize('conflict', ['edit', 'local-commit', 'ignored'])
+def test_git_branch_switch_preserves_local_changes(install, monkeypatch, requests_mock, conflict):
+    target = git_branch(install, monkeypatch, requests_mock)
+    app.GIT_RESET = True
+    private = install / 'private.txt'
+    if conflict == 'ignored':
+        private.write_bytes(b'private')
+        (install / '.git/info/exclude').write_text('private.txt\n')
+        remote = install.parent / 'remote'
+        (remote / 'private.txt').write_bytes(b'upstream')
+        git(remote, 'add', 'private.txt')
+        git(remote, 'commit', '-qm', 'collision')
+        target = git(remote, 'rev-parse', 'HEAD')
+    elif conflict == 'edit':
+        (install / 'start.py').write_bytes(b'private')
+    else:
+        git(install, 'checkout', '-qb', 'develop')
+        (install / 'start.py').write_bytes(b'private')
+        git(install, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'local')
+        git(install, 'checkout', '-q', 'master')
+    database_version(requests_mock, target)
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'Update failed'
+    assert git(install, 'branch', '--show-current') == app.BRANCH == 'master'
+    if conflict == 'ignored':
+        assert private.read_bytes() == b'private'
+    elif conflict == 'edit':
+        assert (install / 'start.py').read_bytes() == b'private'
+    else:
+        assert git(install, 'show', 'develop:start.py') == 'private'
+
+
+@pytest.mark.parametrize('branch', ['missing', '-bad', 'master:refs/heads/other', 'master~1'])
+def test_git_invalid_or_missing_branch_cannot_fall_back_to_installed(install, monkeypatch, requests_mock, branch):
+    master = git_install(install, 'master', monkeypatch)
+    current = git(install, 'rev-parse', 'HEAD')
+    check = database_version(requests_mock, master)
+    assert json.loads(Home.getDBcompare(branch=branch))['status'] == 'error'
+    assert operation('CHECKOUT_BRANCH', branch=branch) == 'Update failed'
+    assert not check.called
+    assert git(install, 'rev-parse', 'HEAD') == current
+    assert git(install, 'branch', '--show-current') == 'master'
+    assert_preserved(install, backup=False)
+
+
+def test_git_switch_installs_checked_commit_when_branch_advances(install, monkeypatch, requests_mock):
+    target = git_branch(install, monkeypatch, requests_mock)
+
+    def advance_branch(request, context):
+        remote = install.parent / 'remote'
+        (remote / 'start.py').write_bytes(b'unchecked')
+        git(remote, 'commit', '-qam', 'next')
+        git(install, 'fetch', '-q', 'origin')
+        return 'MIN_DB_VERSION = 40\nMAX_DB_VERSION = 44'
+
+    requests_mock.get('https://raw.githubusercontent.com/pymedusa/Medusa/' + target + '/medusa/databases/main_db.py',
+                      text=advance_branch)
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'created'
+    assert git(install, 'rev-parse', 'origin/develop') != target
+    assert git(install, 'rev-parse', 'HEAD') == target
+    assert (install / 'start.py').read_bytes() == b'develop'
+    assert_preserved(install)
+
+
+@pytest.mark.parametrize('collision', ['parent', 'directory', 'symlink'])
+def test_git_reset_checks_config_path_components(install, monkeypatch, requests_mock, collision):
+    git_install(install, 'master', monkeypatch)
+    original = git(install, 'rev-parse', 'HEAD')
+    remote = install.parent / 'remote'
+    config = install / 'custom/settings.ini'
+    config.parent.mkdir()
+    config.write_bytes(b'private')
+    app.GIT_RESET = True
+    app.CONFIG_FILE = str(config)
+    if collision == 'parent':
+        incoming = remote / 'custom'
+    elif collision == 'directory':
+        incoming = remote / 'custom/settings.ini/file'
+    else:
+        link = install / 'local.ini'
+        try:
+            link.symlink_to(config)
+        except OSError:
+            pytest.skip('Creating symlinks is not permitted on this platform')
+        app.CONFIG_FILE = str(link)
+        incoming = remote / 'custom/settings.ini'
+    incoming.parent.mkdir(parents=True, exist_ok=True)
+    incoming.write_bytes(b'upstream')
+    git(remote, 'add', 'custom')
+    git(remote, 'commit', '-qm', 'collision')
+    database_version(requests_mock, git(remote, 'rev-parse', 'HEAD'))
+    assert operation('UPDATE') == 'Update failed'
+    assert git(install, 'rev-parse', 'HEAD') == original
+    assert Path(app.CONFIG_FILE).read_bytes() == config.read_bytes() == b'private'

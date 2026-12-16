@@ -31,6 +31,7 @@ class GitUpdateManager(UpdateManager):
         self.github_org = self.get_github_org()
         self.github_repo = self.get_github_repo()
         self.branch = self._find_installed_branch()
+        self._switch_from = None
 
         self._cur_commit_hash = None
         self._newest_commit_hash = None
@@ -151,7 +152,7 @@ class GitUpdateManager(UpdateManager):
 
             if remote_operation and exit_status:
                 output = 'Remote operation failed'
-            elif output:
+            elif output and '-z' not in args:
                 output = output.strip()
 
         except OSError:
@@ -261,10 +262,25 @@ class GitUpdateManager(UpdateManager):
         log.debug(u'cur_commit = {0}, newest_commit = {1}, num_commits_behind = {2}, num_commits_ahead = {3}',
                   self._cur_commit_hash, self._newest_commit_hash, self._num_commits_behind, self._num_commits_ahead)
 
+    def prepare_checkout(self, branch):
+        """Resolve an explicit branch switch before checking its database limits."""
+        self._newest_commit_hash = None
+        self._num_commits_behind = self._num_commits_ahead = 0
+        self._switch_from = self._find_installed_branch()
+        if not self._switch_from or branch == self._switch_from:
+            return False
+        if not isinstance(branch, str) or not branch or branch.startswith('-') or branch == 'HEAD' or '\x00' in branch:
+            return False
+        if self._run_git(self._git_path, ['check-ref-format', 'refs/heads/' + branch])[2]:
+            return False
+        self.branch = branch
+        return self.update_commit_hash() and self.update_newest_commit_hash()
+
     def need_update(self):
-        if self.branch != self._find_installed_branch():
-            log.debug(u'Branch checkout: {0}->{1}', self._find_installed_branch(), self.branch)
-            return True
+        self._switch_from = None
+        self.branch = self._find_installed_branch()
+        if not self.branch:
+            return False
 
         try:
             self.check_for_update()
@@ -321,12 +337,63 @@ class GitUpdateManager(UpdateManager):
         output, _, status = self._run_git(self._git_path, ['status', '--porcelain', '--untracked-files=no'])
         return status == 0 and not output and not self._num_commits_ahead
 
+    def _config_is_safe(self):
+        """Check the index and incoming tree, including files replacing parent directories."""
+        if not app.CONFIG_FILE:
+            return True
+        root = Path(app.PROG_DIR).absolute()
+        config = Path(app.CONFIG_FILE).absolute()
+        protected = set()
+        config_dirs = []
+        try:
+            for base, path in ((root, config), (root.resolve(), config.resolve())):
+                if path.is_relative_to(base):
+                    relative = path.relative_to(base)
+                    protected.update(item.as_posix().casefold() for item in (relative, *relative.parents))
+                    config_dirs.append(relative.as_posix().casefold() + '/')
+        except (OSError, RuntimeError) as error:
+            log.warning('Cannot verify Git configuration path: {0}', error)
+            return False
+        if not protected:
+            return True
+        # A hard reset can replace even ignored files outside the clean folders.
+        files, _, status = self._run_git(self._git_path, [
+            'ls-files', '-z', '--cached', '--with-tree=' + self._newest_commit_hash
+        ])
+        prefixes = tuple(config_dirs)
+        if status or any(name.casefold() in protected or name.casefold().startswith(prefixes) for name in files.split('\0')):
+            log.warning('Cannot safely update Git checkout with the configured file path')
+            return False
+        return True
+
+    def _checkout(self):
+        """Switch to the checked commit without discarding edits or local history."""
+        if not self.safe_for_auto_update():
+            return False
+        ref = 'refs/heads/' + self.branch
+        _, _, status = self._run_git(self._git_path, ['show-ref', '--verify', '--quiet', ref])
+        if status == 0:
+            if self._run_git(self._git_path, ['merge-base', '--is-ancestor', ref, self._newest_commit_hash])[2]:
+                log.warning('Refusing to discard local commits on branch {0}', self.branch)
+                return False
+        elif status != 1:
+            return False
+        command = ['checkout', '--no-overwrite-ignore', '--no-track', '-B', self.branch, self._newest_commit_hash]
+        return self._run_git(self._git_path, command)[2] == 0
+
     def update(self, automatic=False):
         """Apply the fetched commit that passed the database check."""
-        if self.branch != self._find_installed_branch() or not re.fullmatch('[0-9a-f]{40}', self._newest_commit_hash or ''):
+        if (self._switch_from or self.branch) != self._find_installed_branch():
+            return False
+        if not re.fullmatch('[0-9a-f]{40}', self._newest_commit_hash or '') or not self._config_is_safe():
             return False
 
-        if not automatic and self._is_hard_reset_allowed():
+        if self._switch_from:
+            if automatic or not self._checkout():
+                return False
+            self._switch_from = None
+            app.BRANCH = app.CUR_COMMIT_BRANCH = self.branch
+        elif not automatic and self._is_hard_reset_allowed():
             if not self.reset():
                 return False
             self.clean()
@@ -393,7 +460,7 @@ class GitUpdateManager(UpdateManager):
             return True
 
     def list_remote_branches(self):
-        app.BRANCH = self._find_installed_branch()
+        self.branch = self._find_installed_branch()
         remote, _ = self._fetch_source()
         branches, _, exit_status = self._run_git(self._git_path, ['ls-remote', '--heads', '--', remote])
         if exit_status == 0 and branches:

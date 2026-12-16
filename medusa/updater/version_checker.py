@@ -213,13 +213,15 @@ class CheckVersion(object):
             raise ValueError('Missing or inconsistent database version limits')
         return bounds['MIN'], bounds['MAX']
 
-    def getDBcompare(self):
+    def getDBcompare(self, branch=None):
         """
         Compare the current DB version with the new branch version.
 
         :return: 'upgrade', 'equal', or 'downgrade'
         """
         try:
+            if branch is not None and not self.need_update(branch):
+                return 'Could not resolve the selected update'
             if isinstance(self.updater, ReleaseUpdateManager):
                 if not self.updater.release:
                     self.updater.need_update()
@@ -335,6 +337,8 @@ class CheckVersion(object):
         return news
 
     def need_update(self, branch=None):
+        if branch is not None and isinstance(self.updater, GitUpdateManager):
+            return self.updater.prepare_checkout(branch)
         if branch is not None and self.updater:
             self.updater.branch = branch
         elif isinstance(self.updater, SourceUpdateManager):
