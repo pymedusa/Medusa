@@ -201,6 +201,18 @@ class CheckVersion(object):
             log.debug(u'Auto update aborted')
             return False
 
+    @staticmethod
+    def _database_range(source):
+        """Require one literal assignment for each database limit in main_db.py."""
+        bounds = {}
+        for key, value in re.findall(r'^(MIN|MAX)_DB_VERSION[ \t]*=([^#\r\n]*)', source, re.MULTILINE):
+            if key in bounds or not re.fullmatch(r'[0-9]+', value.strip()):
+                raise ValueError('Invalid database version limit: {0}'.format(key))
+            bounds[key] = int(value)
+        if len(bounds) != 2 or bounds['MIN'] > bounds['MAX']:
+            raise ValueError('Missing or inconsistent database version limits')
+        return bounds['MIN'], bounds['MAX']
+
     def getDBcompare(self):
         """
         Compare the current DB version with the new branch version.
@@ -211,7 +223,7 @@ class CheckVersion(object):
             if isinstance(self.updater, ReleaseUpdateManager):
                 if not self.updater.release:
                     self.updater.need_update()
-                new_branch_major_db_version = self.updater.database_version()
+                minimum, maximum = self.updater.database_range()
             else:
                 if not self.updater.newest_commit_hash:
                     self.updater.need_update()
@@ -225,28 +237,16 @@ class CheckVersion(object):
                 if not response or not response.ok:
                     return 'Could not retrieve the database version'
 
-                # Get remote DB version
-                match_max_db = re.search(r'MAX_DB_VERSION\s*=\s*(?P<version>\d{2,3})', response.text)
-                new_branch_major_db_version = int(match_max_db.group('version')) if match_max_db else None
+                minimum, maximum = self._database_range(response.text)
 
-            # Check local DB version
-            main_db_con = db.DBConnection()
-            cur_branch_major_db_version, cur_branch_minor_db_version = main_db_con.checkDBVersion()
-
-            if isinstance(self.updater, ReleaseUpdateManager) and cur_branch_major_db_version is not None:
-                if cur_branch_major_db_version < self.updater.prepared[1]['minimum_database_version']:
-                    return 'The installed database is too old for this release'
-
-            if any([cur_branch_major_db_version is None, cur_branch_minor_db_version is None,
-                    new_branch_major_db_version is None]):
+            current, minor = db.DBConnection().checkDBVersion()
+            if current is None or minor is None:
                 return 'Could not compare database versions, aborting'
-
-            if new_branch_major_db_version > cur_branch_major_db_version:
-                return 'upgrade'
-            elif new_branch_major_db_version == cur_branch_major_db_version:
-                return 'equal'
-            else:
+            if current < minimum:
+                return 'The installed database is too old for this release'
+            if current > maximum:
                 return 'downgrade'
+            return 'equal' if current == maximum else 'upgrade'
         except Exception as e:
             return repr(e)
 

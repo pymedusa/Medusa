@@ -3,7 +3,6 @@
 import hashlib
 import logging
 import re
-import shutil
 import sys
 import tarfile
 import tempfile
@@ -14,7 +13,7 @@ from urllib.parse import quote
 
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
-from medusa.updater.release_package import extract_package, install_package, read_manifest, release_channel
+from medusa.updater.release_package import discard_tree, extract_package, install_package, read_manifest, release_channel
 from medusa.updater.update_manager import UpdateManager
 
 from packaging.specifiers import SpecifierSet
@@ -246,9 +245,10 @@ class ReleaseUpdateManager(UpdateManager):
             self.close()
             raise
 
-    def database_version(self):
+    def database_range(self):
         """Read database compatibility from the verified release metadata."""
-        return self.prepare()[1]['database_version']
+        manifest = self.prepare()[1]
+        return manifest['minimum_database_version'], manifest['database_version']
 
     def update(self):
         """Install the prepared release, preserving user data and rolling back errors."""
@@ -274,6 +274,6 @@ class ReleaseUpdateManager(UpdateManager):
     def close(self):
         """Discard downloaded staging files; rollback copies are managed separately."""
         if self.temporary:
-            shutil.rmtree(self.temporary, ignore_errors=True)
+            discard_tree(self.temporary)
         self.temporary = None
         self.prepared = None

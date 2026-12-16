@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -9,7 +10,11 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from medusa.logger.adapters.style import BraceAdapter
 
+
+log = BraceAdapter(logging.getLogger(__name__))
+log.logger.addHandler(logging.NullHandler())
 MAX_UNPACKED_SIZE = 1024 * 1024 * 1024
 MAX_FILES = 50000
 
@@ -123,6 +128,14 @@ def file_digest(path):
     return digest.hexdigest()
 
 
+def discard_tree(path):
+    """Cleanup of disposable files must not change the outcome of an update."""
+    try:
+        shutil.rmtree(path)
+    except OSError as error:
+        log.warning('Unable to remove temporary update files at {0}: {1}', path, error)
+
+
 def install_package(source, destination, old_manifest, new_manifest, protected=()):
     """Replace owned files, retaining a rollback copy until installation succeeds."""
     old_files = set(old_manifest['files']) | {'release.json'}
@@ -141,7 +154,7 @@ def install_files(source, destination, old_files, digests, protected):
     replacements = []
     for name in paths:
         path = safe_path(name)
-        if path.parts[0].lower() in reserved or path.parts[0].startswith('.medusa-update-'):
+        if path.parts[0].lower() in reserved or path.parts[0].startswith(('.medusa-update-', '.medusa-cleanup-', '.medusa-stage-')):
             raise ValueError('Release targets a protected directory: {0}'.format(name))
         target = destination.joinpath(*path.parts)
         if any(target == item or item in target.parents for item in protected):
@@ -163,6 +176,7 @@ def install_files(source, destination, old_files, digests, protected):
         return
 
     backup = Path(tempfile.mkdtemp(prefix='.medusa-update-', dir=str(destination)))
+    cleanup = backup.with_name(backup.name.replace('.medusa-update-', '.medusa-cleanup-', 1))
     changed = []
     try:
         journal = {'old_files': sorted(old_files), 'new_files': sorted(new_files)}
@@ -178,6 +192,9 @@ def install_files(source, destination, old_files, digests, protected):
             if name in new_files:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(str(source / name), str(target))
+        # Retire the journal atomically before deleting any rollback files.
+        # If the rename fails the complete backup is still available for rollback.
+        backup.rename(cleanup)
     except BaseException:
         failures = []
         for name, existed in reversed(changed):
@@ -191,6 +208,6 @@ def install_files(source, destination, old_files, digests, protected):
                 failures.append(name)
         if failures:
             raise OSError('Update rollback was incomplete; recover files from {0}'.format(backup))
-        shutil.rmtree(backup)
+        discard_tree(backup)
         raise
-    shutil.rmtree(backup)
+    discard_tree(cleanup)

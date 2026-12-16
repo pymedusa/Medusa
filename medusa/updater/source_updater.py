@@ -14,7 +14,7 @@ from medusa.common import VERSION
 from medusa.github_client import get_github_repo, get_latest_release
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSafeSession
-from medusa.updater.release_package import extract_tree, file_digest, install_files
+from medusa.updater.release_package import discard_tree, extract_tree, file_digest, install_files
 from medusa.updater.update_manager import UpdateManager
 
 from packaging.version import Version
@@ -190,12 +190,13 @@ class SourceUpdateManager(UpdateManager):
 
         try:
             root = Path(app.PROG_DIR).resolve()
-            with tempfile.TemporaryDirectory(prefix='.medusa-stage-', dir=str(root)) as staging:
-                archive = Path(staging) / 'source.tar.gz'
+            staging = Path(tempfile.mkdtemp(prefix='.medusa-stage-', dir=str(root)))
+            try:
+                archive = staging / 'source.tar.gz'
                 if not helpers.download_file(tar_download_url, str(archive), session=self.session):
                     log.warning('Unable to download source update for {0}', self._newest_commit_hash)
                     return False
-                source = extract_tree(archive, Path(staging) / 'extracted')
+                source = extract_tree(archive, staging / 'extracted')
                 if not (source / 'start.py').is_file() or (source / 'release.json').exists():
                     raise ValueError('Expected a Medusa source archive')
                 digests = {path.relative_to(source).as_posix(): file_digest(path)
@@ -204,6 +205,8 @@ class SourceUpdateManager(UpdateManager):
                 # in the source archive, never prune files absent from it.
                 existing = {name for name in digests if (root / name).is_file()}
                 install_files(source, root, existing, digests, self.protected_paths(root))
+            finally:
+                discard_tree(staging)
 
             app.CUR_COMMIT_HASH = self._cur_commit_hash = self._newest_commit_hash
             app.BRANCH = app.CUR_COMMIT_BRANCH = self.branch

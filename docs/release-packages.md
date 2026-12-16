@@ -212,7 +212,9 @@ continue to use their existing Git updater; unpacked legacy source archives
 without `release.json` retain their existing updater. This does not migrate
 those installations to release packages automatically.
 
-Git and legacy source updates install the commit checked for database compatibility.
+Git and legacy source updates check the target commit's minimum and maximum
+database versions before backup and installation. If either limit is missing
+or invalid, the update stops without changing the installation.
 Legacy source updates stage the download and roll back failed file replacements.
 Without a package inventory, these updates can replace local edits at paths in
 the incoming source archive. They leave files absent from the archive in place.
@@ -236,6 +238,10 @@ update so you can move the affected files before retrying.
 If an update fails, stop Medusa and keep a copy of the entire installation
 and any separate data directory before making repairs. When rollback succeeds,
 restart the existing version and review the log before retrying.
+
+A cleanup warning after a successful update means that temporary files remain.
+Once Medusa has stopped and no update is running, you can remove leftover
+`.medusa-cleanup-*` and `.medusa-stage-*` directories. They do not block updates.
 
 If a `.medusa-update-*` directory remains, keep its `journal.json` and `files/`
 directory. Do not start a partially replaced installation or delete recovery

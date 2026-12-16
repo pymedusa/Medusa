@@ -83,25 +83,25 @@ def operation(kind, **params):
     return handler.post('operation')
 
 
-def database_version(http, commit, version=44):
+def database_version(http, commit, version=44, minimum=40):
     return http.get('https://raw.githubusercontent.com/pymedusa/Medusa/{0}/medusa/databases/main_db.py'.format(commit),
-                    text='MAX_DB_VERSION = {0}\n'.format(version))
+                    text='MIN_DB_VERSION = {0}  # oldest supported\nMAX_DB_VERSION = {1}\n'.format(minimum, version))
 
 
-def source_release(http, branch, version=44, files=None):
+def source_release(http, branch, version=44, files=None, commit=NEW):
     http.get('https://api.github.com:443/orgs/pymedusa', json={'login': 'pymedusa'})
     http.get(API, json={'url': API.replace(':443', ''), 'default_branch': 'other'})
     http.get(API + '/compare/' + branch + '...' + OLD,
-             json={'base_commit': {'sha': NEW}, 'ahead_by': 0, 'behind_by': 1})
-    http.get(API + '/commits?sha=' + branch, json=[{'sha': NEW}, {'sha': OLD}])
-    check = database_version(http, NEW, version)
+             json={'base_commit': {'sha': commit}, 'ahead_by': 0, 'behind_by': 1})
+    http.get(API + '/commits?sha=' + branch, json=[{'sha': commit}, {'sha': OLD}])
+    check = database_version(http, commit, version)
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode='w:gz') as archive:
         for name, contents in (files or {'start.py': b'updated'}).items():
             member = tarfile.TarInfo('Medusa-target/' + name)
             member.size = len(contents)
             archive.addfile(member, io.BytesIO(contents))
-    download = http.get('https://github.com/pymedusa/Medusa/tarball/' + NEW, content=data.getvalue())
+    download = http.get('https://github.com/pymedusa/Medusa/tarball/' + commit, content=data.getvalue())
     return check, download
 
 
@@ -283,7 +283,7 @@ def test_git_installs_only_the_checked_commit(install, monkeypatch, requests_moc
         (remote / 'start.py').write_bytes(b'unchecked version')
         git(remote, 'commit', '-qam', 'newer')
         git(install, 'fetch', '-q', 'origin')
-        return 'MAX_DB_VERSION = 44'
+        return 'MIN_DB_VERSION = 40\nMAX_DB_VERSION = 44'
 
     requests_mock.get('https://raw.githubusercontent.com/pymedusa/Medusa/' + target + '/medusa/databases/main_db.py',
                       text=advance_branch)
@@ -611,3 +611,75 @@ def test_manual_reset_still_cleans_ordinary_source_folder(install, monkeypatch, 
     assert (install / 'start.py').read_bytes() == b'updated'
     assert not obsolete.exists()
     assert_preserved(install)
+
+
+@pytest.mark.parametrize('kind', ['git', 'source'])
+def test_update_checks_minimum_database_before_backup_and_allows_boundary(install, monkeypatch, requests_mock, kind):
+    if kind == 'git':
+        target = git_install(install, 'master', monkeypatch)
+        original = git(install, 'rev-parse', 'HEAD')
+    else:
+        target = NEW
+        _, download = source_release(requests_mock, 'master')
+    database_version(requests_mock, target, version=46, minimum=45)
+    assert operation('UPDATE') == 'Update failed'
+    if kind == 'git':
+        assert git(install, 'rev-parse', 'HEAD') == original
+    else:
+        assert not download.called
+        assert app.CUR_COMMIT_HASH == OLD
+    assert (install / 'start.py').read_bytes() == b'original'
+    assert_preserved(install, backup=False)
+
+    database_version(requests_mock, target, version=46, minimum=44)
+    assert operation('UPDATE') == 'created'
+    assert app.CUR_COMMIT_HASH == target
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert_preserved(install)
+
+
+@pytest.mark.parametrize('metadata', [
+    'MAX_DB_VERSION = 46',
+    'MIN_DB_VERSION = 40',
+    'MIN_DB_VERSION = 40 + 5\nMAX_DB_VERSION = 46',
+    'MIN_DB_VERSION = 40\nMAX_DB_VERSION = 46.5',
+    'MIN_DB_VERSION = 45\nMIN_DB_VERSION = 40\nMAX_DB_VERSION = 46',
+    'MIN_DB_VERSION = 47\nMAX_DB_VERSION = 46',
+])
+def test_source_rejects_unverifiable_database_range(install, requests_mock, metadata):
+    _, download = source_release(requests_mock, 'master')
+    requests_mock.get('https://raw.githubusercontent.com/pymedusa/Medusa/' + NEW + '/medusa/databases/main_db.py',
+                      text=metadata)
+    assert operation('UPDATE') == 'Update failed'
+    assert not download.called
+    assert_preserved(install, backup=False)
+
+
+@pytest.mark.parametrize('staging', [True, False])
+def test_source_cleanup_failure_keeps_installed_commit_and_allows_next_update(install, requests_mock, monkeypatch, staging):
+    source_release(requests_mock, 'master')
+    remove = shutil.rmtree
+    locked = []
+
+    def fail_cleanup(path, *args, **kwargs):
+        prefixes = ('.medusa-stage-',) if staging else ('.medusa-update-', '.medusa-cleanup-')
+        if Path(path).name.startswith(prefixes):
+            locked.append(Path(path))
+            raise PermissionError('locked during cleanup')
+        return remove(path, *args, **kwargs)
+
+    with monkeypatch.context() as failure:
+        failure.setattr(shutil, 'rmtree', fail_cleanup)
+        assert operation('UPDATE') == 'created'
+    assert len(locked) == 1 and locked[0].exists()
+    assert not list(install.glob('.medusa-update-*'))
+    assert app.CUR_COMMIT_HASH == NEW
+    assert (install / 'start.py').read_bytes() == b'updated'
+    assert_preserved(install)
+
+    next_commit = 'c' * 40
+    source_release(requests_mock, 'develop', files={'start.py': b'next version'}, commit=next_commit)
+    assert operation('CHECKOUT_BRANCH', branch='develop') == 'created'
+    assert (install / 'start.py').read_bytes() == b'next version'
+    assert app.CUR_COMMIT_BRANCH == 'develop'
+    assert app.CUR_COMMIT_HASH == next_commit

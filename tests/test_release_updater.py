@@ -88,6 +88,16 @@ class ReleasePackageTests(ReleaseFixture):
         self.assertEqual(read_manifest(self.live / 'release.json')['application_version'], '1.0.0')
         self.assertFalse(list(self.live.glob('.medusa-update-*')))
 
+    def test_failed_journal_retirement_restores_files_and_manifest(self):
+        with patch.object(Path, 'rename', side_effect=PermissionError('locked journal directory')):
+            with self.assertRaises(PermissionError):
+                install_package(self.new, self.live, self.old_manifest, self.new_manifest)
+        self.assertEqual(read_manifest(self.live / 'release.json'), self.old_manifest)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
+        self.assertEqual((self.live / 'obsolete.py').read_bytes(), b'obsolete')
+        self.assertFalse((self.live / 'new.py').exists())
+        self.assertFalse(list(self.live.glob('.medusa-update-*')))
+
     def test_failed_rollback_keeps_recovery_files_and_blocks_replacement(self):
         replace = os.replace
 
@@ -435,6 +445,18 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.assertFalse(self.updater.update())
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
         self.assertFalse(list(self.live.glob('.medusa-stage-*')))
+
+    def test_locked_cleanup_keeps_installed_release_and_allows_updates(self):
+        self.prepare_downloads()
+        with patch('shutil.rmtree', side_effect=PermissionError('locked file')):
+            self.assertTrue(self.updater.update())
+        self.assertEqual(read_manifest(self.live / 'release.json'), self.new_manifest)
+        self.assertEqual((self.live / 'start.py').read_bytes(), b'new')
+        self.assertEqual(app.CUR_COMMIT_HASH, self.new_manifest['commit'])
+        self.assertTrue(self.updater.can_update())
+        self.assertFalse(list(self.live.glob('.medusa-update-*')))
+        cleanup, = self.live.glob('.medusa-cleanup-*')
+        self.assertEqual((cleanup / 'files/start.py').read_bytes(), b'old')
 
     def test_unfinished_recovery_blocks_another_update(self):
         (self.live / '.medusa-update-interrupted').mkdir()
