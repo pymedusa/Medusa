@@ -4,13 +4,14 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from medusa import app
+from medusa.init.logconfig import standard_logger
 from medusa.server.api.v2.system import SystemHandler
 from medusa.updater.release_package import extract_package, install_package, read_manifest
 from medusa.updater.release_updater import ReleaseUpdateManager
@@ -228,6 +229,12 @@ class ReleaseUpdaterTests(ReleaseFixture):
         response.iter_content.return_value = [data[:25], data[25:]]
         return response
 
+    def assert_update_failed(self, reason):
+        # Keep expected tracebacks out of GitHub Actions annotations.
+        with self.assertLogs(standard_logger(ReleaseUpdateManager.__module__), level='ERROR') as logs:
+            self.assertFalse(self.updater.update())
+        self.assertEqual([record.getMessage() for record in logs.records], ['Release update failed: ' + reason])
+
     def test_invalid_or_ambiguous_archive_digest_blocks_discovery(self):
         asset = self.release['assets'][0].copy()
         del asset['digest']
@@ -376,7 +383,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
         self.prepare_downloads()
         self.updater.session.get.return_value.json.return_value = {'sha': 'b' * 40}
-        self.assertFalse(self.updater.update())
+        self.assert_update_failed('Nightly package does not match its verified commit')
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
         self.assertEqual(read_manifest(self.live / 'release.json'), self.old_manifest)
 
@@ -429,7 +436,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
         valid = response.iter_content.return_value
         response.iter_content.return_value = [*valid, b'tampered']
         with patch('medusa.updater.release_updater.extract_package') as extract:
-            self.assertFalse(self.updater.update())
+            self.assert_update_failed('Release archive does not match the GitHub SHA-256 digest')
             extract.assert_not_called()
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
         self.assertEqual((self.live / 'main.db').read_bytes(), b'user database')
@@ -442,7 +449,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
     def test_interrupted_download_leaves_installation_untouched(self):
         self.prepare_downloads()
         self.updater.session.get.return_value.iter_content.side_effect = requests.RequestException('Connection interrupted')
-        self.assertFalse(self.updater.update())
+        self.assert_update_failed('Connection interrupted')
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
         self.assertFalse(list(self.live.glob('.medusa-stage-*')))
 
@@ -466,7 +473,7 @@ class ReleaseUpdaterTests(ReleaseFixture):
         self.new_manifest['requires_python'] = '>=99'
         (self.new / 'release.json').write_text(json.dumps(self.new_manifest))
         self.prepare_downloads()
-        self.assertFalse(self.updater.update())
+        self.assert_update_failed('The new release requires Python >=99')
         self.assertEqual((self.live / 'start.py').read_bytes(), b'old')
 
     def test_install_from_verified_download(self):
