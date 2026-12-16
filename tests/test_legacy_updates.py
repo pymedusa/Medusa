@@ -860,11 +860,14 @@ def test_git_reset_preserves_intermediate_config_links(install, monkeypatch, req
     middle.parent.mkdir()
     link = install / 'settings'
     try:
-        middle.symlink_to('..' if directory else '../config.ini', target_is_directory=directory)
-        link.symlink_to('medusa/middle', target_is_directory=directory)
+        # Use native separators in the relative targets stored by Windows.
+        target_path = install if directory else install / 'config.ini'
+        middle.symlink_to(os.path.relpath(target_path, middle.parent), target_is_directory=directory)
+        link.symlink_to(middle.relative_to(link.parent), target_is_directory=directory)
     except OSError:
         pytest.skip('Creating symlinks is not permitted on this platform')
     app.CONFIG_FILE = str(link / 'config.ini' if directory else link)
+    assert Path(app.CONFIG_FILE).samefile(install / 'config.ini')
     assert operation('UPDATE') == 'created'
     assert git(install, 'rev-parse', 'HEAD') == target
     assert link.is_symlink() and middle.is_symlink()
