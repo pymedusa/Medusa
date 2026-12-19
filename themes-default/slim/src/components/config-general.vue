@@ -491,16 +491,17 @@
                             <div class="col-xs-12 col-md-10">
                                 <fieldset class="component-group-list">
 
-                                    <config-template label-for="github_remote_branches" label="Branch version">
+                                    <config-template label-for="github_remote_branches" :label="system.releaseChannel ? 'Release channel' : 'Branch version'">
                                         <select id="github_remote_branches" name="github_remote_branches" v-model="selectedBranch" class="form-control input-sm margin-bottom-10 max-input350">
-                                            <option disabled value="">Please select a branch</option>
+                                            <option disabled value="">{{ system.releaseChannel ? 'Select a channel' : 'Please select a branch' }}</option>
                                             <option :value="option.value" v-for="option in githubRemoteBranchesOptions" :key="option.value">{{ option.text }}</option>
                                         </select>
                                         <input :disabled="!gitRemoteBranches.length > 0"
                                                class="btn-medusa btn-inline" type="button" id="branchCheckout"
-                                               value="Checkout Branch" @click="validateCheckoutBranch"
+                                               :value="system.releaseChannel ? 'Switch channel' : 'Checkout Branch'" @click="validateCheckoutBranch"
                                         >
                                         <span v-if="!gitRemoteBranches.length > 0" style="color:rgb(255, 0, 0);"><p>Error: No branches found.</p></span>
+                                        <p v-else-if="system.releaseChannel">Current channel is {{ system.releaseChannel }}. Switching requires a restart.</p>
                                         <p v-else>select branch to use (restart required)</p>
                                         <p v-if="checkoutBranchMessage">
                                             <state-switch state="loading" :theme="layout.themeName" />
@@ -619,7 +620,7 @@
                             </div>
 
                             <div class="modal-footer">
-                                <button type="button" class="btn-medusa btn-danger" data-dismiss="modal" @click="$modal.hide('query-upgrade-database'); checkoutBranchMessage = ''">No</button>
+                                <button type="button" class="btn-medusa btn-danger" data-dismiss="modal" @click="$modal.hide('query-upgrade-database'); cancelCheckout()">No</button>
                                 <button type="button" class="btn-medusa btn-success" data-dismiss="modal" @click="checkoutBranch(); $modal.hide('query-upgrade-database')">Yes</button>
                             </div>
                         </div>
@@ -719,6 +720,7 @@ export default {
             resetBranchSelected: null,
             saving: false,
             selectedBranch: '',
+            pendingCheckout: null,
             checkoutBranchMessage: ''
         };
     },
@@ -815,6 +817,13 @@ export default {
 
             if (!gitRemoteBranches.length > 0) {
                 getGitRemoteBranches();
+            }
+
+            if (this.system.releaseChannel) {
+                return gitRemoteBranches.map(channel => ({
+                    text: channel === 'stable' ? 'Stable' : 'Nightly',
+                    value: channel
+                }));
             }
 
             let filteredBranches = [];
@@ -957,56 +966,63 @@ export default {
         async compareDBUpgrade() {
             const { client, checkoutBranch, selectedBranch } = this;
 
+            this.pendingCheckout = null;
+            this.checkoutBranchMessage = 'Checking database compatibility';
             try {
-                this.checkoutBranchMessage = 'Checking if the checkout requires a database upgrade / downgrade';
-                const result = await client.apiRoute.get('home/getDBcompare');
-                if (result.data.status === 'success') {
-                    if (result.data.message === 'equal') {
-                        // Checkout Branch
-                        checkoutBranch();
-                    }
+                const { data } = await client.apiRoute.get('home/getDBcompare', {
+                    params: { branch: selectedBranch },
+                    timeout: 1200000
+                });
+                this.checkoutBranchMessage = '';
+                if (this.selectedBranch !== selectedBranch) {
+                    return;
+                }
+                if (data.status !== 'success') {
+                    this.$snotify.error('Unable to check database compatibility. Please try again.');
+                    return;
+                }
+                if (data.message === 'downgrade') {
+                    this.$snotify.error('Cannot switch because this would downgrade the database.');
+                    return;
+                }
 
-                    if (result.data.message === 'upgrade') {
-                        this.$modal.show('query-upgrade-database', { selectedBranch });
-                    }
-
-                    if (result.data.message === 'downgrade') {
-                        this.$snotify.error(
-                            'Can\'t switch branch as this will result in a database downgrade.',
-                            'Error'
-                        );
-                    }
-                } else {
-                    this.$snotify.error(
-                        'Error while trying to compare db versions for checkout',
-                        `Error: ${result.data.status}`
-                    );
+                this.pendingCheckout = { type: 'CHECKOUT_BRANCH', branch: selectedBranch };
+                if (data.preview) {
+                    this.pendingCheckout.preview = data.preview;
+                }
+                if (data.message === 'equal') {
+                    await checkoutBranch();
+                } else if (data.message === 'upgrade') {
+                    this.$modal.show('query-upgrade-database', { selectedBranch });
                 }
             } catch (error) {
-                console.log(error);
+                this.checkoutBranchMessage = '';
+                this.$snotify.error('Unable to check database compatibility. Please try again.');
             }
         },
-        /**
-         * Validate if we need a compareDb, or directly checkout.
-         *
-         * If whe're running a master or develop branch, we check for database changes.
-         * This to prepare the user, by showing a few modals.
-         * If the user is running another branch like, a feature branch. We asume the user knows what he's doing.
-         *
-         */
         validateCheckoutBranch() {
             const { compareDBUpgrade, selectedBranch } = this;
 
-            if (!selectedBranch) {
+            if (!selectedBranch || this.checkoutBranchMessage) {
                 return;
             }
             compareDBUpgrade();
         },
         async checkoutBranch() {
-            const { client, selectedBranch } = this;
+            const { client, selectedBranch, pendingCheckout } = this;
+            this.pendingCheckout = null;
+            if (!pendingCheckout || pendingCheckout.branch !== selectedBranch) {
+                this.$snotify.error('Selection changed. Please check again.');
+                return;
+            }
             this.checkoutBranchMessage = `Checking out branch ${selectedBranch}`;
-
-            await client.api.post('system/operation', { type: 'CHECKOUT_BRANCH', branch: selectedBranch }, { timeout: 120000 });
+            try {
+                await client.api.post('system/operation', pendingCheckout, { timeout: 1200000 });
+            } catch (error) {
+                this.checkoutBranchMessage = '';
+                this.$snotify.error('Switch failed. Check the selected version again before retrying.');
+                return;
+            }
             this.checkoutBranchMessage = `Finished checking out branch ${selectedBranch}`;
 
             setTimeout(() => {
@@ -1015,6 +1031,7 @@ export default {
             this.$modal.show('query-restart');
         },
         cancelCheckout() {
+            this.pendingCheckout = null;
             this.checkoutBranchMessage = '';
         }
     }

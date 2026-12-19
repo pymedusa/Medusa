@@ -3,11 +3,9 @@
 from __future__ import unicode_literals
 
 import logging
-import os
-import shutil
-import stat
-import sys
-import tarfile
+import tempfile
+from itertools import islice
+from pathlib import Path
 
 from github import GithubException
 
@@ -16,7 +14,10 @@ from medusa.common import VERSION
 from medusa.github_client import get_github_repo, get_latest_release
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSafeSession
-from medusa.updater.update_manager import UpdateManager
+from medusa.updater.release_package import discard_tree, extract_tree, file_digest, install_files
+from medusa.updater.update_manager import UpdateCheckError, UpdateManager
+
+from packaging.version import Version
 
 from requests.exceptions import RequestException
 
@@ -65,8 +66,11 @@ class SourceUpdateManager(UpdateManager):
 
     @property
     def newest_version(self):
-        latest_release = get_latest_release(self.github_org, self.github_repo)
-        return latest_release.tag_name.lstrip('v')
+        try:
+            latest_release = get_latest_release(self.github_org, self.github_repo)
+            return latest_release.tag_name.lstrip('v')
+        except (GithubException, RequestException, AttributeError) as error:
+            raise UpdateCheckError('Unable to read the latest source version') from error
 
     @property
     def commits_behind(self):
@@ -76,29 +80,37 @@ class SourceUpdateManager(UpdateManager):
     def commits_ahead(self):
         return self._num_commits_ahead
 
-    def need_update(self):
-        if self.branch != self._find_installed_branch():
-            log.debug(u'Branch checkout: {0}->{1}', self._find_installed_branch(), self.branch)
-            return True
+    def _newer_version(self):
+        """Check the release once for untracked archives and Docker images."""
+        try:
+            latest = Version(self.newest_version)
+            return str(latest) if latest > Version(self.current_version) else None
+        except ValueError as error:
+            raise UpdateCheckError('Invalid source release version') from error
 
-        # need this to run first to set self._newest_commit_hash
+    def need_update(self, target=None):
+        self.branch = (app.CUR_COMMIT_BRANCH or app.BRANCH or 'master') if target is None else target
+        self._cur_commit_hash = app.CUR_COMMIT_HASH
         try:
             self.check_for_update()
         except Exception as error:
-            log.warning(u"Unable to contact github, can't check for update: {0!r}", error)
-            return False
+            raise UpdateCheckError('Unable to check the source branch') from error
 
-        # This will be used until the first update
+        if not self._newest_commit_hash:
+            raise UpdateCheckError('No source commit found')
+        if self.branch != self._find_installed_branch():
+            return True
+
+        # A version check cannot establish which commit an untracked archive
+        # contains. Record a commit only after successfully installing it.
         if self.branch == 'master' and not self._cur_commit_hash:
-            if self.is_latest_version():
-                app.CUR_COMMIT_HASH = self._newest_commit_hash
-                app.CUR_COMMIT_BRANCH = self.branch
+            latest = self._newer_version()
+            if not latest:
                 return False
-            else:
-                self._set_update_text()
-                return True
+            self._set_update_text(latest)
+            return True
 
-        elif self._num_commits_behind > 0 or self._num_commits_ahead > 0:
+        if self._num_commits_behind > 0 or self._num_commits_ahead > 0:
             self._set_update_text()
             return True
 
@@ -110,10 +122,9 @@ class SourceUpdateManager(UpdateManager):
         :return:
         :rtype: bool
         """
-        # Version 0.4.6 is the last version which will run on python 2.7.13.
-        if sys.version_info.major == 2:
+        if any(Path(app.PROG_DIR).glob('.medusa-update-*')):
+            log.warning('Unfinished update found; inspect the recovery directory before retrying')
             return False
-
         return True
 
     def check_for_update(self):
@@ -123,10 +134,13 @@ class SourceUpdateManager(UpdateManager):
 
         commit_hash: hash that we're checking against
         """
+        self._newest_commit_hash = None
+        self._num_commits_behind = self._num_commits_ahead = 0
         gh = get_github_repo(app.GIT_ORG, app.GIT_REPO)
+        switching = self.branch != self._find_installed_branch()
 
         # try to get the newest commit hash and commits by comparing branch and current commit
-        if self._cur_commit_hash:
+        if self._cur_commit_hash and not switching:
             try:
                 branch_compared = gh.compare(base=self.branch, head=self._cur_commit_hash)
                 self._newest_commit_hash = branch_compared.base_commit.sha
@@ -139,10 +153,10 @@ class SourceUpdateManager(UpdateManager):
 
         # fall back and iterate over last 100 (items per page in gh_api) commits
         if not self._newest_commit_hash:
-            for cur_commit in gh.get_commits():
+            for cur_commit in islice(gh.get_commits(sha=self.branch), 100):
                 if not self._newest_commit_hash:
                     self._newest_commit_hash = cur_commit.sha
-                    if not self._cur_commit_hash:
+                    if switching or not self._cur_commit_hash:
                         break
 
                 if cur_commit.sha == self._cur_commit_hash:
@@ -154,7 +168,7 @@ class SourceUpdateManager(UpdateManager):
         log.debug(u'cur_commit = {0}, newest_commit = {1}, num_commits_behind = {2}',
                   self._cur_commit_hash, self._newest_commit_hash, self._num_commits_behind)
 
-    def _set_update_text(self):
+    def _set_update_text(self, version=None):
         if self._num_commits_behind > 0:
             base_url = 'http://github.com/' + self.github_org + '/' + self.github_repo
             if self._newest_commit_hash:
@@ -170,85 +184,39 @@ class SourceUpdateManager(UpdateManager):
         else:
             url = 'http://github.com/' + self.github_org + '/' + self.github_repo + '/releases'
             newest_text = 'There is a <a href="' + url + '" onclick="window.open(this.href); return false;">newer version available</a>'
-            newest_text += ' (' + self.newest_version + ') &mdash; <a href="' + self.get_update_url() + '">Update Now</a>'
+            newest_text += ' (' + (version or self.newest_version) + ') &mdash; <a href="' + self.get_update_url() + '">Update Now</a>'
 
         app.NEWEST_VERSION_STRING = newest_text
 
     def update(self):
         """Download the latest source tarball from github and installs it over the existing version."""
-        tar_download_url = 'http://github.com/' + self.github_org + '/' + self.github_repo + '/tarball/' + self.branch
+        if not self._newest_commit_hash:
+            return False
+        tar_download_url = 'https://github.com/{0}/{1}/tarball/{2}'.format(
+            self.github_org, self.github_repo, self._newest_commit_hash)
 
         try:
-            # prepare the update dir
-            app_update_dir = os.path.join(app.PROG_DIR, u'medusa-update')
+            root = Path(app.PROG_DIR).resolve()
+            staging = Path(tempfile.mkdtemp(prefix='.medusa-stage-', dir=str(root)))
+            try:
+                archive = staging / 'source.tar.gz'
+                if not helpers.download_file(tar_download_url, str(archive), session=self.session):
+                    log.warning('Unable to download source update for {0}', self._newest_commit_hash)
+                    return False
+                source = extract_tree(archive, staging / 'extracted')
+                if not (source / 'start.py').is_file() or (source / 'release.json').exists():
+                    raise ValueError('Expected a Medusa source archive')
+                digests = {path.relative_to(source).as_posix(): file_digest(path)
+                           for path in source.rglob('*') if path.is_file()}
+                # Legacy installs lack a manifest. Only replace paths present
+                # in the source archive, never prune files absent from it.
+                existing = {name for name in digests if (root / name).is_file()}
+                install_files(source, root, existing, digests, self.protected_paths(root))
+            finally:
+                discard_tree(staging)
 
-            if os.path.isdir(app_update_dir):
-                log.info(u'Clearing out update folder {0!r} before extracting', app_update_dir)
-                shutil.rmtree(app_update_dir)
-
-            log.info(u'Clearing update folder {0!r} before extracting', app_update_dir)
-            os.makedirs(app_update_dir)
-
-            # retrieve file
-            log.info(u'Downloading update from {0!r}', tar_download_url)
-            tar_download_path = os.path.join(app_update_dir, u'medusa-update.tar')
-            helpers.download_file(tar_download_url, tar_download_path, session=self.session)
-
-            if not os.path.isfile(tar_download_path):
-                log.warning(u"Unable to retrieve new version from {0!r}, can't update", tar_download_url)
-                return False
-
-            if not tarfile.is_tarfile(tar_download_path):
-                log.warning(u"Retrieved version from {0!r} is corrupt, can't update", tar_download_url)
-                return False
-
-            # extract to medusa-update dir
-            log.info(u'Extracting file {0}', tar_download_path)
-            tar = tarfile.open(tar_download_path)
-            tar.extractall(app_update_dir)
-            tar.close()
-
-            # delete .tar.gz
-            log.info(u'Deleting file {0}', tar_download_path)
-            os.remove(tar_download_path)
-
-            # find update dir name
-            update_dir_contents = [x for x in os.listdir(app_update_dir) if
-                                   os.path.isdir(os.path.join(app_update_dir, x))]
-            if len(update_dir_contents) != 1:
-                log.warning(u'Invalid update data, update failed: {0}', update_dir_contents)
-                return False
-            content_dir = os.path.join(app_update_dir, update_dir_contents[0])
-
-            # walk temp folder and move files to main folder
-            log.info(u'Moving files from {0} to {1}', content_dir, app.PROG_DIR)
-            for dirname, _, filenames in os.walk(content_dir):  # @UnusedVariable
-                dirname = dirname[len(content_dir) + 1:]
-                for curfile in filenames:
-                    old_path = os.path.join(content_dir, dirname, curfile)
-                    new_path = os.path.join(app.PROG_DIR, dirname, curfile)
-
-                    # Avoid DLL access problem on WIN32/64
-                    # These files needing to be updated manually
-                    # or find a way to kill the access from memory
-                    extension = os.path.splitext(curfile)[1]
-                    if extension == '.dll':
-                        try:
-                            log.debug(u'Special handling for {0}', curfile)
-                            os.chmod(new_path, stat.S_IWRITE)
-                            os.remove(new_path)
-                            os.renames(old_path, new_path)
-                        except Exception as e:
-                            log.debug(u'Unable to update {0}: {1!r}', new_path, e)
-                            os.remove(old_path)  # Trash the updated file without moving in new path
-                        continue
-
-                    if os.path.isfile(new_path):
-                        os.remove(new_path)
-                    os.renames(old_path, new_path)
-
-            app.CUR_COMMIT_HASH = self._newest_commit_hash
-            app.CUR_COMMIT_BRANCH = self.branch
+            app.CUR_COMMIT_HASH = self._cur_commit_hash = self._newest_commit_hash
+            app.BRANCH = app.CUR_COMMIT_BRANCH = self.branch
 
         except Exception as e:
             log.exception(u'Error while trying to update: {0}', e)

@@ -13,12 +13,9 @@
                 Checking if medusa needs an update
                 <state-switch :theme="layout.themeName" :state="needUpdateStatus" />
             </div>
-            <div v-if="needUpdateStatus === 'yes'" id="creating_backup">
-                Waiting for Medusa to create a backup:
-                <state-switch :theme="layout.themeName" :state="backupStatus" />
-            </div>
-            <div v-if="backupStatus === 'yes'" id="starting_update">
-                Waiting for Medusa to update:
+            <p v-if="checkMessage">{{checkMessage}}</p>
+            <div v-if="needUpdateStatus === 'yes'" id="starting_update">
+                Waiting for Medusa to back up and update:
                 <state-switch :theme="layout.themeName" :state="updateStatus" />
             </div>
             <div id="restart" v-if="updateStatus === 'yes'">
@@ -46,8 +43,8 @@ export default {
     data() {
         return {
             startUpdate: false,
-            backupStatus: 'loading',
             updateStatus: 'loading',
+            checkMessage: '',
             needUpdateStatus: 'loading'
         };
     },
@@ -71,20 +68,14 @@ export default {
                 this.needUpdateStatus = 'yes';
             } catch (error) {
                 this.needUpdateStatus = 'no';
+                const { response } = error;
+                this.checkMessage = response && response.status === 400 && response.data && response.data.error === 'Update not needed' ?
+                    'Update not needed.' : 'Unable to check for updates. Please try again.';
             }
 
             if (this.needUpdateStatus === 'yes') {
                 try {
-                    await this.client.api.post('system/operation', { type: 'BACKUP' }, { timeout: 1200000 });
-                    this.backupStatus = 'yes';
-                } catch (error) {
-                    this.backupStatus = 'no';
-                }
-            }
-
-            if (this.backupStatus === 'yes') {
-                try {
-                    await this.client.api.post('system/operation', { type: 'UPDATE' });
+                    await this.client.api.post('system/operation', { type: 'UPDATE' }, { timeout: 1200000 });
                     this.updateStatus = 'yes';
                 } catch (error) {
                     this.updateStatus = 'no';

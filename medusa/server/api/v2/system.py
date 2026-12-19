@@ -12,6 +12,7 @@ from medusa.logger.adapters.style import BraceAdapter
 from medusa.server.api.v2.base import BaseRequestHandler
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
+from medusa.updater.update_manager import UpdateCheckError
 from medusa.updater.version_checker import CheckVersion
 
 from tornado.escape import json_decode
@@ -39,6 +40,9 @@ class SystemHandler(BaseRequestHandler):
 
         data = json_decode(self.request.body)
 
+        if data['type'] in ('UPDATE', 'CHECKOUT_BRANCH') and CheckVersion.runs_in_docker():
+            return self._bad_request('Updates are disabled in Docker. Pull a new image and recreate the container.')
+
         if data['type'] == 'RESTART' and data['pid']:
             if not Restart.restart(data['pid']):
                 self._not_found('Pid does not match running pid')
@@ -50,26 +54,30 @@ class SystemHandler(BaseRequestHandler):
             return self._created()
 
         if data['type'] == 'CHECKOUT_BRANCH' and data['branch']:
-            if app.BRANCH != data['branch']:
-                app.BRANCH = data['branch']
+            if CheckVersion().get_branch() != data['branch']:
                 ui.notifications.message('Checking out branch: ', data['branch'])
 
-                if self._backup():
-                    if self._update(data['branch']):
-                        return self._created()
-                    else:
-                        return self._bad_request('Update failed')
+                if self._update(data['branch'], preview=data.get('preview')):
+                    return self._created()
                 else:
-                    return self._bad_request('Backup failed')
+                    return self._bad_request('Update failed')
             else:
                 ui.notifications.message('Already on branch: ', data['branch'])
                 return self._bad_request('Already on branch')
 
-        if data['type'] == 'NEED_UPDATE':
-            if self._need_update():
-                return self._created()
-            else:
-                return self._bad_request('Update not needed')
+        if data['type'] in ('NEED_UPDATE', 'CHECKFORUPDATE'):
+            try:
+                if data['type'] == 'NEED_UPDATE':
+                    return self._created() if self._need_update() else self._bad_request('Update not needed')
+                checker = CheckVersion()
+                if checker.check_for_new_version(force=True) or (checker.runs_in_docker() and app.NEWEST_VERSION_STRING):
+                    return self._created()
+                if checker.update_notice:
+                    return self._conflict(checker.update_notice)
+                return self._bad_request('Version already up to date')
+            except UpdateCheckError as error:
+                log.warning('Update check failed: {0}', error)
+                return self.api_response(503, error='Unable to check for updates. Please try again.')
 
         if data['type'] == 'UPDATE':
             if self._update():
@@ -82,13 +90,6 @@ class SystemHandler(BaseRequestHandler):
                 return self._created()
             else:
                 return self._bad_request('Backup failed')
-
-        if data['type'] == 'CHECKFORUPDATE':
-            check_version = CheckVersion()
-            if check_version.check_for_new_version():
-                return self._created()
-            else:
-                return self._bad_request('Version already up to date')
 
         if data['type'] == 'FORCEADH':
             if app.download_handler_scheduler.forceRun():
@@ -120,21 +121,16 @@ class SystemHandler(BaseRequestHandler):
     def _need_update(self, branch=None):
         """Check if we need an update."""
         checkversion = CheckVersion()
-        if branch:
-            checkversion.updater.branch = branch
-        if checkversion.updater.need_update():
+        if checkversion.need_update(branch=branch) and checkversion.updater.can_update():
             return True
         else:
             ui.notifications.message('No updated needed{branch}'.format(
                 branch=' for branch {0}'.format(branch) if branch else ''
             ), 'Check logs for more information.')
 
-    def _update(self, branch=None):
+    def _update(self, branch=None, preview=None):
         checkversion = CheckVersion()
-        if branch:
-            checkversion.updater.branch = branch
-
-        if checkversion.updater.update():
+        if checkversion.update(branch=branch, preview=preview):
             return True
         else:
             ui.notifications.message('Update failed{branch}'.format(

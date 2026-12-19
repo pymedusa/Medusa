@@ -89,6 +89,7 @@ from medusa.show.show import Show
 from medusa.system.restart import Restart
 from medusa.system.shutdown import Shutdown
 from medusa.tv.series import commit_episode_changes
+from medusa.updater.update_manager import UpdateCheckError
 from medusa.updater.version_checker import CheckVersion
 
 from requests.compat import unquote_plus
@@ -1442,22 +1443,25 @@ class CMD_CheckVersion(ApiCall):
 
     def run(self):
         check_version = CheckVersion()
-        needs_update = check_version.check_for_new_version()
+        try:
+            needs_update = check_version.check_for_new_version()
 
-        data = {
-            'current_version': {
-                'branch': check_version.get_branch(),
-                'commit': check_version.updater.current_commit_hash,
-                'version': check_version.updater.current_version,
-            },
-            'latest_version': {
-                'branch': check_version.get_branch(),
-                'commit': check_version.updater.newest_commit_hash,
-                'version': check_version.updater.newest_version,
-            },
-            'commits_offset': check_version.updater.commits_behind,
-            'needs_update': needs_update,
-        }
+            data = {
+                'current_version': {
+                    'branch': check_version.get_branch(),
+                    'commit': check_version.updater.current_commit_hash,
+                    'version': check_version.updater.current_version,
+                },
+                'latest_version': {
+                    'branch': check_version.get_branch(),
+                    'commit': check_version.updater.newest_commit_hash,
+                    'version': check_version.updater.newest_version,
+                },
+                'commits_offset': check_version.updater.commits_behind,
+                'needs_update': needs_update,
+            }
+        except UpdateCheckError:
+            return _responds(RESULT_FAILURE, msg='Unable to check for updates. Please try again.')
 
         return _responds(RESULT_SUCCESS, data)
 
@@ -1853,16 +1857,11 @@ class CMD_Update(ApiCall):
 
     def run(self):
         check_version = CheckVersion()
-
-        if check_version.check_for_new_version():
-            if check_version.run_backup_if_safe():
-                check_version.update()
-
-                return _responds(RESULT_SUCCESS, msg='Medusa is updating ...')
-
-            return _responds(RESULT_FAILURE, msg='Medusa could not backup config ...')
-
-        return _responds(RESULT_FAILURE, msg='Medusa is already up to date')
+        if check_version.runs_in_docker():
+            return _responds(RESULT_FAILURE, msg='Updates are disabled in Docker. Pull a new image and recreate the container.')
+        if check_version.update():
+            return _responds(RESULT_SUCCESS, msg='Medusa updated. Restart to use the new version.')
+        return _responds(RESULT_FAILURE, msg='Medusa could not update. Check the logs for details.')
 
 
 class CMD_Show(ApiCall):

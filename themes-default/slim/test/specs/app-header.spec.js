@@ -63,3 +63,34 @@ describe('AppHeader.test.js', () => {
         });
     });
 });
+
+describe('Checking for updates', () => {
+    it.each([
+        [{ response: { status: 400, data: { error: 'Version already up to date' } } }, true],
+        [{ response: { status: 503 } }, false],
+        [new Error('Offline'), false]
+    ])('distinguishes a confirmed current version from failed requests', async (error, current) => {
+        const post = jest.fn().mockRejectedValue(error);
+        const $snotify = { info: jest.fn(), error: jest.fn() };
+        const confirmDialog = jest.fn();
+        await AppHeader.methods.checkForupdates.call({ client: { api: { post } }, $snotify, confirmDialog });
+        expect($snotify.info).toHaveBeenCalledTimes(current ? 2 : 1);
+        expect($snotify.error).toHaveBeenCalledTimes(current ? 0 : 1);
+        expect(confirmDialog).not.toHaveBeenCalled();
+    });
+});
+
+it('shows the local branch warning without prompting for an update', async () => {
+    const warning = 'Local branch is ahead of the remote. No update is available.';
+    const post = jest.fn().mockRejectedValue({ response: { status: 409, data: { error: warning } } });
+    const $snotify = { info: jest.fn(), error: jest.fn() };
+    const confirmDialog = jest.fn();
+    const state = { client: { api: { post } }, $snotify, confirmDialog };
+    await AppHeader.methods.checkForupdates.call(state);
+    expect($snotify.info).toHaveBeenLastCalledWith(warning);
+    expect($snotify.error).not.toHaveBeenCalled();
+    expect(confirmDialog).not.toHaveBeenCalled();
+    post.mockResolvedValueOnce({});
+    await AppHeader.methods.checkForupdates.call(state, 'click');
+    expect(confirmDialog).toHaveBeenCalledWith('click', 'newversion');
+});

@@ -212,6 +212,13 @@ python start.py
 
 A systemd service template is available in [`runscripts/init.systemd`](runscripts/init.systemd) for Linux installations.
 
+### Release archives
+
+With Python 3.10 or later, extract the verified release archive and run
+`python start.py` from its `medusa` directory. The libraries and built frontend
+are included. See [Release packages](docs/release-packages.md)
+for verification, stable and nightly updates, and recovery.
+
 ### Other platforms and community packages
 
 Platform-specific installers and NAS packages may be maintained by community projects. Check their documentation and maintenance status before installing.
