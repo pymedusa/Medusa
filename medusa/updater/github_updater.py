@@ -7,7 +7,6 @@ import os
 import platform
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 from medusa import app, notifiers
@@ -290,8 +289,21 @@ class GitUpdateManager(UpdateManager):
 
         return False
 
+    @property
+    def update_block_reason(self):
+        """An ahead-only checkout has no incoming commits, even with reset enabled."""
+        if self._num_commits_ahead:
+            if not self._num_commits_behind:
+                return 'Local branch is ahead of the remote. No update is available.'
+            if not self._is_hard_reset_allowed():
+                return 'Local and remote branches have diverged. Resolve the local commits before updating.'
+        return None
+
     def _set_update_text(self):
-        if self._num_commits_behind > 0 or self._is_hard_reset_allowed():
+        newest_text = self.update_block_reason
+        if newest_text:
+            log.warning(newest_text)
+        else:
             base_url = 'http://github.com/' + self.github_org + '/' + self.github_repo
             if self._newest_commit_hash:
                 url = base_url + '/compare/' + self._cur_commit_hash + '...' + self._newest_commit_hash
@@ -308,30 +320,22 @@ class GitUpdateManager(UpdateManager):
                                                                      s='s' if self._num_commits_ahead > 1 else '')
             newest_text += ') &mdash; <a href="' + self.get_update_url() + '">Update Now</a>'
 
-        elif self._num_commits_ahead > 0:
-            newest_text = u'Local branch is ahead of {0}. Automatic update not possible'.format(self.branch)
-            log.warning(newest_text)
-        else:
-            return
-
         app.NEWEST_VERSION_STRING = newest_text
 
     def can_update(self):
-        """Return whether update can be executed.
+        """Only offer an update that can actually be installed."""
+        return self.update_block_reason is None
 
-        :return:
-        :rtype: bool
-        """
-        # Version 0.4.6 is the last version which will run on python 2.7.13.
-        if sys.version_info.major == 2:
-            return False
-
-        return self._num_commits_ahead <= 0 or self._is_hard_reset_allowed()
-
-    def safe_for_auto_update(self):
-        """Skip unattended updates when tracked files or local history have changed."""
+    def automatic_skip_reason(self):
+        """Explain why an unattended update would be unsafe."""
+        if self._num_commits_ahead:
+            return 'Automatic update skipped because the branch has local commits.'
         output, _, status = self._run_git(self._git_path, ['status', '--porcelain', '--untracked-files=no'])
-        return status == 0 and not output and not self._num_commits_ahead
+        if status:
+            return 'Automatic update skipped because Git could not check the working tree.'
+        if output:
+            return 'Automatic update skipped because tracked files have local changes.'
+        return None
 
     @staticmethod
     def _checkout_paths(paths):
@@ -388,7 +392,7 @@ class GitUpdateManager(UpdateManager):
 
     def _checkout(self):
         """Switch to the checked commit without discarding edits or local history."""
-        if not self.safe_for_auto_update():
+        if self.automatic_skip_reason():
             return False
         ref = 'refs/heads/' + self.branch
         _, _, status = self._run_git(self._git_path, ['show-ref', '--verify', '--quiet', ref])
@@ -407,7 +411,7 @@ class GitUpdateManager(UpdateManager):
         if not self.update_commit_hash() or self._cur_commit_hash != self._newest_commit_hash:
             return False
         if status:
-            if not self.safe_for_auto_update():
+            if self.automatic_skip_reason():
                 return False
             log.warning('Git checkout returned {0} but the verified branch and commit are installed', status)
         return True

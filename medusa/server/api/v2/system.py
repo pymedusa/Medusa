@@ -69,8 +69,11 @@ class SystemHandler(BaseRequestHandler):
             try:
                 if data['type'] == 'NEED_UPDATE':
                     return self._created() if self._need_update() else self._bad_request('Update not needed')
-                if CheckVersion().check_for_new_version(force=True) or app.NEWEST_VERSION_STRING:
+                checker = CheckVersion()
+                if checker.check_for_new_version(force=True) or (checker.runs_in_docker() and app.NEWEST_VERSION_STRING):
                     return self._created()
+                if checker.update_notice:
+                    return self._conflict(checker.update_notice)
                 return self._bad_request('Version already up to date')
             except UpdateCheckError as error:
                 log.warning('Update check failed: {0}', error)

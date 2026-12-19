@@ -79,3 +79,18 @@ describe('Checking for updates', () => {
         expect(confirmDialog).not.toHaveBeenCalled();
     });
 });
+
+it('shows the local branch warning without prompting for an update', async () => {
+    const warning = 'Local branch is ahead of the remote. No update is available.';
+    const post = jest.fn().mockRejectedValue({ response: { status: 409, data: { error: warning } } });
+    const $snotify = { info: jest.fn(), error: jest.fn() };
+    const confirmDialog = jest.fn();
+    const state = { client: { api: { post } }, $snotify, confirmDialog };
+    await AppHeader.methods.checkForupdates.call(state);
+    expect($snotify.info).toHaveBeenLastCalledWith(warning);
+    expect($snotify.error).not.toHaveBeenCalled();
+    expect(confirmDialog).not.toHaveBeenCalled();
+    post.mockResolvedValueOnce({});
+    await AppHeader.methods.checkForupdates.call(state, 'click');
+    expect(confirmDialog).toHaveBeenCalledWith('click', 'newversion');
+});

@@ -244,6 +244,8 @@ when the selected branch and commit are installed and tracked files are clean.
 Git updates stop if the index or incoming tree conflicts with your configuration
 file, databases, backup directory or a separate data directory inside the checkout.
 Medusa checks intermediate symlinks as well as their destinations before cleanup.
+When the local branch is ahead with no incoming commits, Medusa shows a
+warning and leaves the branch in place even if Git reset is enabled.
 Scheduled Git updates only fast-forward a clean checkout. They skip tracked edits
 and local commits, even when Git reset is enabled, and leave untracked files in
 place. Save local changes before running a manual Git update. Manual updates can

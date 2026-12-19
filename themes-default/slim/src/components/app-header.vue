@@ -279,6 +279,8 @@ export default {
                 const { response } = error;
                 if (response && response.status === 400 && response.data && response.data.error === 'Version already up to date') {
                     this.$snotify.info('You are already on the latest version');
+                } else if (response && response.status === 409 && response.data && response.data.error) {
+                    this.$snotify.info(response.data.error);
                 } else {
                     this.$snotify.error('Unable to check for updates. Please try again.');
                 }

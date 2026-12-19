@@ -32,6 +32,8 @@ class CheckVersion(object):
 
     def __init__(self):
         self.amActive = False
+        self.update_notice = None
+        self.update_skip_reason = None
         self.updater = self.find_install_type()
         self.session = MedusaSafeSession()
 
@@ -60,12 +62,13 @@ class CheckVersion(object):
                 log.warning('Update check failed: {0}', error)
                 available = False
             if available and app.AUTO_UPDATE:
-                log.info(u'New update found, starting auto-updater ...')
-                ui.notifications.message('New update found, starting auto-updater')
                 if self.update(automatic=True):
                     log.info(u'Update was successful!')
                     ui.notifications.message('Update was successful')
                     app.events.put(app.events.SystemEvent.RESTART)
+                elif self.update_skip_reason:
+                    log.warning(self.update_skip_reason)
+                    ui.notifications.message(self.update_skip_reason)
                 else:
                     log.info(u'Update failed!')
                     ui.notifications.message('Update failed!')
@@ -300,6 +303,7 @@ class CheckVersion(object):
         :force: if true the VERSION_NOTIFY setting will be ignored and a check will be forced
         :return: bool, True for new version or False for no new version.
         """
+        self.update_notice = None
         if not self.updater or (not app.VERSION_NOTIFY and not app.AUTO_UPDATE and not force):
             log.info(u'Version checking is disabled, not checking for the newest version')
             app.NEWEST_VERSION_STRING = None
@@ -318,8 +322,13 @@ class CheckVersion(object):
             # no updates needed
             return False
 
-        # found updates
-        return self.updater.can_update()
+        if self.updater.can_update():
+            return True
+        if isinstance(self.updater, GitUpdateManager):
+            self.update_notice = self.updater.update_block_reason
+        elif not isinstance(self.updater, DockerUpdateManager):
+            self.update_notice = 'Update unavailable. Check the logs before retrying.'
+        return False
 
     def check_for_new_news(self, force=False):
         """
@@ -364,16 +373,23 @@ class CheckVersion(object):
         return False
 
     def update(self, branch=None, automatic=False, preview=None):
+        self.update_skip_reason = None
         if self.runs_in_docker() or not self.updater:
             return False
         if not _UPDATE_LOCK.acquire(blocking=False):
             log.warning('An update is already in progress')
             return False
         try:
-            if self.need_update(branch) and self.updater.can_update():
-                if automatic and isinstance(self.updater, GitUpdateManager) and not self.updater.safe_for_auto_update():
-                    log.warning('Skipping automatic Git update because the checkout is not clean or has local commits')
+            if not self.need_update(branch):
+                return False
+            if automatic and isinstance(self.updater, GitUpdateManager):
+                self.update_skip_reason = self.updater.automatic_skip_reason()
+                if self.update_skip_reason:
                     return False
+            if self.updater.can_update():
+                if automatic:
+                    log.info(u'New update found, starting auto-updater ...')
+                    ui.notifications.message('New update found, starting auto-updater')
                 switching = branch is not None and isinstance(self.updater, ReleaseUpdateManager)
                 if switching and not isinstance(preview, dict):
                     log.warning('A verified release preview is required to switch channels')

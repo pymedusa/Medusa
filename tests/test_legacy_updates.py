@@ -4,10 +4,10 @@ import errno
 import io
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 from zipfile import ZipFile
@@ -83,6 +83,7 @@ def operation(kind, **params):
     handler.request = SimpleNamespace(body=json.dumps(dict(type=kind, **params)).encode())
     handler.api_response = lambda status, error: (status, error)
     handler._bad_request = lambda message: message
+    handler._conflict = lambda message: (409, message)
     handler._created = lambda: 'created'
     return handler.post('operation')
 
@@ -235,11 +236,34 @@ def test_git_update_and_repeat(install, monkeypatch, requests_mock, branch, rese
     assert_preserved(install)
 
 
-def test_git_local_edits_survive_automatic_update(install, monkeypatch, requests_mock):
+@pytest.mark.parametrize('allow_reset', [False, True])
+def test_git_ahead_only_warns_without_offering_or_installing_update(install, monkeypatch, requests_mock, allow_reset):
+    git_install(install, 'master', monkeypatch)
+    remote = install.parent / 'remote'
+    git(remote, 'reset', '--hard', 'HEAD~1')
+    git(install, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'local')
+    local = git(install, 'rev-parse', 'HEAD')
+    app.GIT_RESET = True
+    app.GIT_RESET_BRANCHES = ['master'] if allow_reset else ['develop']
+    for _ in range(2):
+        assert operation('CHECKFORUPDATE') == (409, 'Local branch is ahead of the remote. No update is available.')
+        assert 'Update Now' not in app.NEWEST_VERSION_STRING
+    assert operation('NEED_UPDATE') == 'Update not needed'
+    assert operation('UPDATE') == 'Update failed'
+    assert git(install, 'rev-parse', 'HEAD') == local
+    assert not requests_mock.called
+    assert_preserved(install, backup=False)
+
+
+@pytest.mark.parametrize('staged', [False, True])
+def test_git_local_edits_survive_automatic_update(install, monkeypatch, requests_mock, staged):
     target = git_install(install, 'develop', monkeypatch)
     database_version(requests_mock, target)
     original = git(install, 'rev-parse', 'HEAD')
     (install / 'start.py').write_bytes(b'local edit')
+    if staged:
+        git(install, 'add', 'start.py')
+    index = git(install, 'show', ':start.py')
     custom = install / 'medusa' / 'custom.py'
     custom.parent.mkdir()
     custom.write_bytes(b'custom plugin')
@@ -254,8 +278,23 @@ def test_git_local_edits_survive_automatic_update(install, monkeypatch, requests
     assert (install / 'start.py').read_bytes() == b'local edit'
     app.events.put.assert_not_called()
     assert_preserved(install, backup=False)
-    git(install, 'restore', 'start.py')
+    assert git(install, 'show', ':start.py') == index
+    ui.notifications.message.assert_called_once_with('Automatic update skipped because tracked files have local changes.')
+    git(install, 'restore', '--source=HEAD', '--staged', '--worktree', 'start.py')
+
+    # The previous skip must not hide a real failure on the next run.
+    ui.notifications.message.reset_mock()
+    requests_mock.get('https://raw.githubusercontent.com/pymedusa/Medusa/' + target + '/medusa/databases/main_db.py',
+                      status_code=503)
     checker.run()
+    ui.notifications.message.assert_called_with('Update failed!')
+    app.events.put.assert_not_called()
+    assert git(install, 'rev-parse', 'HEAD') == original
+    assert_preserved(install, backup=False)
+
+    database_version(requests_mock, target)
+    checker.run()
+    ui.notifications.message.assert_called_with('Update was successful')
     assert git(install, 'rev-parse', 'HEAD') == target
     assert (install / 'start.py').read_bytes() == b'updated'
     assert custom.read_bytes() == b'custom plugin'
@@ -270,7 +309,13 @@ def test_git_auto_update_preserves_local_commit(install, monkeypatch, requests_m
     (install / 'start.py').write_bytes(b'local version')
     git(install, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'local')
     local = git(install, 'rev-parse', 'HEAD')
-    assert not CheckVersion().update(automatic=True)
+    app.AUTO_UPDATE = True
+    monkeypatch.setattr(app, 'events', Mock())
+    monkeypatch.setattr(helpers, 'get_broken_providers', lambda: None)
+    monkeypatch.setattr(CheckVersion, 'check_for_new_news', lambda *args: None)
+    CheckVersion().run()
+    ui.notifications.message.assert_called_once_with('Automatic update skipped because the branch has local commits.')
+    app.events.put.assert_not_called()
     assert not check.called
     assert git(install, 'rev-parse', 'HEAD') == local
     assert (install / 'start.py').read_bytes() == b'local version'
