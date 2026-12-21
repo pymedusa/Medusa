@@ -1651,8 +1651,17 @@ class Series(TV):
 
         self.classification = getattr(indexed_show, 'classification', 'Scripted')
         self.genre = getattr(indexed_show, 'genre', '')
-        self.network = getattr(indexed_show, 'network', '')
-        self.runtime = int(getattr(indexed_show, 'runtime', 0) or 0)
+        # IMDb may omit both the original broadcaster and the series runtime on refresh.
+        network = getattr(indexed_show, 'network', '')
+        runtime = getattr(indexed_show, 'runtime', 0)
+        inferred = getattr(indexed_show, 'network_inferred', False)
+        if self.indexer != INDEXER_IMDB or (network and (not self.network or not inferred)):
+            self.network = network
+        elif inferred and network and network != self.network:
+            log.debug('IMDb network for {0} ({1}) kept saved network {2} over inferred {3}',
+                      self.name, ImdbIdentifier(self.series_id).imdb_id, self.network, network)
+        if runtime or self.indexer != INDEXER_IMDB:
+            self.runtime = int(runtime or 0)
 
         # set the externals, using the result from the indexer.
         self.externals = {k: v for k, v in viewitems(getattr(indexed_show, 'externals', {})) if v}
@@ -1744,9 +1753,12 @@ class Series(TV):
 
         try:
             imdb_info = imdb_api.get_title(self.imdb_id)
+            if imdb_info:
+                # IMDbPie builds genres from the same cached GraphQL title.
+                imdb_genres = imdb_api.get_title_genres(self.imdb_id)
         except Exception as error:
-            log.warning('{id}: IMDbPie error while loading show info: {error}',
-                        {'id': self.series_id, 'error': error})
+            log.warning('{id}: IMDbPie error while loading show info for {imdb_id}: {error}',
+                        {'id': self.series_id, 'imdb_id': self.imdb_id, 'error': error})
             imdb_info = None
 
         if not imdb_info:
@@ -1754,22 +1766,31 @@ class Series(TV):
                       {'id': self.series_id, 'imdb_id': self.imdb_id})
             return
 
-        # Additional query needed to get genres
-        imdb_genres = imdb_api.get_title_genres(self.imdb_id)
+        year = safe_get(imdb_info, ('base', 'year'))
+        runtime = safe_get(imdb_info, ('base', 'runningTimeInMinutes'))
+        if self.imdb_info.get('imdb_id') == self.imdb_id:
+            # save_to_db removes the cached row without a year.
+            year = year or self.imdb_year or ''
+            runtime = runtime or self.imdb_runtime or ''
 
-        self.imdb_info.update({
+        metadata = {
             'imdb_id': self.imdb_id,
             'title': safe_get(imdb_info, ('base', 'title')),
-            'year': safe_get(imdb_info, ('base', 'year')),
+            'year': year,
             'akas': '',
             'genres': '|'.join(safe_get(imdb_genres, ('genres',))),
             'rating': text_type(safe_get(imdb_info, ('ratings', 'rating'))),
             'votes': safe_get(imdb_info, ('ratings', 'ratingCount')),
-            'runtimes': safe_get(imdb_info, ('base', 'runningTimeInMinutes')),
+            'runtimes': runtime,
             'certificates': '',
             'plot': safe_get(imdb_info, ('plot', 'outline', 'text')),
             'last_update': datetime.date.today().toordinal(),
-        })
+        }
+        if self.imdb_info.get('imdb_id') == self.imdb_id:
+            for field in imdb_api.failed_fields.get(self.imdb_id, ()):
+                if field in self.imdb_info:
+                    metadata.pop(field, None)
+        self.imdb_info.update(metadata)
 
         # Let's try to fix the show name (with year) if we have the year from the imdb info.
         if self.imdb_year and not self.start_year:

@@ -63,7 +63,7 @@ from medusa.helper.exceptions import (
     ex,
 )
 from medusa.indexers.api import indexerApi
-from medusa.indexers.config import indexerConfig
+from medusa.indexers.config import INDEXER_IMDB, indexerConfig
 from medusa.indexers.exceptions import (
     IndexerEpisodeNotFound,
     IndexerError,
@@ -882,7 +882,11 @@ class Episode(TV):
 
         firstaired = getattr(my_ep, 'firstaired', None)
         if not firstaired or firstaired == '0000-00-00':
-            firstaired = str(date.fromordinal(1))
+            # IMDb may provide only a year or month. Preserve a precise date for the same episode.
+            if self.indexer == INDEXER_IMDB and self.airdate and self.indexerid == getattr(my_ep, 'id', None):
+                firstaired = self.airdate.isoformat()
+            else:
+                firstaired = str(date.fromordinal(1))
         raw_airdate = [int(x) for x in firstaired.split('-')]
 
         try:

@@ -3,13 +3,16 @@
 from __future__ import unicode_literals
 
 import threading
+from datetime import date
+from types import SimpleNamespace
 
 from medusa import app
 from medusa.common import SKIPPED
 from medusa.indexers.base import Show
-from medusa.indexers.config import INDEXER_TVDBV2
+from medusa.indexers.config import INDEXER_IMDB, INDEXER_TVDBV2
 from medusa.indexers.tvdbv2.api import TVDBv2
 from medusa.queues import show_queue
+from medusa.tv import episode as episode_module
 from medusa.tv import series as series_module
 from medusa.tv.series import Series, SeriesIdentifier
 
@@ -199,3 +202,68 @@ def test_add_queue_completes_with_malformed_tvdb_imdb_metadata(monkeypatch, isol
         series_module.Imdb.return_value.get_title.assert_called_once_with(expected)
     else:
         series_module.Imdb.return_value.get_title.assert_not_called()
+
+
+@pytest.mark.parametrize('indexer, fields, expected', [
+    (INDEXER_IMDB, {}, ('AMC', 48)),
+    (INDEXER_IMDB, {'network': 'NBC', 'network_inferred': True}, ('AMC', 48)),
+    (INDEXER_IMDB, {'network': 'NBC', 'runtime': 45}, ('NBC', 45)),
+    (INDEXER_TVDBV2, {}, ('', 0)),
+])
+def test_imdb_refresh_preserves_missing_network_and_runtime(isolated_series, indexer, fields, expected):
+    """Only IMDb refreshes should preserve missing network and runtime values."""
+    isolated_series.indexer = indexer
+    isolated_series.network = 'AMC'
+    isolated_series.runtime = 48
+    indexed_show = Show()
+    indexed_show.data.update({'seriesname': 'Test Show', 'status': 'Continuing', 'id': isolated_series.series_id})
+    indexed_show.data.update(fields)
+    api = MagicMock(indexer=indexer)
+    api.__getitem__.return_value = indexed_show
+    isolated_series.indexer_api = api
+
+    isolated_series.load_from_indexer(tvapi=api)
+
+    assert (isolated_series.network, isolated_series.runtime) == expected
+    if fields.get('network_inferred'):
+        isolated_series.network = ''
+        isolated_series.load_from_indexer(tvapi=api)
+        assert isolated_series.network == 'NBC'
+
+
+def test_imdb_network_logs_only_conflicting_inference(isolated_series, imdb_warnings):
+    """Explain a rejected replacement once without logging routine same-network refreshes."""
+    imdb_warnings.set_level('DEBUG', logger='medusa.tv.series')
+    isolated_series.indexer = INDEXER_IMDB
+    isolated_series.network = 'AMC'
+    indexed_show = Show()
+    indexed_show.data.update({'seriesname': 'Test Show', 'status': 'Continuing', 'id': isolated_series.series_id,
+                              'network': 'NBC', 'network_inferred': True})
+    api = MagicMock(indexer=INDEXER_IMDB)
+    api.__getitem__.return_value = indexed_show
+    isolated_series.indexer_api = api
+    isolated_series.load_from_indexer(tvapi=api)
+    indexed_show.data['network'] = 'AMC'
+    isolated_series.load_from_indexer(tvapi=api)
+    messages = [record.getMessage() for record in imdb_warnings.records if 'kept saved network' in record.getMessage()]
+    assert len(messages) == 1
+    assert 'Test Show' in messages[0] and 'AMC' in messages[0] and 'NBC' in messages[0]
+    assert isolated_series.network == 'AMC'
+
+
+@pytest.mark.parametrize('indexer, old_id, expected', [
+    (INDEXER_IMDB, 959621, date(2008, 1, 20)),
+    (INDEXER_IMDB, 1234567, date.min),
+    (INDEXER_TVDBV2, 959621, date.min),
+])
+def test_incomplete_imdb_airdate_preserves_only_same_episode(monkeypatch, create_tvshow, create_tvepisode, indexer, old_id, expected):
+    """A partial date should not erase a known date or copy it to a different episode."""
+    show = create_tvshow(indexer=indexer, indexerid=903747)
+    episode = create_tvepisode(show, 1, 1)
+    episode.airdate = date(2008, 1, 20)
+    episode.indexerid = old_id
+    monkeypatch.setattr(episode_module, 'get_scene_absolute_numbering', Mock(return_value=1))
+    monkeypatch.setattr(episode, '_load_scene_numbering', Mock())
+    monkeypatch.setattr(episode, 'save_to_db', Mock())
+    episode.load_from_indexer(cached_season={1: SimpleNamespace(id=959621, episodename='Pilot')})
+    assert episode.airdate == expected

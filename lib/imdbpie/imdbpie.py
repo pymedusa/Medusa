@@ -8,14 +8,20 @@ import time
 from datetime import date
 import tempfile
 import logging
+import unicodedata
 
 import requests
-from urllib.parse import urlencode, urljoin, quote
-from http import client as httplib
+from urllib.parse import urljoin, urlparse, quote
 
-from .constants import BASE_URI, SEARCH_BASE_URI
+from .constants import (
+    BASE_URI,
+    GRAPHQL_CLIENT_NAME,
+    GRAPHQL_URI,
+    SEARCH_BASE_URI,
+)
 from .auth import Auth
 from .exceptions import ImdbAPIError
+from .graphql import Fetcher
 
 logger = logging.getLogger(__name__)
 
@@ -150,21 +156,6 @@ class Imdb(Auth):
             )
         return resource
 
-    def iter_title_names(self, imdb_id):
-        """Yield IMDb titles, fetching the full alias list only if needed."""
-        info = self.get_title_auxiliary(imdb_id)
-        for key in ('title', 'originalTitle'):
-            if info.get(key):
-                yield info[key]
-
-        sample = info.get('alternateTitlesSample') or ()
-        yield from sample
-        if len(sample) < (info.get('alternateTitlesCount') or 0):
-            versions = self.get_title_versions(imdb_id)
-            for alias in versions.get('alternateTitles') or ():
-                if alias.get('title'):
-                    yield alias['title']
-
     def _simple_get_method(self, method, path):
         """Return client method generated from ``_SIMPLE_GET_ENDPOINTS``."""
 
@@ -188,19 +179,18 @@ class Imdb(Auth):
         if not any(char.isalnum() for char in query):
             return {'d': []}
 
-        # Public suggestions accept Unicode and do not need API credentials.
-        query = re.sub(r'\W+', '+', query).strip('+')
+        # Public JSON suggestions accept Unicode without API credentials.
         path = '/suggestion/x/{0}.json'.format(quote(query, safe=''))
+        url = urljoin(SEARCH_BASE_URI, path)
         response = self.session.get(
-            urljoin(SEARCH_BASE_URI, path),
-            headers={'Accept-Language': self.locale},
-            timeout=30,
+            url, headers={'Accept-Language': self.locale}, timeout=30
         )
         response.raise_for_status()
         return response.json()
 
     def search_for_name(self, name):
         logger.info('called search_for_name %s', name)
+        name = self._normalize_search_query(name)
         search_results = self._suggest_search(name)
         results = []
         for result in search_results.get('d', ()):
@@ -216,6 +206,7 @@ class Imdb(Auth):
 
     def search_for_title(self, title):
         logger.info('called search_for_title %s', title)
+        title = self._normalize_search_query(title)
         search_results = self._suggest_search(title)
         results = []
         for result in search_results.get('d', ()):
@@ -299,8 +290,12 @@ class Imdb(Auth):
         )
 
     @staticmethod
-    def _parse_dirty_json(data):
-        match_json_within_dirty_json = r'imdb\$.+\((.+)\)'
+    def _parse_dirty_json(data, query=None):
+        if query is None:
+            match_json_within_dirty_json = r'imdb\$.+\({1}(.+)\){1}'
+        else:
+            # No need to unquote as the json is containing quoted query
+            match_json_within_dirty_json = r'imdb\${}\((.+)\)'.format(query)
         data_clean = re.match(
             match_json_within_dirty_json, data, re.IGNORECASE
         ).groups()[0]
@@ -349,17 +344,19 @@ class Imdb(Auth):
 
     def _get_cached(self, url, params=None):
         """``_get`` with a ``cache_ttl`` second memory cache."""
-        if not self.cache_ttl:
-            return self._get(url=url, params=params)
         key = (url, tuple(sorted((params or {}).items())))
+        return self._cached(key, lambda: self._get(url=url, params=params))
+
+    def _cached(self, key, fetch):
+        if not self.cache_ttl:
+            return fetch()
         cached = self._resource_cache.get(key)
         now = time.monotonic()
         if cached is not None and cached[0] > now:
             # Hand out a copy so callers cannot mutate the cached payload.
             return copy.deepcopy(cached[1])
-        resource = self._get(url=url, params=params)
+        resource = fetch()
         if resource is not None:
-            # Do not cache error responses, they clear up on the next call.
             self._evict_cache(now)
             self._resource_cache[key] = (
                 now + self.cache_ttl,
@@ -367,29 +364,52 @@ class Imdb(Auth):
             )
         return resource
 
-    def _get(self, url, params=None):
-        headers = {'Accept-Language': self.locale}
-        if params:
-            full_url = '{0}?{1}'.format(url, urlencode(params))
-        else:
-            full_url = url
-        headers.update(self.get_auth_headers(full_url))
-        resp = self.session.get(url, headers=headers, params=params)
-        if not resp.ok:
-            if resp.status_code == httplib.NOT_FOUND:
-                raise LookupError('Resource {0} not found'.format(url))
-            else:
-                msg = '{0} {1}'.format(resp.status_code, resp.text)
-                raise ImdbAPIError(msg)
-        resp_data = resp.content.decode('utf-8')
-        try:
-            resp_dict = json.loads(resp_data)
-        except ValueError:
-            resp_dict = self._parse_dirty_json(data=resp_data)
+    def _get(self, url, query=None, params=None):
+        """Return the legacy resource for ``url``, built from GraphQL."""
+        return Fetcher(self).fetch(urlparse(url).path, params)
 
-        if resp_dict.get('error'):
-            return None
-        return resp_dict
+    def _graphql(self, query, variables=None):
+        language = self.locale.replace('_', '-')
+        headers = {
+            'Accept-Language': self.locale,
+            'Content-Type': 'application/json',
+            'x-imdb-client-name': GRAPHQL_CLIENT_NAME,
+            'x-imdb-user-country': self.region,
+            'x-imdb-user-language': language,
+        }
+        resp = self.session.post(
+            GRAPHQL_URI,
+            json={'query': query, 'variables': variables or {}},
+            headers=headers,
+            timeout=30,
+        )
+        if resp is None:
+            # Medusa's indexer session can return None on a transport failure.
+            raise ImdbAPIError('IMDb GraphQL request received no response')
+        try:
+            payload = resp.json()
+        except ValueError:
+            payload = None
+        data = payload.get('data') if isinstance(payload, dict) else None
+        errors = payload.get('errors') if isinstance(payload, dict) else None
+        if not resp.ok or not isinstance(data, dict) or not data or (
+            errors and not any(data.values())
+        ):
+            # Medusa logs exceptions. Never include response bodies.
+            raise ImdbAPIError('IMDb GraphQL request failed (HTTP {0})'.format(resp.status_code))
+        if errors:
+            self._report_partial_errors(query, variables or {}, data, errors)
+        return data
+
+    def _report_partial_errors(self, query, variables, data, errors):
+        """Optional Medusa hook. See medusa/imdb.py and lib/readme.md."""
+
+    def _graphql_cached(self, query, variables):
+        """``_graphql`` with a ``cache_ttl`` second memory cache."""
+        key = ('graphql', query, tuple(sorted(variables.items())))
+        return self._cached(
+            key, lambda: self._graphql(query=query, variables=variables)
+        )
 
     def _redirection_title_check(self, imdb_id):
         if self.is_redirection_title(imdb_id):
@@ -424,6 +444,24 @@ class Imdb(Auth):
         except LookupError:
             # If ID doesn't exist at all, it's not a redirection
             return False
+
+    @staticmethod
+    def _normalize_search_query(query):
+        words = []
+        current = []
+        for char in query:
+            if (
+                char.isalnum()
+                or char == '_'
+                or unicodedata.category(char).startswith('M')
+            ):
+                current.append(char)
+            elif current:
+                words.append(''.join(current))
+                current = []
+        if current:
+            words.append(''.join(current))
+        return '+'.join(words)
 
     @staticmethod
     def _title_not_found(msg=''):

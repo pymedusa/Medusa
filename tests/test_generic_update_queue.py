@@ -109,3 +109,15 @@ def test_unexpected_scheduling_failure_clears_activity(recommended_queue, monkey
 
     generic_update_queue.log.exception.assert_called_once()
     assert scheduler.amActive is False
+
+
+def test_failed_imdb_chart_warns_without_exposing_response(requests_mock, imdb_warnings):
+    """The queue should identify a failed recommendations chart with one warning."""
+    requests_mock.post('https://api.graphql.imdb.com/', status_code=403, text='private response')
+    item = RecommendedShowQueueItem(GenericQueueActions.UPDATE_RECOMMENDED_LIST_IMDB)
+    item._get_imdb_shows()
+    warnings = [record.getMessage() for record in imdb_warnings.records if record.name == 'medusa.generic_update_queue']
+    assert len(warnings) == 1
+    assert 'IMDb recommendations' in warnings[0]
+    assert 'HTTP 403' in warnings[0]
+    assert 'private response' not in imdb_warnings.text
