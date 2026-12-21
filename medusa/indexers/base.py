@@ -560,6 +560,12 @@ class ShowContainer(dict):
         self._stack = []
         self._lastgc = time.time()
 
+    def discard(self, key):
+        """Remove a failed import from the cache and its eviction order."""
+        if key in self:
+            del self[key]
+            self._stack.remove(key)
+
     def __setitem__(self, key, value):
         """Set ShowContainer attribut."""
         self._stack.append(key)

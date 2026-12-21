@@ -28,7 +28,6 @@ from medusa import app, db, helpers
 from medusa.cache import recommended_series_cache
 from medusa.helpers import ensure_list
 from medusa.helpers.externals import load_externals_from_db, save_externals_to_db, show_in_library
-from medusa.imdb import Imdb
 from medusa.indexers.config import EXTERNAL_ANIDB, EXTERNAL_ANILIST, EXTERNAL_IMDB, EXTERNAL_TRAKT
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.session.core import MedusaSession
@@ -46,7 +45,6 @@ session = MedusaSession()
 class LazyApi(object):
     """Decorators to lazily construct API classes."""
 
-    imdb_api = None
     anidb_api = None
 
     @classmethod
@@ -60,20 +58,6 @@ class LazyApi(object):
         def func_wrapper(*args, **kwargs):
             if cls.anidb_api is None:
                 cls.anidb_api = Anidb(cache_dir=join(app.CACHE_DIR, 'simpleanidb'))
-            return func(*args, **kwargs)
-        return func_wrapper
-
-    @classmethod
-    def load_imdb_api(cls, func):
-        """
-        Decorate a function to lazy load the imdb_api.
-
-        We need to do this, because we're overriding the cache location of the library.
-        As the module is imported before the app.CACHE_DIR location has been read, we can't initialize it at module level.
-        """
-        def func_wrapper(*args, **kwargs):
-            if cls.imdb_api is None:
-                cls.imdb_api = Imdb(session=session)
             return func(*args, **kwargs)
         return func_wrapper
 
@@ -172,7 +156,8 @@ class RecommendedShow(BasePopular):
         self.image_src = posixpath.join('cache', 'images', self.cache_subfolder, os.path.basename(image_url))
 
         if not os.path.isfile(full_path):
-            helpers.download_file(image_url, full_path, session=self.session)
+            return helpers.download_file(image_url, full_path, session=self.session)
+        return True
 
     def flag_as_anime(self, tvdbid):
         """Use the simpleanidb lib, to check the anime-lists.xml for an anime show mapping with this tvdbid.
@@ -204,8 +189,13 @@ class RecommendedShow(BasePopular):
         recommended_db_con = db.DBConnection('recommended.db')
         # Add to db
 
+        # Only IMDb supplies field-level information for partial refreshes.
+        preserve = getattr(self, 'preserve_fields', ()) if self.source == EXTERNAL_IMDB else ()
+        columns = 'recommended_show_id'
+        if preserve:
+            columns += ', rating, votes, image_src, genres, plot'
         existing_show = recommended_db_con.select(
-            'SELECT recommended_show_id from shows WHERE source = ? AND series_id = ?',
+            'SELECT {0} FROM shows WHERE source = ? AND series_id = ?'.format(columns),
             [self.source, self.series_id]
         )
         if not existing_show:
@@ -220,6 +210,12 @@ class RecommendedShow(BasePopular):
                  int(self.is_anime), self.image_href, self.image_src, self.subcat, datetime.now(), ','.join(self.genres), self.plot]
             )
         else:
+            for field in preserve:
+                if field in ('rating', 'votes', 'image_src', 'genres', 'plot'):
+                    value = existing_show[0][field]
+                    if field == 'genres':
+                        value = value.split(',') if value else []
+                    setattr(self, field, value)
             query = """UPDATE shows SET title = ?, rating = ?, votes = ?,
                     is_anime = ?, image_href = ?, image_src = ?, subcat = ?, genres = ?, plot = ?
                     WHERE recommended_show_id = ?"""
@@ -375,34 +371,6 @@ def cached_aid_to_tvdb(aid):
     Use dogpile cache to return a cached id if available.
     """
     return LazyApi.anidb_api.aid_to_tvdb_id(aid=aid)
-
-
-@LazyApi.load_imdb_api
-@recommended_series_cache.cache_on_arguments(namespace='series_details', function_key_generator=create_key)
-def cached_get_imdb_series_details(imdb_id):
-    """
-    Request the series details from the imdbpie api.
-
-    Use dogpile cache to return a cached id if available.
-    """
-    details = LazyApi.imdb_api.get_title(imdb_id)
-    if not details:
-        raise Exception(f'Could not get imdb details from {imdb_id}')
-    return details
-
-
-@LazyApi.load_imdb_api
-@recommended_series_cache.cache_on_arguments(namespace='series_genres', function_key_generator=create_key)
-def cached_get_imdb_series_genres(imdb_id):
-    """
-    Request the series genres from the imdbpie api.
-
-    Use dogpile cache to return a cached id if available.
-    """
-    genres = LazyApi.imdb_api.get_title_genres(imdb_id)
-    if not genres:
-        raise Exception(f'Could not get imdb genres from {imdb_id}')
-    return genres
 
 
 def create_key_from_series(namespace, fn, **kw):

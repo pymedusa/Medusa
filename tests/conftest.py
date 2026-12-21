@@ -8,29 +8,37 @@ import os
 from logging.handlers import RotatingFileHandler
 
 from babelfish.language import Language
+
 from github.AuthenticatedUser import AuthenticatedUser
 from github.Gist import Gist
 from github.Issue import Issue
 from github.MainClass import Github
 from github.Organization import Organization
 from github.Repository import Repository
+
 from medusa import app, cache
 from medusa.common import SD
 from medusa.helper.common import dateTimeFormat
 from medusa.indexers.config import INDEXER_TVDBV2
+from medusa.init.logconfig import standard_logger
 from medusa.logger import CensoredFormatter, ContextFilter, FORMATTER_PATTERN, instance
 from medusa.logger import read_loglines as logger_read_loglines
 from medusa.providers.generic_provider import GenericProvider
 from medusa.schedulers import show_updater
 from medusa.tv import Episode, Series
 from medusa.updater.version_checker import CheckVersion
+
 from mock.mock import Mock
+
 import pytest
 
 import requests_mock as rm_module
+
 from six import iteritems, text_type
+
 from subliminal.subtitle import Subtitle
 from subliminal.video import Video
+
 import yaml
 from yaml.constructor import ConstructorError
 from yaml.nodes import MappingNode, SequenceNode
@@ -83,7 +91,7 @@ def _patch_object(monkeypatch, target, **kwargs):
     return target
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope='session', autouse=True)
 def execute_before_any_test():
     cache.fallback()
 
@@ -101,6 +109,18 @@ def show_update_cache(tmp_path, monkeypatch, request):
     cache.action('CREATE TABLE lastUpdate (provider TEXT PRIMARY KEY, time INTEGER)')
     cache.action('CREATE TABLE season_updates (indexer INTEGER, series_id INTEGER, season INTEGER, time INTEGER)')
     return cache
+
+
+@pytest.fixture
+def imdb_warnings(caplog, monkeypatch):
+    """Capture IMDb warnings even after application tests disable log propagation."""
+    for name in ('medusa.imdb', 'medusa.indexers.imdb.api', 'medusa.tv.series',
+                 'medusa.show.recommendations.imdb', 'medusa.generic_update_queue'):
+        logger = standard_logger(name)
+        monkeypatch.setattr(logger, 'handlers', [caplog.handler])
+        monkeypatch.setattr(logger, 'propagate', False)
+        caplog.set_level(logging.WARNING, logger=name)
+    return caplog
 
 
 @pytest.fixture
@@ -347,8 +367,7 @@ def requests_mock(request):
 def monkeypatch_function_return(monkeypatch):
     def mock_function(mocks):
         """
-        Mock one or more functions passing a list of two value tuples
-        with the full function import path and the return value.
+        Mock functions given their full import paths and return values.
 
         Example: The following structure will mock two functions with their expected return values.
         [

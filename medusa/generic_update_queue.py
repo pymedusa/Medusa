@@ -180,7 +180,7 @@ class RecommendedShowQueueItem(generic_queue.QueueItem):
         try:
             ImdbPopular().fetch_popular_shows()
         except Exception as error:
-            log.info(u'Could not get imdb recommended shows because of error: {error}', {'error': error})
+            log.warning('Could not get IMDb recommendations ({0})', error)
 
     def _get_anidb_shows(self):
         """Get anidb shows."""

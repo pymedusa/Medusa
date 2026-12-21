@@ -16,7 +16,7 @@ from imdbpie import ImdbAPIError
 from medusa import app, imdb
 from medusa.indexers.base import (Actor, Actors, BaseIndexer)
 from medusa.indexers.exceptions import (
-    IndexerError, IndexerShowIncomplete, IndexerShowNotFound, IndexerUnavailable
+    IndexerError, IndexerException, IndexerShowIncomplete, IndexerShowNotFound, IndexerUnavailable
 )
 from medusa.logger.adapters.style import BraceAdapter
 from medusa.show.show import Show
@@ -128,11 +128,12 @@ class Imdb(BaseIndexer):
             ('id', 'base.id'),
             ('seriesname', 'title'),
             ('seriesname', 'base.title'),
-            ('summary', 'plot.outline.text'),
+            ('overview', 'plot.outline.text'),
             ('firstaired', 'year'),
             ('poster', 'base.image.url'),
             ('show_url', 'base.id'),
             ('firstaired', 'base.seriesStartYear'),
+            ('runtime', 'base.runningTimeInMinutes'),
             ('rating', 'ratings.rating'),
             ('votes', 'ratings.ratingCount'),
             ('nextepisode', 'base.nextEpisode'),
@@ -143,6 +144,7 @@ class Imdb(BaseIndexer):
         self.episode_map = [
             ('id', 'id'),
             ('episodename', 'title'),
+            ('filename', 'image.url'),
             ('firstaired', 'year'),
             ('absolute_number', 'absolute_number'),
         ]
@@ -170,11 +172,9 @@ class Imdb(BaseIndexer):
                 if title_type in ('feature', 'video game', 'TV short', 'TV movie', None):
                     continue
 
-                return_dict['status'] = 'Ended'
-
                 for key, config in self.series_map:
                     value = self.get_nested_value(item, config)
-                    if not value:
+                    if value is None:
                         continue
                     if key == 'id' and value:
                         value = ImdbIdentifier(value.rstrip('/')).series_id
@@ -183,16 +183,15 @@ class Imdb(BaseIndexer):
                         value = text_type(value)
                     if key == 'poster':
                         return_dict['poster_thumb'] = value.split('V1')[0] + 'V1_SY{0}_AL_.jpg'.format('640').split('/')[-1]
-                    if key == 'nextepisode' and value:
-                        return_dict['status'] = 'Continuing'
-
                     return_dict[key] = value
 
                 # Add static value for airs time.
                 return_dict['airs_time'] = '0:00AM'
 
-                if return_dict.get('firstaired'):
-                    return_dict['status'] = 'Ended' if return_dict.get('lastaired') else 'Continuing'
+                if return_dict.get('lastaired'):
+                    return_dict['status'] = 'Ended'
+                elif return_dict.get('nextepisode'):
+                    return_dict['status'] = 'Continuing'
 
             except Exception as error:
                 log.warning('Exception trying to parse attribute: {0}, with exception: {1!r}', item, error)
@@ -240,24 +239,23 @@ class Imdb(BaseIndexer):
 
         return OrderedDict({'series': mapped_results})['series']
 
-    def _get_show_by_id(self, imdb_id):  # pylint: disable=unused-argument
+    def _get_show_by_id(self, imdb_id, include_network=True):
         """Retrieve imdb show information by imdb id, or if no imdb id provided by passed external id.
 
         :param imdb_id: The shows imdb id
+        :param include_network: Full imports defer this until the pilot ID is available.
         :return: An ordered dict with the show searched for.
         """
-        results = None
         log.debug('Getting all show data for {0}', imdb_id)
+        title_id = ImdbIdentifier(imdb_id).imdb_id
         try:
-            results = self.imdb_api.get_title(ImdbIdentifier(imdb_id).imdb_id)
+            results = self.imdb_api.get_title(title_id)
         except LookupError as error:
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
-            raise IndexerUnavailable('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
-                imdb_id=imdb_id, cause=error
-            ))
+        except (AttributeError, ImdbAPIError, RequestException) as error:
+            raise IndexerUnavailable('Could not get IMDb title {0}'.format(title_id)) from error
 
         if not results:
             return
@@ -268,41 +266,124 @@ class Imdb(BaseIndexer):
             return
 
         try:
-            # Get firstaired
-            releases = self.imdb_api.get_title_releases(ImdbIdentifier(imdb_id).imdb_id)
-        except LookupError as error:
-            raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
-                imdb_id=imdb_id, cause=error
-            ))
-        except (AttributeError, RequestException) as error:
-            raise IndexerUnavailable('Could not get title releases for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
-                imdb_id=imdb_id, cause=error
-            ))
+            releases = self.imdb_api.get_title_releases(title_id)
+        except LookupError:
+            # IMDbPie raises LookupError for a known title without release dates.
+            releases = {}
+        except (AttributeError, ImdbAPIError, RequestException) as error:
+            log.warning('Could not get IMDb release dates for {0}. {1}', title_id,
+                        error if isinstance(error, ImdbAPIError) else type(error).__name__)
+            releases = {}
 
         if releases.get('releases'):
             first_released = sorted([r['date'] for r in releases['releases']])[0]
             mapped_results['firstaired'] = first_released
 
-        try:
-            companies = self.imdb_api.get_title_companies(ImdbIdentifier(imdb_id).imdb_id)
-            # If there was a release check if it was distributed.
-            if companies.get('distribution'):
-                origins = self.imdb_api.get_title_versions(ImdbIdentifier(imdb_id).imdb_id)['origins'][0]
-                released_in_regions = [
-                    dist for dist in companies['distribution']
-                    if dist.get('regions') and origins in dist['regions'] and dist['isOriginalAiring'] and dist['startYear']
-                ]
-
-                if released_in_regions:
-                    # Used item.get('startYear') because a startYear is not always available.
-                    first_release = sorted(released_in_regions, key=lambda x: x.get('startYear'))
-
-                    if first_release:
-                        mapped_results['network'] = first_release[0]['company']['name']
-        except (AttributeError, LookupError, RequestException):
-            log.info('No company data available for {0}, cant get a network', imdb_id)
+        if include_network:
+            mapped_results.update(self._original_network(title_id))
 
         return OrderedDict({'series': mapped_results})
+
+    @staticmethod
+    def _broadcast_credit(companies, country, premiere_year):
+        """Return a single premiere TV credit or a concise reason for skipping the match."""
+        originals = {}
+        stations = {}
+        excluded = set()
+        for credit in companies.get('distribution', []):
+            if not premiere_year or credit.get('startYear') != premiere_year or country not in (credit.get('regions') or []):
+                continue
+            labels = {label.strip().casefold() for label in credit.get('attributes', [])}
+            if labels.intersection({'video', 'vod'}):
+                excluded.add('video/VOD')
+                continue
+            if 'tv' not in labels:
+                excluded.add('no TV label')
+                continue
+            attributes = ' '.join(labels)
+            if re.search(r'\b(?:re-?runs?|re-?air(?:s|ed|ing)?|repeats?|syndicat(?:ion|ed)|re-release|footage|banned)\b', attributes):
+                excluded.add('non-original broadcast')
+                continue
+            seasons = re.findall(r'\bseasons?\s+0*([0-9]+)\b', attributes)
+            if seasons and '1' not in seasons:
+                excluded.add('later season')
+                continue
+
+            company = credit.get('company', {})
+            candidates = originals if labels.intersection({'original airing', 'original broadcast'}) else stations
+            # Count unidentified companies too. Dropping one could make a tie look unique.
+            candidates[company.get('id')] = company.get('name')
+
+        candidates = originals or stations
+        if not candidates:
+            reason = 'excluded ' + ', '.join(sorted(excluded)) if excluded else 'has no credits in the premiere year and country'
+            return None, reason
+        if len(candidates) > 1:
+            return None, 'has {0} competing TV companies'.format(len(candidates))
+        company_id, name = next(iter(candidates.items()))
+        if not name or not re.fullmatch(r'/company/co[0-9]+/', company_id or ''):
+            return None, 'has a missing company name or invalid ID'
+        # Syndicated shows can label a distributor as the original broadcaster.
+        if re.search(r'\b(?:syndication|productions?|distribution|distributors?)\b', name, re.IGNORECASE):
+            return None, 'company name indicates syndication, production or distribution'
+        return (company_id, name, bool(originals)), None
+
+    def _original_network(self, title_id, pilot_ids=()):
+        """Prefer explicit series or pilot credits over IMDb's default for TV stations."""
+        target = title_id
+        try:
+            # Use the cached title year. The first release date may be from another market.
+            title = self.imdb_api.get_title_auxiliary(title_id) or {}
+        except (AttributeError, ImdbAPIError, LookupError, RequestException, TypeError) as error:
+            log.warning('IMDb original network lookup failed for {0}. {1}', target, type(error).__name__)
+            return {}
+
+        if title.get('title'):
+            target = '{0} ({1})'.format(title['title'], title_id)
+        origins = title.get('origins')
+        if not origins or not title.get('year'):
+            # GraphQL field failures already have a grouped warning.
+            if not {'origins', 'year'}.intersection(self.imdb_api.failed_fields.get(title_id, ())):
+                log.debug('IMDb network for {0} skipped (missing country of origin or premiere year)', target)
+            return {}
+
+        target += ' [{0}, {1}]'.format(origins[0], title['year'])
+        pilot_id = next(iter(pilot_ids)) if len(pilot_ids) == 1 else None
+        series_credit = None
+        for credit_id in (title_id, pilot_id):
+            if not credit_id or (series_credit and credit_id == title_id):
+                reason = 'no unique S01E01 ID' if pilot_ids else 'S01E01 unavailable'
+                break
+            if credit_id != title_id:
+                target += ' via episode {0}'.format(credit_id)
+            try:
+                companies = self.imdb_api.get_title_companies(credit_id)
+            except (AttributeError, ImdbAPIError, LookupError, RequestException, TypeError) as error:
+                log.warning('IMDb original network lookup failed for {0}. {1}', target,
+                            error if isinstance(error, ImdbAPIError) else type(error).__name__)
+                return {}
+
+            credit, reason = self._broadcast_credit(companies, origins[0], title['year'])
+            if not credit:
+                reason = '{0} {1}'.format('series' if credit_id == title_id else 'pilot', reason)
+                break
+            company_id, name, explicit = credit
+            if credit_id == title_id:
+                if explicit:
+                    log.debug('IMDb network for {0} matched {1} (explicit series credit)', target, name)
+                    return {'network': name}
+                series_credit = credit
+            elif company_id == series_credit[0]:
+                # IMDb assumes unmarked TV stations are original. Only fill a blank on agreement.
+                if explicit:
+                    log.debug('IMDb network for {0} matched {1} (explicit pilot credit)', target, name)
+                    return {'network': name}
+                log.debug('IMDb network for {0} inferred {1} (matching series and pilot TV credits)', target, series_credit[1])
+                return {'network': series_credit[1], 'network_inferred': True}
+            else:
+                reason = 'series and pilot company IDs differ'
+        log.debug('IMDb network for {0} skipped ({1})', target, reason)
+        return {}
 
     def _episode_seasons(self, imdb_id):
         """Read the season list shared by the updater and episode importer."""
@@ -321,7 +402,7 @@ class Imdb(BaseIndexer):
         """Get all the episodes for a show by imdb id.
 
         :param imdb_id: Series imdb id.
-        :return: An ordered dict with the show searched for. In the format of OrderedDict{"episode": [list of episodes]}
+        :return: IMDb IDs listed as S01E01, before any season filter.
         """
         # Parse episode data
         log.debug('Getting all episodes of {0}', imdb_id)
@@ -333,13 +414,20 @@ class Imdb(BaseIndexer):
         imdb_id = ImdbIdentifier(imdb_id).imdb_id
 
         seasons = self._episode_seasons(imdb_id)
+        # IMDb can omit numbering without reporting an error. Keep the IDs even
+        # when a missing season cannot be matched to a season-only request.
+        unnumbered = {
+            ImdbIdentifier(ep.get('id')).series_id
+            for season in seasons for ep in season['episodes']
+            if ep.get('season') is None or ep.get('episode') is None
+        }
+        self._set_show_data(series_id, 'unnumbered_episode_ids', sorted(unnumbered - {None}))
         if not seasons:
-            return False
+            return set()
 
         absolute_number_counter = 1
         for season in seasons:
-            if aired_season and season.get('season') not in aired_season:
-                continue
+            selected = not aired_season or season.get('season') in aired_season
 
             for episode in season['episodes']:
                 season_no, episode_no = episode.get('season'), episode.get('episode')
@@ -352,6 +440,10 @@ class Imdb(BaseIndexer):
                 if season_no > 0:
                     episode['absolute_number'] = absolute_number_counter
                     absolute_number_counter += 1
+
+                # Count preceding seasons even when importing only the requested season.
+                if not selected:
+                    continue
 
                 for k, config in self.episode_map:
                     v = self.get_nested_value(episode, config)
@@ -367,12 +459,23 @@ class Imdb(BaseIndexer):
 
                         self._set_item(series_id, season_no, episode_no, k, v)
 
-            if detailed and season.get('season'):
+            if selected and detailed and season.get('season'):
                 # Enrich episode for the current season.
                 self._get_episodes_detailed(imdb_id, season['season'])
 
         # Try to calculate the airs day of week
         self._calc_airs_day_of_week(imdb_id)
+        # An unnumbered episode could be the missing pilot. Never guess its ID.
+        pilots = set()
+        for season in seasons:
+            if season.get('season') not in (None, 1):
+                continue
+            for ep in season['episodes']:
+                if ep.get('season') == 1 and ep.get('episode') == 1:
+                    pilots.add(ImdbIdentifier(ep.get('id')).imdb_id)
+                elif ep.get('episode') in (None, 1):
+                    pilots.add(None)
+        return pilots
 
     def _calc_airs_day_of_week(self, imdb_id):
         series_id = ImdbIdentifier(imdb_id).series_id
@@ -419,33 +522,44 @@ class Imdb(BaseIndexer):
         :param season: season passed as integer.
         """
         try:
-            results = self.imdb_api.get_title_episodes_detailed(imdb_id=ImdbIdentifier(imdb_id).imdb_id, season=season)
-        except (AttributeError, LookupError, RequestException) as error:
-            raise IndexerShowIncomplete(
-                'Show episode search exception, '
-                'could not get any episodes. Exception: {e!r}'.format(
-                    e=error
-                )
-            )
+            # IMDbPie already paginates the entire season. Do not slice it to the default 500.
+            results = self.imdb_api.get_title_episodes_detailed(imdb_id=ImdbIdentifier(imdb_id).imdb_id, season=season, limit=None)
+        except (AttributeError, ImdbAPIError, LookupError, RequestException) as error:
+            raise IndexerShowIncomplete('Could not get IMDb episodes for {0} season {1}'.format(imdb_id, season)) from error
 
         if not results.get('episodes'):
             return
 
         series_id = ImdbIdentifier(imdb_id).series_id
-        for episode in results.get('episodes'):
-            try:
-                if episode['releaseDate']['first']['date']:
-                    first_aired = self._parse_date_with_local(
-                        datetime.strptime(
-                            episode['releaseDate']['first']['date'], '%Y-%m-%d'
-                        ), '%Y-%m-%d', 'C', method='strftime'
-                    )
-                    self._set_item(series_id, season, episode['episodeNumber'], 'firstaired', first_aired)
-            except ValueError:
-                pass
+        listed = self.shows.get(series_id, {}).get(season, {})
+        for episode in results['episodes']:
+            number = episode.get('episode')
+            if number not in listed or episode.get('season') != season:
+                continue
+            # Numbering can change between the listing and detail queries.
+            episode_id = ImdbIdentifier(episode.get('id')).series_id
+            if not episode_id or episode_id != listed[number].get('id'):
+                continue
 
-            self._set_item(series_id, season, episode['episodeNumber'], 'rating', episode['rating'])
-            self._set_item(series_id, season, episode['episodeNumber'], 'votes', episode['ratingCount'])
+            # Either response can omit an optional field. Only fill gaps for the same episode.
+            for key, field in (('title', 'episodename'), ('image.url', 'filename')):
+                value = self.get_nested_value(episode, key)
+                if value is not None and listed[number].get(field) is None:
+                    self._set_item(series_id, season, number, field, value)
+
+            # IMDbPie can return just YYYY or YYYY-MM for unaired episodes.
+            release = episode.get('releaseDate')
+            if release:
+                try:
+                    first_aired = datetime.strptime(release, '%Y-%m-%d').date()
+                except ValueError:
+                    pass
+                else:
+                    self._set_item(series_id, season, number, 'firstaired', first_aired.isoformat())
+
+            for key, field in (('rating', 'rating'), ('ratingCount', 'votes'), ('plot', 'overview')):
+                if episode.get(key) is not None:
+                    self._set_item(series_id, season, number, field, episode[key])
 
     def _parse_images(self, imdb_id, language='en'):
         """Parse Show and Season posters.
@@ -465,7 +579,7 @@ class Imdb(BaseIndexer):
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, RequestException) as error:
             raise IndexerUnavailable('Could not get images for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
@@ -477,7 +591,7 @@ class Imdb(BaseIndexer):
         try:
             for image in images.get('images', []):
                 image_type = image_mapping.get(image.get('type'))
-                if image_type not in ('poster', 'fanart'):
+                if image_type not in ('poster', 'fanart') or not all(image.get(key) for key in ('id', 'width', 'height')):
                     continue
                 image_type_thumb = image_type + '_thumb'
                 if image_type not in _images:
@@ -641,7 +755,7 @@ class Imdb(BaseIndexer):
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, RequestException) as error:
             raise IndexerUnavailable('Could not get actors for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
@@ -650,17 +764,29 @@ class Imdb(BaseIndexer):
             return
 
         cur_actors = Actors()
-        for order, cur_actor in enumerate(actors['credits']['cast'][:25]):
+        for cur_actor in actors['credits']['cast']:
+            if not cur_actor.get('name'):
+                continue
             save_actor = Actor()
             save_actor['id'] = cur_actor['id'].split('/')[-2]
             save_actor['image'] = cur_actor.get('image', {}).get('url', None)
             save_actor['name'] = cur_actor['name']
             save_actor['role'] = cur_actor['characters'][0] if cur_actor.get('characters') else ''
-            save_actor['sortorder'] = order
+            save_actor['sortorder'] = len(cur_actors)
             cur_actors.append(save_actor)
+            if len(cur_actors) == 25:
+                break
         self._set_show_data(imdb_id, '_actors', cur_actors)
 
-    def _get_show_data(self, imdb_id, language='en'):  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
+    def _get_show_data(self, imdb_id, language='en'):
+        """Only keep a completed import in the indexer's show cache."""
+        try:
+            return self._load_show_data(imdb_id, language)
+        except IndexerException:
+            self.shows.discard(imdb_id)
+            raise
+
+    def _load_show_data(self, imdb_id, language):  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
         """Get show data by imdb id.
 
         Take a series ID, gets the epInfo URL and parses the imdb json response into the shows dict in a format:
@@ -670,7 +796,7 @@ class Imdb(BaseIndexer):
         log.debug('Getting all series data for {0}', imdb_id)
 
         # Parse show information
-        series_info = self._get_show_by_id(imdb_id)
+        series_info = self._get_show_by_id(imdb_id, include_network=False)
 
         if not series_info:
             log.debug('Series result returned zero')
@@ -688,9 +814,14 @@ class Imdb(BaseIndexer):
                                                    for external_id in ['tvdb_id', 'imdb_id', 'tvrage_id']
                                                    if getattr(self.shows[imdb_id], external_id, None)})
 
-        # get episode data
+        # Check the pilot only if the episode listing already gave us its ID.
+        pilot_ids = set()
         if self.config['episodes_enabled']:
-            self._get_episodes(imdb_id, aired_season=self.config['limit_seasons'])
+            pilot_ids = self._get_episodes(imdb_id, aired_season=self.config['limit_seasons'])
+
+        network = self._original_network(ImdbIdentifier(imdb_id).imdb_id, pilot_ids)
+        for key, value in network.items():
+            self._set_show_data(imdb_id, key, value)
 
         # Parse banners
         if self.config['banners_enabled']:
