@@ -156,7 +156,8 @@ class RecommendedShow(BasePopular):
         self.image_src = posixpath.join('cache', 'images', self.cache_subfolder, os.path.basename(image_url))
 
         if not os.path.isfile(full_path):
-            helpers.download_file(image_url, full_path, session=self.session)
+            return helpers.download_file(image_url, full_path, session=self.session)
+        return True
 
     def flag_as_anime(self, tvdbid):
         """Use the simpleanidb lib, to check the anime-lists.xml for an anime show mapping with this tvdbid.
@@ -188,10 +189,10 @@ class RecommendedShow(BasePopular):
         recommended_db_con = db.DBConnection('recommended.db')
         # Add to db
 
-        # Older cached recommendations have no failed_fields attribute.
-        failed = getattr(self, 'failed_fields', ())
+        # Only IMDb supplies field-level information for partial refreshes.
+        preserve = getattr(self, 'preserve_fields', ()) if self.source == EXTERNAL_IMDB else ()
         columns = 'recommended_show_id'
-        if failed:
+        if preserve:
             columns += ', rating, votes, image_src, genres, plot'
         existing_show = recommended_db_con.select(
             'SELECT {0} FROM shows WHERE source = ? AND series_id = ?'.format(columns),
@@ -209,7 +210,7 @@ class RecommendedShow(BasePopular):
                  int(self.is_anime), self.image_href, self.image_src, self.subcat, datetime.now(), ','.join(self.genres), self.plot]
             )
         else:
-            for field in failed:
+            for field in preserve:
                 if field in ('rating', 'votes', 'image_src', 'genres', 'plot'):
                     value = existing_show[0][field]
                     if field == 'genres':

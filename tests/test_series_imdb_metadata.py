@@ -37,6 +37,49 @@ def isolated_series(monkeypatch):
     return series
 
 
+@pytest.mark.parametrize('saved, fetched, expected', [
+    ('', 'Recovered plot', 'Recovered plot'),
+    ('Saved overview', 'Another plot', 'Saved overview'),
+    ('Saved overview', None, 'Saved overview'),
+])
+def test_imdb_metadata_can_fill_an_empty_primary_overview(isolated_series, saved, fetched, expected):
+    """Do not hide a successful same-title plot behind a blank from an older import."""
+    isolated_series.indexer = INDEXER_IMDB
+    isolated_series.imdb_id = 'tt0457780'
+    isolated_series.plot = saved
+    client = series_module.Imdb.return_value
+    client.failed_fields = {}
+    client.get_title.return_value = {'plot': {'outline': {'text': fetched}}}
+    client.get_title_genres.return_value = {}
+    isolated_series.load_imdb_info()
+    assert isolated_series.plot == expected
+
+
+def test_imdb_blank_overview_falls_back_to_stored_plot_until_explicit_clear(isolated_series, monkeypatch):
+    """Support old empty overviews without undoing an intentional clear on refresh."""
+    for prop in ('prev_airdate', 'next_airdate', 'poster', 'banner'):
+        monkeypatch.setattr(Series, prop, None)
+    monkeypatch.setattr(Series, 'aliases_to_json', [])
+    monkeypatch.setattr(Series, 'xem_numbering', {})
+    monkeypatch.setattr(series_module.db, 'DBConnection', Mock(side_effect=AssertionError('Unexpected database lookup')))
+    show = isolated_series
+    show.indexer = INDEXER_IMDB
+    show.name = 'Example'
+    show.imdb_id = 'tt0457780'
+    show.imdb_info = {'imdb_id': show.imdb_id, 'year': 2022, 'plot': 'Saved plot'}
+    show.plot = ''
+    assert show.to_json()['plot'] == 'Saved plot'
+    indexed = Show()
+    indexed.data.update(seriesname=show.name, id=show.series_id, overview='')
+    api = MagicMock(indexer=INDEXER_IMDB)
+    api.__getitem__.return_value = indexed
+    show.load_from_indexer(tvapi=api)
+    assert show.to_json()['plot'] == ''
+    assert show.imdb_plot == ''
+    show.imdb_info = {'imdb_id': 'tt1234567', 'plot': 'Different title'}
+    assert show.to_json()['plot'] == ''
+
+
 @pytest.mark.parametrize('external, raw, expected', [
     (6135388, 'tt7654321', 'tt6135388'),
     ('tt6135388', {'invalid': True}, 'tt6135388'),
@@ -207,6 +250,8 @@ def test_add_queue_completes_with_malformed_tvdb_imdb_metadata(monkeypatch, isol
 @pytest.mark.parametrize('indexer, fields, expected', [
     (INDEXER_IMDB, {}, ('AMC', 48)),
     (INDEXER_IMDB, {'network': 'NBC', 'network_inferred': True}, ('AMC', 48)),
+    (INDEXER_IMDB, {'network': None, 'runtime': None}, ('AMC', 48)),
+    (INDEXER_IMDB, {'network': '', 'runtime': 0}, ('', 0)),
     (INDEXER_IMDB, {'network': 'NBC', 'runtime': 45}, ('NBC', 45)),
     (INDEXER_TVDBV2, {}, ('', 0)),
 ])
@@ -215,8 +260,13 @@ def test_imdb_refresh_preserves_missing_network_and_runtime(isolated_series, ind
     isolated_series.indexer = indexer
     isolated_series.network = 'AMC'
     isolated_series.runtime = 48
+    isolated_series.genre = 'Drama'
+    isolated_series.plot = 'Saved plot'
+    isolated_series.status = 'Ended'
     indexed_show = Show()
-    indexed_show.data.update({'seriesname': 'Test Show', 'status': 'Continuing', 'id': isolated_series.series_id})
+    indexed_show.data.update({'seriesname': 'Test Show', 'id': isolated_series.series_id})
+    if indexer != INDEXER_IMDB:
+        indexed_show.data['status'] = 'Continuing'
     indexed_show.data.update(fields)
     api = MagicMock(indexer=indexer)
     api.__getitem__.return_value = indexed_show
@@ -229,6 +279,24 @@ def test_imdb_refresh_preserves_missing_network_and_runtime(isolated_series, ind
         isolated_series.network = ''
         isolated_series.load_from_indexer(tvapi=api)
         assert isolated_series.network == 'NBC'
+    assert isolated_series.status == ('Ended' if indexer == INDEXER_IMDB else 'Continuing')
+    assert (isolated_series.genre, isolated_series.plot) == (('Drama', 'Saved plot') if indexer == INDEXER_IMDB else ('', ''))
+
+
+@pytest.mark.parametrize('indexer, expected', [(INDEXER_IMDB, {5: {0: True}}), (INDEXER_TVDBV2, {})])
+def test_imdb_reconciles_against_one_listing(isolated_series, monkeypatch, indexer, expected):
+    """A second response must not invalidate the IMDb IDs checked for deletion."""
+    show = isolated_series
+    show.indexer = indexer
+    show.indexer_api = {show.series_id: {5: {0: {}}}}
+
+    def new_client():
+        show.indexer_api = {show.series_id: {}}
+
+    monkeypatch.setattr(show, 'create_indexer', new_client)
+    monkeypatch.setattr(show, 'save_to_db', Mock())
+
+    assert show.load_episodes_from_indexer() == expected
 
 
 def test_imdb_network_logs_only_conflicting_inference(isolated_series, imdb_warnings):
@@ -261,9 +329,20 @@ def test_incomplete_imdb_airdate_preserves_only_same_episode(monkeypatch, create
     show = create_tvshow(indexer=indexer, indexerid=903747)
     episode = create_tvepisode(show, 1, 1)
     episode.airdate = date(2008, 1, 20)
+    episode.name = 'Pilot'
+    episode.description = 'Old description'
     episode.indexerid = old_id
     monkeypatch.setattr(episode_module, 'get_scene_absolute_numbering', Mock(return_value=1))
     monkeypatch.setattr(episode, '_load_scene_numbering', Mock())
     monkeypatch.setattr(episode, 'save_to_db', Mock())
-    episode.load_from_indexer(cached_season={1: SimpleNamespace(id=959621, episodename='Pilot')})
+    episode.load_from_indexer(cached_season={1: SimpleNamespace(id=959621, episodename=None)})
     assert episode.airdate == expected
+    assert (episode.name, episode.description) == (('Pilot', 'Old description') if expected != date.min else ('', ''))
+
+    episode.load_from_indexer(cached_season={1: SimpleNamespace(id=959621, episodename='Updated', overview='')})
+    assert (episode.name, episode.description) == ('Updated', '')
+
+    if indexer == INDEXER_TVDBV2:
+        record = SimpleNamespace(id=959621, episodename=None, overview=None)
+        episode.load_from_indexer(cached_season={1: record})
+        assert record.episodename == '' and episode.description is None

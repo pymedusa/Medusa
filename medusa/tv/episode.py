@@ -834,7 +834,11 @@ class Episode(TV):
                 self.delete_episode()
             return
 
-        if getattr(my_ep, 'episodename', None) is None:
+        same_imdb_episode = self.indexer == INDEXER_IMDB and self.indexerid == getattr(my_ep, 'id', None)
+        name = getattr(my_ep, 'episodename', None)
+        if name is None and same_imdb_episode:
+            name = self.name
+        if name is None:
             log.info(
                 '{id}: {series} {ep} has no name on {indexer}. Setting to an empty string', {
                     'id': self.series.series_id,
@@ -843,7 +847,9 @@ class Episode(TV):
                     'indexer': indexerApi(self.indexer).name,
                 }
             )
-            setattr(my_ep, 'episodename', '')
+            name = ''
+            if self.indexer != INDEXER_IMDB:
+                setattr(my_ep, 'episodename', name)
 
         if getattr(my_ep, 'absolute_number', None) is None:
             log.debug(
@@ -865,7 +871,7 @@ class Episode(TV):
                 }
             )
 
-        self.name = getattr(my_ep, 'episodename', '')
+        self.name = name
         self.season = season
         self.episode = episode
 
@@ -878,12 +884,14 @@ class Episode(TV):
         # Why are we trying to get the scene_season and scene_episode from the db?
         self._load_scene_numbering()
 
-        self.description = getattr(my_ep, 'overview', '')
+        description = getattr(my_ep, 'overview', None if same_imdb_episode else '')
+        if description is not None or not same_imdb_episode:
+            self.description = description
 
         firstaired = getattr(my_ep, 'firstaired', None)
         if not firstaired or firstaired == '0000-00-00':
             # IMDb may provide only a year or month. Preserve a precise date for the same episode.
-            if self.indexer == INDEXER_IMDB and self.airdate and self.indexerid == getattr(my_ep, 'id', None):
+            if same_imdb_episode and self.airdate:
                 firstaired = self.airdate.isoformat()
             else:
                 firstaired = str(date.fromordinal(1))

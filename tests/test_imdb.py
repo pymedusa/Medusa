@@ -323,9 +323,10 @@ def test_imdb_matching_skips_unknown_year(requests_mock):
 
 @pytest.mark.parametrize('old_id, expected', [('tt10919420', 60), ('tt0903747', '')])
 def test_incomplete_metadata_only_preserves_same_title(tvshow, requests_mock, old_id, expected):
-    """Preserve the year needed for saving metadata and the runtime only for the same title."""
+    """Only reuse previous metadata when the IMDb ID still matches."""
     tvshow.imdb_id = SQUID_TITLE['id']
-    tvshow.imdb_info = {'imdb_id': old_id, 'runtimes': 60, 'year': 2021}
+    tvshow.imdb_info = {'imdb_id': old_id, 'runtimes': 60, 'year': 2021, 'rating': '8.2', 'votes': 111,
+                        'genres': 'Drama', 'plot': 'Saved plot'}
     title = dict(SQUID_TITLE, runtime=None, releaseYear=None, ratingsSummary=None, genres=None)
     requests_mock.post(GRAPHQL, json={'data': {'title': title}})
 
@@ -333,9 +334,8 @@ def test_incomplete_metadata_only_preserves_same_title(tvshow, requests_mock, ol
 
     assert tvshow.imdb_runtime == expected
     assert tvshow.imdb_year == (2021 if old_id == tvshow.imdb_id else '')
-    assert tvshow.imdb_rating == ''
-    assert tvshow.imdb_votes == 0
-    assert tvshow.imdb_genres == ''
+    expected_metadata = ('8.2', 111, 'Drama', 'Saved plot') if old_id == tvshow.imdb_id else ('', 0, '', '')
+    assert (tvshow.imdb_rating, tvshow.imdb_votes, tvshow.imdb_genres, tvshow.imdb_plot) == expected_metadata
 
 
 def test_imdb_partial_response_groups_fields_and_keeps_metadata(tvshow, requests_mock, imdb_warnings):
@@ -408,8 +408,9 @@ def test_imdb_partial_chart_groups_affected_recommendations(requests_mock, imdb_
     assert 'titleText' in warnings[1]
 
 
-def test_imdb_partial_recommendation_preserves_stored_fields_and_retries(requests_mock, monkeypatch, imdb_warnings):
-    """Use the seven-day cache only for complete results and protect the affected show in SQLite."""
+@pytest.fixture
+def imdb_recommendations_db(monkeypatch):
+    """Isolate IMDb recommendations and seed a previously saved chart entry."""
     region = make_region().configure('dogpile.cache.memory')
     monkeypatch.setattr(recommendations.recommended_series_cache, 'get_or_create', region.get_or_create)
     monkeypatch.setattr(recommended, 'show_in_library', Mock(return_value=None))
@@ -424,14 +425,27 @@ def test_imdb_partial_recommendation_preserves_stored_fields_and_retries(request
     database.row_factory = sqlite3.Row
     database.execute('CREATE TABLE shows (recommended_show_id INTEGER PRIMARY KEY, source, series_id, mapped_indexer, '
                      'mapped_series_id, title, rating, votes, is_anime, image_href, image_src, subcat, added, genres, plot)')
-    database.execute('INSERT INTO shows (source, series_id, title, rating, votes, genres, plot) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                     (recommendations.EXTERNAL_IMDB, 10919420, 'Squid Game', 8.1, 100, 'action', 'Old plot'))
+    database.execute('INSERT INTO shows (source, series_id, title, rating, votes, genres, plot, image_src) '
+                     'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                     (recommendations.EXTERNAL_IMDB, 10919420, 'Squid Game', 8.1, 100, 'action', 'Old plot', 'poster.jpg'))
     store = SimpleNamespace(select=lambda sql, args: database.execute(sql, args).fetchall(), action=database.execute)
     monkeypatch.setattr(recommended, 'db', SimpleNamespace(DBConnection=lambda name: store))
+    try:
+        yield database
+    finally:
+        database.close()
+
+
+@pytest.mark.parametrize('errors', [
+    [{'path': ['title', 'ratingsSummary', 'aggregateRating']}, {'path': ['title', 'genres']}],
+    [{'message': 'private response without a path'}],
+])
+def test_imdb_partial_recommendation_preserves_stored_fields_and_retries(requests_mock, imdb_recommendations_db, imdb_warnings, errors):
+    """Use the seven-day cache only for complete results and protect the affected show in SQLite."""
+    database = imdb_recommendations_db
     chart = {'json': {'data': {'chartTitles': {'edges': [{'node': SQUID_TITLE}]}}}}
     partial = dict(SQUID_TITLE, ratingsSummary={'voteCount': 120}, genres=None,
                    plot={'id': 'po1234567', 'plotText': {'plainText': 'New plot'}})
-    errors = [{'path': ['title', 'ratingsSummary', 'aggregateRating']}, {'path': ['title', 'genres']}]
     complete = dict(SQUID_TITLE, ratingsSummary={'aggregateRating': 8.4, 'voteCount': 123})
     response = requests_mock.post(GRAPHQL, [
         chart, {'json': {'data': {'title': partial}, 'errors': errors}},
@@ -439,20 +453,53 @@ def test_imdb_partial_recommendation_preserves_stored_fields_and_retries(request
     ])
     provider = recommendations.ImdbPopular()
 
-    try:
-        first = provider.fetch_popular_shows()[0]
-        row = database.execute('SELECT rating, votes, genres, plot FROM shows').fetchone()
-        assert tuple(row) == (8.1, 120, 'action', 'New plot')
-        assert first.rating == 8.1 and first.genres == ['action']
-        assert 'recommendation Squid Game (tt10919420)' in imdb_warnings.text
+    first = provider.fetch_popular_shows()[0]
+    row = database.execute('SELECT rating, votes, genres, plot FROM shows').fetchone()
+    assert tuple(row) == (8.1, 120, 'action', 'New plot')
+    assert first.rating == 8.1 and first.genres == ['action']
+    assert 'recommendation Squid Game (tt10919420)' in imdb_warnings.text
+    assert 'private response' not in imdb_warnings.text
 
-        second = provider.fetch_popular_shows()[0]
-        assert second.rating == 8.4 and second.genres == ['drama']
-        assert tuple(database.execute('SELECT rating, votes, genres FROM shows').fetchone()) == (8.4, 123, 'drama')
-        assert provider.fetch_popular_shows()[0].rating == 8.4
-        assert response.call_count == 5
-    finally:
-        database.close()
+    second = provider.fetch_popular_shows()[0]
+    assert second.rating == 8.4 and second.genres == ['drama']
+    assert tuple(database.execute('SELECT rating, votes, genres FROM shows').fetchone()) == (8.4, 123, 'drama')
+    assert provider.fetch_popular_shows()[0].rating == 8.4
+    assert response.call_count == 5
+
+
+@pytest.mark.parametrize('details, expected', [
+    ({'ratingsSummary': {'aggregateRating': 8.4}, 'genres': None}, (8.4, 100, 'action', 'Old plot')),
+    ({'ratingsSummary': {'aggregateRating': 8.4}, 'genres': {'genres': [None]}}, (8.4, 100, 'action', 'Old plot')),
+    ({'ratingsSummary': {'aggregateRating': None, 'voteCount': 0}, 'genres': {'genres': []},
+      'plot': {'id': 'po1234567', 'plotText': {'plainText': ''}}}, (8.1, 0, '', '')),
+])
+def test_imdb_recommendation_distinguishes_missing_from_empty(requests_mock, imdb_recommendations_db, imdb_warnings, details, expected):
+    """Keep omitted and null values, accept genuine empties and protect the existing poster."""
+    chart = {'chartTitles': {'edges': [{'node': dict(SQUID_TITLE, primaryImage=None)}]}}
+    requests_mock.post(GRAPHQL, [{'json': {'data': chart}}, {'json': {'data': {'title': dict(SQUID_TITLE, **details)}}}])
+
+    show = recommendations.ImdbPopular().fetch_popular_shows()[0]
+
+    row = imdb_recommendations_db.execute('SELECT rating, votes, genres, plot, image_src FROM shows').fetchone()
+    assert tuple(row) == expected + ('poster.jpg',)
+    assert (show.rating, show.votes, ','.join(show.genres), show.plot, show.image_src) == tuple(row)
+    assert not [record for record in imdb_warnings.records if record.name == 'medusa.imdb']
+
+
+def test_imdb_failed_poster_keeps_previous_image_and_retries(requests_mock, imdb_recommendations_db, monkeypatch, app_config, tmp_path):
+    """Don't replace a working poster with a path to a failed download."""
+    app_config('CACHE_DIR', str(tmp_path))
+    download = Mock(side_effect=[False, True])
+    monkeypatch.setattr(recommended.helpers, 'download_file', download)
+    chart = {'chartTitles': {'edges': [{'node': dict(SQUID_TITLE, primaryImage={'url': 'https://example.com/new.jpg'})}]}}
+    responses = [{'json': {'data': chart}}, {'json': {'data': {'title': SQUID_TITLE}}}]
+    requests_mock.post(GRAPHQL, responses * 2)
+    provider = recommendations.ImdbPopular()
+
+    assert provider.fetch_popular_shows()[0].image_src == 'poster.jpg'
+    assert imdb_recommendations_db.execute('SELECT image_src FROM shows').fetchone()[0] == 'poster.jpg'
+    assert provider.fetch_popular_shows()[0].image_src.endswith('/new.jpg')
+    assert download.call_count == 2
 
 
 def test_failed_chart_node_does_not_emit_a_second_empty_warning(requests_mock, imdb_warnings):

@@ -66,8 +66,8 @@ from medusa.helper.exceptions import (
 from medusa.helpers import make_dir
 from medusa.helpers.anidb import short_group_names
 from medusa.helpers.externals import check_existing_shows, get_externals, load_externals_from_db
-from medusa.helpers.utils import dict_to_array, safe_get, to_camel_case
-from medusa.imdb import Imdb
+from medusa.helpers.utils import dict_to_array, to_camel_case
+from medusa.imdb import Imdb, get_title_metadata
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import (
     EXTERNAL_MAPPINGS,
@@ -239,7 +239,7 @@ class Series(TV):
         """
         super(Series, self).__init__(
             indexer, indexerid,
-            {'episodes', 'next_aired', 'release_groups', 'imdb_info', 'last_file_check'})
+            {'episodes', 'next_aired', 'release_groups', 'last_file_check'})
 
         self.show_id = None
         self.name = ''
@@ -592,6 +592,8 @@ class Series(TV):
     @property
     def imdb_plot(self):
         """Return series plot."""
+        if self.indexer == INDEXER_IMDB and ImdbIdentifier(self.imdb_info.get('imdb_id')).series_id != self.series_id:
+            return ''
         return self.imdb_info.get('plot') or ''
 
     @property
@@ -1209,7 +1211,7 @@ class Series(TV):
         try:
             main_db_con = db.DBConnection()
             sql = ('SELECT '
-                   '  season, episode, showid, show_name, tv_shows.show_id, tv_shows.indexer '
+                   '  season, episode, tv_episodes.indexerid, showid, show_name, tv_shows.show_id, tv_shows.indexer '
                    'FROM '
                    '  tv_episodes '
                    'JOIN '
@@ -1230,15 +1232,34 @@ class Series(TV):
         except Exception as error:
             log.error('{id}: Could not load episodes from the DB. Error: {error_msg}',
                       {'id': self.series_id, 'error_msg': error})
+            if self.indexer == INDEXER_IMDB:
+                raise IndexerException('Could not verify the saved IMDb episode IDs') from error
             return scanned_eps
 
         cached_show = self.indexer_api[self.series_id]
+        unnumbered = set(getattr(cached_show, 'unnumbered_episode_ids', ())) if self.indexer == INDEXER_IMDB else set()
+        if unnumbered:
+            # Keep the database identities on this update's listing. A cached Episode
+            # can already contain a replacement ID if an earlier save failed.
+            cached_show.protected_episode_slots = {}
+        preserved = []
 
         cached_seasons = {}
         cur_show_name = ''
         cur_show_id = ''
 
         for cur_result in sql_results:
+
+            # Exclude matching IDs from both missing-season and missing-episode deletion.
+            if unnumbered and cur_result['indexerid'] in unnumbered:
+                slot = (int(cur_result['season']), int(cur_result['episode']))
+                cached_show.protected_episode_slots[slot] = cur_result['indexerid']
+                # Drop a stale replacement so the next file rescan reloads the saved episode.
+                cached = self.episodes.get(slot[0], {}).get(slot[1])
+                if cached is not None and cached.indexerid != cur_result['indexerid']:
+                    self.episodes[slot[0]].pop(slot[1], None)
+                preserved.append(ImdbIdentifier(cur_result['indexerid']).imdb_id)
+                continue
 
             cur_season = int(cur_result['season'])
             cur_episode = int(cur_result['episode'])
@@ -1303,6 +1324,10 @@ class Series(TV):
                 )
                 continue
 
+        if preserved:
+            log.warning('IMDb show {show} ({id}) returned incomplete episode numbering. Keeping saved episodes: {episodes}',
+                        {'show': self.name, 'id': ImdbIdentifier(self.series_id).imdb_id, 'episodes': ', '.join(sorted(preserved))})
+
         log.debug('{id}: Finished loading all episodes for {show} from the DB',
                   {'show': cur_show_name, 'id': cur_show_id})
 
@@ -1319,7 +1344,9 @@ class Series(TV):
         :rtype: dict(int -> dict(int -> bool))
         """
         try:
-            self.indexer_api = tvapi
+            # IMDb updates must import the same listing checked for missing episode numbers.
+            if tvapi is not None or self.indexer != INDEXER_IMDB:
+                self.indexer_api = tvapi
             indexed_show = self.indexer_api[self.series_id]
         except IndexerException as error:
             log.warning(
@@ -1342,6 +1369,7 @@ class Series(TV):
 
         scanned_eps = {}
 
+        protected = getattr(indexed_show, 'protected_episode_slots', {}) if self.indexer == INDEXER_IMDB else {}
         sql_l = []
         for season in indexed_show:
             # Only index episodes for seasons that are currently being updated.
@@ -1350,6 +1378,11 @@ class Series(TV):
 
             scanned_eps[season] = {}
             for episode in indexed_show[season]:
+                # A conflicting ID must not inherit a saved file or watched state.
+                # Leave it out of the imported set so an all-skipped season can retry.
+                saved_id = protected.get((season, episode))
+                if saved_id is not None and saved_id != indexed_show[season][episode].get('id'):
+                    continue
                 if episode == 0:
                     # Preserve existing records if the indexer actually lists them,
                     # without importing unsupported episode-zero metadata.
@@ -1640,28 +1673,33 @@ class Series(TV):
 
         indexed_show = indexer_api[self.series_id]
 
+        def show_value(field, saved, default=None):
+            """Keep missing IMDb values on refresh without discarding zero or empty values."""
+            if self.indexer != INDEXER_IMDB:
+                return getattr(indexed_show, field, default)
+            value = getattr(indexed_show, field, None)
+            return saved if value is None else value
+
         if getattr(indexed_show, 'firstaired', ''):
             self.start_year = int(str(indexed_show['firstaired']).split('-')[0])
 
         try:
             self.name = indexed_show['seriesname'].strip()
-        except AttributeError:
-            raise IndexerAttributeNotFound(
-                "Found {id}, but attribute 'seriesname' was empty.".format(id=self.series_id))
+        except (AttributeError, IndexerAttributeNotFound):
+            if self.indexer != INDEXER_IMDB or not self.name:
+                raise IndexerAttributeNotFound(
+                    "Found {id}, but attribute 'seriesname' was empty.".format(id=self.series_id))
 
-        self.classification = getattr(indexed_show, 'classification', 'Scripted')
-        self.genre = getattr(indexed_show, 'genre', '')
-        # IMDb may omit both the original broadcaster and the series runtime on refresh.
-        network = getattr(indexed_show, 'network', '')
-        runtime = getattr(indexed_show, 'runtime', 0)
-        inferred = getattr(indexed_show, 'network_inferred', False)
-        if self.indexer != INDEXER_IMDB or (network and (not self.network or not inferred)):
+        self.classification = show_value('classification', self.classification or 'Scripted', 'Scripted')
+        self.genre = show_value('genre', self.genre, '')
+        # An inferred IMDb station may fill a blank, never replace a saved network.
+        network = show_value('network', self.network, '')
+        if self.indexer != INDEXER_IMDB or not self.network or not getattr(indexed_show, 'network_inferred', False):
             self.network = network
-        elif inferred and network and network != self.network:
+        elif network and network != self.network:
             log.debug('IMDb network for {0} ({1}) kept saved network {2} over inferred {3}',
                       self.name, ImdbIdentifier(self.series_id).imdb_id, self.network, network)
-        if runtime or self.indexer != INDEXER_IMDB:
-            self.runtime = int(runtime or 0)
+        self.runtime = int(show_value('runtime', self.runtime, 0) or 0)
 
         # set the externals, using the result from the indexer.
         self.externals = {k: v for k, v in viewitems(getattr(indexed_show, 'externals', {})) if v}
@@ -1692,9 +1730,14 @@ class Series(TV):
                 {'id': self.series_id, 'show': self.name}
             )
 
-        self.status = self.normalize_status(getattr(indexed_show, 'status', None))
-
-        self.plot = getattr(indexed_show, 'overview', '') or self.imdb_plot
+        self.status = self.normalize_status(show_value('status', self.status))
+        if self.indexer == INDEXER_IMDB:
+            self.plot = show_value('overview', self.plot)
+            # An explicit clear also clears the fallback for this same IMDb title.
+            if getattr(indexed_show, 'overview', None) == '' and self.imdb_plot:
+                self.imdb_info = dict(self.imdb_info, plot='')
+        else:
+            self.plot = getattr(indexed_show, 'overview', '') or self.imdb_plot
 
         self._save_externals_to_db()
 
@@ -1752,45 +1795,34 @@ class Series(TV):
         self.imdb_info['country_codes'] = self.imdb_info.get('country_codes') or ''
 
         try:
-            imdb_info = imdb_api.get_title(self.imdb_id)
-            if imdb_info:
-                # IMDbPie builds genres from the same cached GraphQL title.
-                imdb_genres = imdb_api.get_title_genres(self.imdb_id)
+            metadata = get_title_metadata(imdb_api, self.imdb_id)
         except Exception as error:
             log.warning('{id}: IMDbPie error while loading show info for {imdb_id}: {error}',
                         {'id': self.series_id, 'imdb_id': self.imdb_id, 'error': error})
-            imdb_info = None
+            return
 
-        if not imdb_info:
+        if metadata is None:
             log.debug(u"{id}: IMDb didn't return any info for {imdb_id}, skipping update.",
                       {'id': self.series_id, 'imdb_id': self.imdb_id})
             return
 
-        year = safe_get(imdb_info, ('base', 'year'))
-        runtime = safe_get(imdb_info, ('base', 'runningTimeInMinutes'))
-        if self.imdb_info.get('imdb_id') == self.imdb_id:
-            # save_to_db removes the cached row without a year.
-            year = year or self.imdb_year or ''
-            runtime = runtime or self.imdb_runtime or ''
+        if 'genres' in metadata:
+            metadata['genres'] = '|'.join(metadata['genres'])
+        if 'rating' in metadata:
+            metadata['rating'] = text_type(metadata['rating'])
 
-        metadata = {
-            'imdb_id': self.imdb_id,
-            'title': safe_get(imdb_info, ('base', 'title')),
-            'year': year,
-            'akas': '',
-            'genres': '|'.join(safe_get(imdb_genres, ('genres',))),
-            'rating': text_type(safe_get(imdb_info, ('ratings', 'rating'))),
-            'votes': safe_get(imdb_info, ('ratings', 'ratingCount')),
-            'runtimes': runtime,
-            'certificates': '',
-            'plot': safe_get(imdb_info, ('plot', 'outline', 'text')),
-            'last_update': datetime.date.today().toordinal(),
-        }
-        if self.imdb_info.get('imdb_id') == self.imdb_id:
-            for field in imdb_api.failed_fields.get(self.imdb_id, ()):
-                if field in self.imdb_info:
-                    metadata.pop(field, None)
-        self.imdb_info.update(metadata)
+        # A legacy blank overview must not hide a plot recovered by the separate metadata lookup.
+        if (self.indexer == INDEXER_IMDB and not self.plot and 'plot' in metadata
+                and self.imdb_id == ImdbIdentifier(self.series_id).imdb_id):
+            self.plot = metadata['plot']
+
+        saved = self.imdb_info if self.imdb_info.get('imdb_id') == self.imdb_id else {}
+        for field in ('title', 'year', 'akas', 'genres', 'rating', 'runtimes', 'certificates', 'plot'):
+            metadata.setdefault(field, saved.get(field, ''))
+        metadata.setdefault('votes', saved.get('votes', 0))
+
+        # Assign a fresh dictionary so a metadata-only change marks the show for saving.
+        self.imdb_info = dict(self.imdb_info, **metadata, imdb_id=self.imdb_id, last_update=datetime.date.today().toordinal())
 
         # Let's try to fix the show name (with year) if we have the year from the imdb info.
         if self.imdb_year and not self.start_year:

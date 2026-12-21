@@ -374,7 +374,7 @@ def title_base(title):
         '@type': 'imdb.api.title.title',
         'id': path,
         'image': image(title.get('primaryImage'), path),
-        'runningTimeInMinutes': runtime // 60 if runtime else None,
+        'runningTimeInMinutes': runtime // 60 if runtime is not None else None,
         'title': dig(title, 'titleText', 'text'),
         'titleType': type_id,
         'year': dig(title, 'releaseYear', 'year'),
@@ -611,6 +611,8 @@ class Fetcher(object):
         if not node or not node.get(missing):
             # Unknown ids come back as an object with every field null.
             raise LookupError('Resource {0} not found'.format(imdb_id))
+        if root == 'title' and not re.fullmatch(r'tt[0-9]+', node.get('id') or ''):
+            raise ImdbAPIError('Missing IMDb title identity')
         return node
 
     def title_core(self, imdb_id):
@@ -662,7 +664,10 @@ class Fetcher(object):
             # Missing or truncated listings must not masquerade as successful empties.
             if not isinstance(dig(conn, 'edges'), list):
                 raise ImdbAPIError('Missing IMDb {0} listing'.format(field))
-            items.extend(nodes(conn))
+            page_items = nodes(conn)
+            if field in ('episodes', 'companyCredits') and len(page_items) != len(conn['edges']):
+                raise ImdbAPIError('Incomplete IMDb {0} listing'.format(field))
+            items.extend(page_items)
             after = dig(conn, 'pageInfo', 'endCursor')
             done = limit is not None and len(items) >= limit
             if done or not dig(conn, 'pageInfo', 'hasNextPage') or not after:
@@ -780,7 +785,7 @@ class Fetcher(object):
             'ratings',
             canRate=bool(dig(title, 'canRate', 'isRatable')),
             otherRanks=[top_rank] if top_rank else [],
-            ratingCount=summary.get('voteCount') or 0,
+            ratingCount=summary.get('voteCount'),
             topRank=top_rank['rank'] if top_rank else None,
             bottomRank=None,
         )
@@ -1039,9 +1044,11 @@ class Fetcher(object):
 
     def title_genres(self, imdb_id):
         title = self.title_core(imdb_id)
-        return title_summary(
-            title, 'genres', genres=texts(dig(title, 'genres', 'genres'))
-        )
+        genres = dig(title, 'genres', 'genres')
+        if genres:
+            # A list of null entries is not an explicit empty list.
+            genres = texts(genres) or None
+        return title_summary(title, 'genres', genres=genres)
 
     def title_ratings(self, imdb_id):
         return self._ratings(self.title_core(imdb_id))
@@ -1693,6 +1700,8 @@ class Fetcher(object):
         # A confirmed empty listing is valid for Medusa's updater.
         seasons = {}
         for item in items:
+            if not re.fullmatch(r'tt[0-9]+', item.get('id') or ''):
+                raise ImdbAPIError('Missing IMDb episode identity')
             base = title_base(item)
             episode = compact(
                 {

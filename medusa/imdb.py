@@ -9,13 +9,34 @@ import re
 from collections import defaultdict
 
 from imdbpie import ImdbAPIError, imdbpie
-from imdbpie.graphql import Fetcher
+from imdbpie.graphql import Fetcher, dig
 
 from medusa import app
 from medusa.logger.adapters.style import BraceAdapter
 
 log = BraceAdapter(logging.getLogger(__name__))
 log.logger.addHandler(logging.NullHandler())
+
+
+def get_title_metadata(client, imdb_id):
+    """Return only fields IMDb supplied successfully, including zero and explicit empties."""
+    title = client.get_title(imdb_id)
+    if not title:
+        return None
+
+    # IMDbPie builds both resources from the same cached GraphQL response.
+    fields = {
+        'title': dig(title, 'base', 'title'),
+        # A zero year means unknown and would trigger removal of the stored IMDb row.
+        'year': dig(title, 'base', 'year') or None,
+        'runtimes': dig(title, 'base', 'runningTimeInMinutes'),
+        'rating': dig(title, 'ratings', 'rating'),
+        'votes': dig(title, 'ratings', 'ratingCount'),
+        'plot': dig(title, 'plot', 'outline', 'text'),
+        'genres': dig(client.get_title_genres(imdb_id), 'genres'),
+    }
+    failed = client.failed_fields.get(imdb_id, ())
+    return {key: value for key, value in fields.items() if value is not None and key not in failed}
 
 
 class Imdb(imdbpie.Imdb):
@@ -30,7 +51,7 @@ class Imdb(imdbpie.Imdb):
     # Map failures to the stored values that must survive a partial refresh.
     _TITLE_FIELDS = {
         'titleText': ('title',), 'releaseYear': ('year',), 'runtime': ('runtimes',),
-        'genres': ('genres',), 'plot': ('plot',), 'plots': ('plot',),
+        'genres': ('genres',), 'releaseYear.year': ('year',),
         'ratingsSummary': ('rating', 'votes'), 'ratingsSummary.aggregateRating': ('rating',),
         'ratingsSummary.voteCount': ('votes',), 'countriesOfOrigin': ('origins',),
     }
@@ -42,6 +63,7 @@ class Imdb(imdbpie.Imdb):
         # Log only names from the local query. Skip array indices and connection wrappers.
         names = set(re.findall(r'\w+', query)) - {'title', 'node', 'edges', 'conn', 'chartTitles'}
         groups = defaultdict(set)
+        discard = []
         incomplete = False
         for error in errors if isinstance(errors, list) else [{}]:
             path = error.get('path') if isinstance(error, dict) else None
@@ -50,21 +72,37 @@ class Imdb(imdbpie.Imdb):
             field = '.'.join(key for key in path if isinstance(key, str) and key in names)
             groups[target].add(field or 'unknown field')
             if operation == 'TitleCore':
-                key = field if field.startswith('ratingsSummary.') else field.split('.')[0]
-                self.failed_fields[identifier].update(self._TITLE_FIELDS.get(key, ()))
-                if key in ('countriesOfOrigin', 'releaseYear'):
-                    # Neither a failed origin nor a failed premiere year can identify the network.
-                    data['title'][key] = None
+                key = field if field.startswith(('ratingsSummary.', 'releaseYear.')) else field.split('.')[0]
+                # Even an unscoped error should keep this recommendation out of the long-lived cache.
+                self.failed_fields[identifier].update(self._TITLE_FIELDS.get(key, ('partial',)))
+                # A missing primary country must never promote a secondary country.
+                if key == 'countriesOfOrigin':
+                    discard.append(['title', key])
+                elif path[:1] == ['title'] and len(path) > 1:
+                    discard.append(path)
             elif operation == 'Chart':
                 self.failed_fields[identifier].add('image_src' if field.startswith('primaryImage') else 'chart')
             elif operation == 'TitleCompanyCredits' and (not path or 'conn' in path):
                 incomplete = True
             elif operation == 'TitleEpisodes' and (not path or 'episodes' in path):
                 # The update queue deletes episodes absent from a successful listing.
-                optional = {'titleText', 'ratingsSummary', 'plot', 'releaseDate', 'primaryImage', 'runtime'}
-                if not any(key in optional for key in path if isinstance(key, str)):
+                node_path = path[path.index('node') + 1:] if 'node' in path else []
+                if not node_path or node_path[0] == 'id' or node_path == ['series'] or node_path[:2] == ['series', 'episodeNumber']:
                     incomplete = True
+                else:
+                    discard.append(path)
 
+        # Resolve labels first. Discard only the failed leaf so the start year,
+        # alternate plot source and other successful siblings remain usable.
+        for path in discard:
+            parent = data
+            try:
+                for key in path[:-1]:
+                    parent = parent[key]
+                parent[path[-1]] = None
+            except (KeyError, IndexError, TypeError):
+                # GraphQL may already have nulled or omitted a parent object.
+                continue
         for target, fields in groups.items():
             detail = ', '.join(sorted(fields))
             if incomplete and operation == 'TitleCompanyCredits':

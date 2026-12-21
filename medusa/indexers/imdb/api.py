@@ -172,11 +172,9 @@ class Imdb(BaseIndexer):
                 if title_type in ('feature', 'video game', 'TV short', 'TV movie', None):
                     continue
 
-                return_dict['status'] = 'Ended'
-
                 for key, config in self.series_map:
                     value = self.get_nested_value(item, config)
-                    if not value:
+                    if value is None:
                         continue
                     if key == 'id' and value:
                         value = ImdbIdentifier(value.rstrip('/')).series_id
@@ -185,16 +183,15 @@ class Imdb(BaseIndexer):
                         value = text_type(value)
                     if key == 'poster':
                         return_dict['poster_thumb'] = value.split('V1')[0] + 'V1_SY{0}_AL_.jpg'.format('640').split('/')[-1]
-                    if key == 'nextepisode' and value:
-                        return_dict['status'] = 'Continuing'
-
                     return_dict[key] = value
 
                 # Add static value for airs time.
                 return_dict['airs_time'] = '0:00AM'
 
-                if return_dict.get('firstaired'):
-                    return_dict['status'] = 'Ended' if return_dict.get('lastaired') else 'Continuing'
+                if return_dict.get('lastaired'):
+                    return_dict['status'] = 'Ended'
+                elif return_dict.get('nextepisode'):
+                    return_dict['status'] = 'Continuing'
 
             except Exception as error:
                 log.warning('Exception trying to parse attribute: {0}, with exception: {1!r}', item, error)
@@ -417,6 +414,14 @@ class Imdb(BaseIndexer):
         imdb_id = ImdbIdentifier(imdb_id).imdb_id
 
         seasons = self._episode_seasons(imdb_id)
+        # IMDb can omit numbering without reporting an error. Keep the IDs even
+        # when a missing season cannot be matched to a season-only request.
+        unnumbered = {
+            ImdbIdentifier(ep.get('id')).series_id
+            for season in seasons for ep in season['episodes']
+            if ep.get('season') is None or ep.get('episode') is None
+        }
+        self._set_show_data(series_id, 'unnumbered_episode_ids', sorted(unnumbered - {None}))
         if not seasons:
             return set()
 

@@ -6,7 +6,7 @@ import logging
 import re
 
 from medusa.cache import recommended_series_cache
-from medusa.imdb import Imdb
+from medusa.imdb import Imdb, get_title_metadata
 from medusa.indexers.api import indexerApi
 from medusa.indexers.config import EXTERNAL_IMDB, INDEXER_TMDB
 from medusa.indexers.imdb.api import ImdbIdentifier
@@ -48,12 +48,12 @@ class ImdbPopular(BasePopular):
         imdb_id = series['imdb_tt']
         client = Imdb(session=self.session, recommendations=True)
         try:
-            details = client.get_title(imdb_id)
-            genres = client.get_title_genres(imdb_id)
+            details = get_title_metadata(client, imdb_id)
         except Exception as error:
             log.warning('Could not get IMDb recommendation details for {0} ({1}). {2}', series['name'], imdb_id, error)
             return
-        ratings = details.get('ratings') or {}
+        if details is None:
+            return
         series_id = ImdbIdentifier(imdb_id).series_id
         externals = {'imdb_id': series_id}
 
@@ -69,19 +69,26 @@ class ImdbPopular(BasePopular):
             series_id,
             series.get('name'),
             **{
-                'rating': ratings.get('rating') or 0,
-                'votes': ratings.get('ratingCount') or 0,
+                'rating': details.get('rating', 0),
+                'votes': details.get('votes', 0),
                 'image_href': series.get('imdb_url'),
                 'ids': externals,
                 'subcat': 'popular',
-                'genres': [genre.lower() for genre in genres.get('genres') or []],
-                'plot': ((details.get('plot') or {}).get('outline') or {}).get('text')
+                'genres': [genre.lower() for genre in details.get('genres', [])],
+                'plot': details.get('plot')
             }
         )
 
         rec_show.failed_fields = client.failed_fields[imdb_id] | self.imdb_api.failed_fields[imdb_id]
-        if series.get('image_url'):
-            rec_show.cache_image(series.get('image_url'))
+        # Missing optional values also keep the saved data, without treating them as errors.
+        rec_show.preserve_fields = {'rating', 'votes', 'genres', 'plot'} - details.keys()
+        if series.get('image_url') and 'image_src' not in rec_show.failed_fields:
+            if rec_show.cache_image(series['image_url']) is False:
+                rec_show.image_src = None
+                rec_show.failed_fields.add('image_src')
+                log.warning('Could not download IMDb recommendation poster for {0} ({1})', series['name'], imdb_id)
+        if rec_show.image_src is None:
+            rec_show.preserve_fields.add('image_src')
 
         return rec_show
 

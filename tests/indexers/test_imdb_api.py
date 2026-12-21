@@ -292,6 +292,57 @@ def test_imdb_network_requires_reliable_premiere_year(requests_mock, imdb_warnin
     assert 'IMDb network for' not in imdb_warnings.text
 
 
+@pytest.mark.parametrize('year, text, status', [
+    (None, None, None),
+    ({'year': 2008}, '', None),
+    ({'year': 2008, 'endYear': None}, 'Updated description', None),
+    ({'year': 2008, 'endYear': 2013}, 'Updated description', 'Ended'),
+])
+def test_partial_imdb_series_keeps_unknown_status_and_maps_overview(requests_mock, year, text, status):
+    """A start year alone cannot establish the current status of the show."""
+    requests_mock.post(GRAPHQL, [
+        title_response(releaseYear=year, countriesOfOrigin=None, plot={'plotText': {'plainText': text}}),
+        title_response(conn=connection()),
+    ])
+    show = Imdb(session=Session())._get_show_by_id(903747)['series']
+    assert show.get('status') == status
+    assert show.get('overview') == text
+
+
+def test_imdb_failed_indexer_fields_do_not_create_an_update(requests_mock, imdb_warnings):
+    """Successful siblings survive without inferring an ongoing show from a failed end year."""
+    partial = title_response(countriesOfOrigin=None, plot={'plotText': {'plainText': 'Unreliable'}})
+    partial['json']['errors'] = [
+        {'path': ['title', 'titleText']}, {'path': ['title', 'releaseYear', 'endYear']}, {'path': ['title', 'plot', 'plotText']},
+    ]
+    requests_mock.post(GRAPHQL, [partial, title_response(conn=connection())])
+    show = Imdb(session=Session())._get_show_by_id(903747)['series']
+    assert 'status' not in show and 'overview' not in show and 'seriesname' not in show
+    assert show['runtime'] == 48
+    assert show['firstaired'] == 2008
+    assert len(imdb_warnings.records) == 1
+    assert 'plot.plotText, releaseYear.endYear, titleText' in imdb_warnings.text
+
+
+@pytest.mark.parametrize('path, expected', [
+    (['plots', 'edges', 0, 'node', 'author'], 'Outline'),
+    (['plot', 'plotText', 'plainText'], 'Outline'),
+    (['plots', 'edges', 0, 'node', 'plotText', 'plainText'], 'Primary'),
+])
+def test_partial_plot_only_discards_the_failed_source(requests_mock, imdb_warnings, path, expected):
+    """Preserve the usable outline when one of the two plot sources fails."""
+    partial = title_response(plot={'plotText': {'plainText': 'Primary'}},
+                             plots=connection({'plotType': 'OUTLINE', 'plotText': {'plainText': 'Outline'}}))
+    partial['json']['errors'] = [{'path': ['title'] + path}, {'path': ['title', 'releaseYear', 'endYear']}]
+    requests_mock.post(GRAPHQL, [partial, title_response(conn=connection())])
+    client = Imdb(session=Session())
+    show = client._get_show_by_id(903747, include_network=False)['series']
+    assert show['overview'] == expected
+    assert show['firstaired'] == 2008
+    assert 'status' not in show
+    assert len(imdb_warnings.records) == 1
+
+
 def test_graphql_episodes_and_first_episode_network(requests_mock):
     """Use the pilot's explicit credit and import only precise dates and available ratings."""
     pilot = {
@@ -390,6 +441,20 @@ def test_original_network_needs_one_premiere_credit(requests_mock, credits, expe
     """Ignore undated and ambiguous credits instead of picking a network by order."""
     requests_mock.post(GRAPHQL, [title_response(), title_response(conn=connection(*credits))])
     assert Imdb(session=Session())._original_network(SERIES['id']).get('network') == expected
+
+
+@pytest.mark.parametrize('reported_error', [False, True])
+def test_missing_imdb_title_identity_blocks_metadata(requests_mock, reported_error):
+    """Never accept a title whose ID is absent or reported as unreliable."""
+    response = title_response()
+    if reported_error:
+        response['json']['errors'] = [{'path': ['title', 'id']}]
+    else:
+        response['json']['data']['title']['id'] = None
+    requests_mock.post(GRAPHQL, [response])
+    with pytest.raises(IndexerUnavailable):
+        Imdb(session=Session())._get_show_by_id(903747, include_network=False)
+    assert requests_mock.call_count == 1
 
 
 def test_null_principal_does_not_block_title_metadata(requests_mock, imdb_warnings):
@@ -505,6 +570,15 @@ def test_partial_empty_episode_listing_is_not_a_success(requests_mock, imdb_warn
         Imdb(session=Session())._episode_seasons(SERIES['id'])
     assert 'tt0903747' in imdb_warnings.text
     assert 'episodes' in imdb_warnings.text
+
+
+@pytest.mark.parametrize('node', [None, {'id': None}, {'id': 'bad'}])
+def test_episode_without_an_identity_is_not_a_complete_listing(requests_mock, node):
+    """Without an IMDb ID the updater cannot prove what happened to a saved episode."""
+    listing = {'edges': [{'node': node}]}
+    requests_mock.post(GRAPHQL, [title_response(), title_response(episodes={'conn': listing})])
+    with pytest.raises(IndexerUnavailable):
+        Imdb(session=Session())._episode_seasons(SERIES['id'])
 
 
 def test_incomplete_numbering_aborts_import_and_same_client_retries(requests_mock, imdb_warnings):

@@ -20,7 +20,8 @@ def imdb_database(monkeypatch):
     connection = sqlite3.connect(':memory:')
     connection.execute(
         'CREATE TABLE imdb_info (imdb_info_id INTEGER PRIMARY KEY, indexer NUMERIC, indexer_id INTEGER, '
-        'imdb_id TEXT, title TEXT, year NUMERIC)'
+        'imdb_id TEXT, title TEXT, year NUMERIC, genres TEXT, rating TEXT, votes INTEGER, runtimes NUMERIC, '
+        'plot TEXT, countries TEXT, country_codes TEXT, akas TEXT, certificates TEXT, last_update INTEGER)'
     )
     connection.execute(
         'CREATE TABLE tv_shows (indexer, indexer_id, show_name, location, network, genre, classification, '
@@ -53,6 +54,35 @@ def show(monkeypatch):
 def saved_info(database, indexer=1, series_id=100):
     """Read the persisted metadata for a single show."""
     return database.select('SELECT * FROM imdb_info WHERE indexer = ? AND indexer_id = ?', [indexer, series_id])
+
+
+def test_imdb_partial_refresh_saves_only_supplied_values(imdb_database, show, requests_mock, imdb_warnings):
+    """Exercise two metadata-only saves, including an explicit clear."""
+    show.start_year = 2020
+    show.imdb_info.update(rating='8.1', votes=100, runtimes=48, genres='Drama', plot='Old plot', akas='Old::US', certificates='TV-PG')
+    show.save_to_db()
+    title = {'id': show.imdb_id, 'titleType': {'id': 'tvSeries', 'canHaveEpisodes': True}}
+    partial = dict(title, titleText=None, releaseYear=None, ratingsSummary={'aggregateRating': 8.4}, genres=None, plot=None)
+    empty = dict(title, releaseYear={'year': 0}, ratingsSummary={'voteCount': 0, 'aggregateRating': None}, genres={'genres': []},
+                 plot={'id': 'po1234567', 'plotText': {'plainText': ''}})
+    response = requests_mock.post('https://api.graphql.imdb.com/', [
+        {'json': {'data': {'title': partial}}}, {'json': {'data': {'title': empty}}},
+    ])
+
+    show.load_imdb_info()
+    show.save_to_db()
+    saved = saved_info(imdb_database)[0]
+    assert (saved['rating'], saved['votes']) == ('8.4', 100)
+    assert (saved['title'], saved['year'], saved['runtimes']) == ('Example Show', 2020, 48)
+    assert (saved['genres'], saved['plot'], saved['akas'], saved['certificates']) == ('Drama', 'Old plot', 'Old::US', 'TV-PG')
+
+    show.load_imdb_info()
+    show.save_to_db()
+    saved = saved_info(imdb_database)[0]
+    assert (saved['rating'], saved['votes'], saved['genres'], saved['plot']) == ('8.4', 0, '', '')
+    assert saved['year'] == 2020 and saved['runtimes'] == 48
+    assert response.call_count == 2
+    assert not [record for record in imdb_warnings.records if record.name == 'medusa.imdb']
 
 
 def test_recreate_metadata_after_row_id_is_reused(imdb_database, show):
