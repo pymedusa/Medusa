@@ -143,7 +143,7 @@ class TorznabProvider(TorrentProvider):
                     if search_params['t'] != 'tvsearch':
                         search_params['q'] = search_string
 
-                response = self.session.get(urljoin(self.url, 'api'), params=search_params)
+                response = self.session.get(self._api_url(), params=search_params)
                 if not response or not response.text:
                     log.debug('No data returned from provider')
                     continue
@@ -230,6 +230,13 @@ class TorznabProvider(TorrentProvider):
                     log.exception('Failed parsing provider.')
 
         return items
+
+    def _api_url(self):
+        """Return the api endpoint for the configured base url."""
+        url = self.url
+        if not url.endswith('/') and url.rsplit('/', 1)[-1] != 'api':
+            url += '/'
+        return urljoin(url, 'api')
 
     def _check_auth(self):
         """
@@ -333,7 +340,7 @@ class TorznabProvider(TorrentProvider):
 
         url_params = {'t': 'caps', 'apikey': self.api_key}
 
-        response = self.session.get(urljoin(self.url, 'api'), params=url_params)
+        response = self.session.get(self._api_url(), params=url_params)
         if not response or not response.text:
             message = 'Error getting caps xml for: {0}'.format(self.name)
             log.warning(message)
