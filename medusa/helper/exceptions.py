@@ -104,6 +104,24 @@ class EpisodePostProcessingFailedException(ApplicationException):
     """
 
 
+class EpisodePostProcessingNotAnUpgradeException(EpisodePostProcessingFailedException):
+    """
+    The file was not post-processed because the existing episode file is at least as good.
+
+    This is a failure to process the file, but it is not a failed download. The episode that is
+    already in the library must not be marked as failed and searched for again.
+    """
+
+
+class EpisodePostProcessingUnidentifiedException(EpisodePostProcessingFailedException):
+    """
+    The file could not be matched to an episode, e.g. a creditless opening/ending or other extra.
+
+    This is a failure to process the file, but it is not a failed download. Failed download handling
+    would parse the release or folder name and could mark a whole season as failed.
+    """
+
+
 class EpisodePostProcessingAbortException(ApplicationException):
     """
     The episode post-processing aborted.

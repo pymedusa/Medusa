@@ -21,7 +21,9 @@ from medusa.helper.common import is_sync_file
 from medusa.helper.exceptions import (
     EpisodePostProcessingAbortException,
     EpisodePostProcessingFailedException,
+    EpisodePostProcessingNotAnUpgradeException,
     EpisodePostProcessingPostponedException,
+    EpisodePostProcessingUnidentifiedException,
     FailedPostProcessingFailedException,
     ex
 )
@@ -174,7 +176,7 @@ class PostProcessQueueItem(generic_queue.QueueItem):
         # A user might want to use advanced post-processing, but opt-out of failed download handling.
         if (
             self.process_single_resource
-            and (process_results.failed or not process_results.succeeded)
+            and (process_results.failed or (not process_results.succeeded and process_results.failed_download))
             and not process_results.postpone_processing
         ):
             process_results.process_failed(self.path)
@@ -309,6 +311,9 @@ class ProcessResult(object):
         self.aborted = False
         # Processing succeeded. Trigger failed downlaod handling and update history client status.
         self.succeeded = True
+        # Something went wrong that looks like a failed download. Files that were only skipped (e.g. when the
+        # episode is not an upgrade, or the file is no episode at all) leave this unset.
+        self.failed_download = False
         # No processing was attempted and no explicit failure was reported.
         self.skipped = False
         # Processing postponed. Stop postprocessing and don't update history client status.
@@ -506,6 +511,7 @@ class ProcessResult(object):
                     level=logging.WARNING, **{'path': resource_path})
                 self.missed_files.append('{0}: Not a valid video or RAR file'.format(resource_path))
                 self.succeeded = False
+                self.failed_download = True
                 self.result = False
                 continue
 
@@ -1078,6 +1084,7 @@ class ProcessResult(object):
                 self.missed_files.append(message.format(file_path=name))
                 self.log_and_output(message, level=logging.WARNING, file_path=name)
             self.succeeded = self.result = False
+            self.failed_download = True
             self.postpone_any = True
             return False
         return True
@@ -1126,6 +1133,7 @@ class ProcessResult(object):
                 self.log_and_output('Skipping already processed file: {video}', level=logging.DEBUG, **{'video': video})
                 continue
 
+            not_a_failed_download = False
             try:
                 processor = post_processor.PostProcessor(file_path, self.resource_name,
                                                          self.process_method, is_priority)
@@ -1141,6 +1149,9 @@ class ProcessResult(object):
             except EpisodePostProcessingFailedException as error:
                 processor = None
                 self.result = False
+                not_a_failed_download = isinstance(
+                    error, (EpisodePostProcessingNotAnUpgradeException, EpisodePostProcessingUnidentifiedException)
+                )
                 process_fail_message = ex(error)
             except EpisodePostProcessingAbortException as error:
                 processor = None
@@ -1170,8 +1181,14 @@ class ProcessResult(object):
                                     level=logging.WARNING, **{'file_path': file_path, 'process_fail_message': process_fail_message})
                 self.missed_files.append('{0}: Processing failed: {1}'.format(file_path, process_fail_message))
                 self.succeeded = False
+                self.failed_download = self.failed_download or not not_a_failed_download
 
-                if not self.process_single_resource:
+                if not_a_failed_download:
+                    # The episode in the library is at least as good, or the file isn't an episode at all.
+                    # This is not a failed download, so don't mark episodes as failed and search again.
+                    log.debug('Not handling {video} as a failed download: {reason}',
+                              {'video': video, 'reason': process_fail_message})
+                elif not self.process_single_resource:
                     # If this PostprocessQueueItem wasn't started through the download handler
                     # or apiv2 we want to fail the media item right here.
                     self.process_failed(path, resource_name=video)

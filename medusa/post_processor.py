@@ -58,6 +58,8 @@ from medusa.helper.exceptions import (
     EpisodeNotFoundException,
     EpisodePostProcessingAbortException,
     EpisodePostProcessingFailedException,
+    EpisodePostProcessingNotAnUpgradeException,
+    EpisodePostProcessingUnidentifiedException,
     ShowDirectoryNotFoundException,
 )
 from medusa.helpers import is_subtitle, verify_freespace
@@ -1043,7 +1045,7 @@ class PostProcessor(object):
             raise EpisodePostProcessingFailedException(u"This show isn't in your list, you need to add it "
                                                        u'before post-processing an episode')
         elif season is None or not episodes:
-            raise EpisodePostProcessingFailedException(u'Not enough information to determine what episode this is')
+            raise EpisodePostProcessingUnidentifiedException(u'Not enough information to determine what episode this is')
 
         # retrieve/create the corresponding Episode objects
         ep_obj = self._get_ep_obj(series_obj, season, episodes)
@@ -1104,7 +1106,7 @@ class PostProcessor(object):
                     should_process, should_process_reason = self._should_process(old_ep_quality, new_ep_quality,
                                                                                  allowed_qualities, preferred_qualities)
                     if not should_process:
-                        raise EpisodePostProcessingFailedException(
+                        raise EpisodePostProcessingNotAnUpgradeException(
                             u'File exists. Marking it unsafe to replace. Reason: {0}'.format(should_process_reason))
                     else:
                         self.log(u'File exists. Marking it safe to replace. Reason: {0}'.format(should_process_reason))
