@@ -652,7 +652,68 @@ class PostProcessor(object):
                          u'to have only 1 season, setting season number to 1...', logger.DEBUG)
                 season = 1
 
+        snatched = self._episodes_from_snatch_history(series_obj, season, episodes)
+        if snatched:
+            season, episodes = snatched
+
         return series_obj, season, episodes, quality, version
+
+    def _episodes_from_snatch_history(self, series_obj, season, episodes):
+        """
+        Prefer the episode a release was snatched for over the episode its name parses to.
+
+        Release names without a season (e.g. anime "Show - 12") are parsed by absolute number,
+        so a season 4 episode can end up as season 1 and overwrite an existing file. The search
+        already resolved the release to an episode and logged it in the history when it was
+        snatched, so use that, as long as the episode is still waiting for this download.
+
+        :return: A (season, episodes) tuple when the snatch history disagrees with the parsed name,
+                 None otherwise.
+        """
+        if not series_obj:
+            return None
+
+        def normalize(name):
+            name = re.sub(r'\.(mkv|mp4|avi|m4v|ts|nzb)$', '', name or '', flags=re.I)
+            return re.sub(r'[\W_]+', '', name.lower())
+
+        names = {normalize(name) for name in self.item_resources.values() if name}
+        names.discard('')
+        if not names:
+            return None
+
+        snatched_statuses = [SNATCHED, SNATCHED_PROPER, SNATCHED_BEST]
+        main_db_con = db.DBConnection()
+        history_results = main_db_con.select(
+            'SELECT h.date, h.season, h.episode, h.resource '
+            'FROM history h '
+            'JOIN tv_episodes e '
+            'ON e.indexer = h.indexer_id AND e.showid = h.showid '
+            'AND e.season = h.season AND e.episode = h.episode '
+            'WHERE h.indexer_id = ? '
+            'AND h.showid = ? '
+            'AND h.action IN (?, ?, ?) '
+            'AND e.status IN (?, ?, ?) '
+            'ORDER BY h.date DESC',
+            [series_obj.indexer, series_obj.series_id] + snatched_statuses + snatched_statuses
+        )
+
+        matches = [result for result in history_results if normalize(result['resource']) in names]
+        if not matches:
+            return None
+
+        # A multi-episode release is logged once per episode, with the same date.
+        latest = [result for result in matches if result['date'] == matches[0]['date']]
+        history_season = int(latest[0]['season'])
+        history_episodes = sorted({int(result['episode']) for result in latest if int(result['season']) == history_season})
+
+        if season == history_season and sorted(episodes or []) == history_episodes:
+            return None
+
+        self.log(u'The release name was parsed as season {0} episode(s) {1}, but it was snatched for '
+                 u'season {2} episode(s) {3}. Using the snatched episode(s).'.format(
+                     season, episodes, history_season, history_episodes), logger.INFO)
+        return history_season, history_episodes
 
     def _analyze_name(self, name):
         """
