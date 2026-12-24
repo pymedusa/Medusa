@@ -49,7 +49,7 @@ from six import binary_type, iteritems, string_types, text_type
 
 from subliminal import ProviderPool, compute_score, provider_manager, refine, save_subtitles, scan_video
 from subliminal.score import episode_scores
-from subliminal.subtitle import get_subtitle_path
+from subliminal.subtitle import FORMAT_TO_EXTENSION, get_subtitle_path
 
 
 logger = logging.getLogger(__name__)
@@ -553,7 +553,9 @@ def compute_subtitle_path(subtitle, video_path, subtitles_dir):
     :return: the computed subtitles path
     :rtype: str
     """
-    subtitle_path = get_subtitle_path(video_path, subtitle.language if app.SUBTITLES_MULTI else None)
+    # subliminal saves the subtitle with the extension of its format (.ass, .ssa, .vtt, ...), not always .srt.
+    extension = FORMAT_TO_EXTENSION.get(subtitle.subtitle_format, '.srt')
+    subtitle_path = get_subtitle_path(video_path, subtitle.language if app.SUBTITLES_MULTI else None, extension)
     return os.path.join(subtitles_dir, os.path.split(subtitle_path)[1]) if subtitles_dir else subtitle_path
 
 
