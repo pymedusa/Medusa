@@ -4,6 +4,7 @@ from __future__ import unicode_literals
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
 
 from babelfish.language import Language
 import medusa.subtitles as sut
@@ -333,6 +334,57 @@ def test_compute_subtitle_path__single_with_valid_language_and_subs_folder(monke
 
     # Then
     assert os.path.normpath('/folder/subtitles/video.srt') == os.path.normpath(actual)
+
+
+@pytest.mark.parametrize('subtitle_format, extension', [
+    ('srt', '.srt'),
+    ('ass', '.ass'),
+    ('ssa', '.ssa'),
+    ('vtt', '.vtt'),
+    ('mpl2', '.mpl'),
+    ('microdvd', '.sub'),
+    (None, '.srt'),
+])
+def test_compute_subtitle_path__uses_the_extension_of_the_subtitle_format(monkeypatch, subtitle_format, extension):
+    # Given
+    monkeypatch.setattr(app, 'SUBTITLES_MULTI', True)
+    subtitle = Subtitle(language=Language('eng'), subtitle_format=subtitle_format)
+    video_path = '/folder/subfolder/video.mkv'
+
+    # When
+    actual = sut.compute_subtitle_path(subtitle, video_path, None)
+
+    # Then
+    assert '/folder/subfolder/video.en' + extension == actual
+
+
+@pytest.mark.parametrize('multi', [True, False])
+@pytest.mark.parametrize('subtitle_format', ['srt', 'ass', 'ssa', 'vtt', 'mpl2', 'microdvd', None])
+def test_compute_subtitle_path__is_where_subliminal_saves_the_subtitle(monkeypatch, multi, subtitle_format):
+    # Given
+    monkeypatch.setattr(app, 'SUBTITLES_MULTI', multi)
+    subtitle = Subtitle(language=Language('eng'), subtitle_format=subtitle_format)
+    video = SimpleNamespace(name='/folder/subfolder/video.mkv')
+
+    # When
+    actual = sut.compute_subtitle_path(subtitle, video.name, None)
+
+    # Then
+    assert subtitle.get_path(video, single=not multi) == actual
+
+
+def test_compute_subtitle_path__ass_subtitle_in_subs_folder(monkeypatch):
+    # Given
+    monkeypatch.setattr(app, 'SUBTITLES_MULTI', True)
+    subtitle = Subtitle(language=Language('eng'), subtitle_format='ass')
+    video_path = '/folder/subfolder/video.mkv'
+    subtitles_dir = '/folder/subtitles'
+
+    # When
+    actual = sut.compute_subtitle_path(subtitle, video_path, subtitles_dir)
+
+    # Then
+    assert os.path.normpath('/folder/subtitles/video.en.ass') == os.path.normpath(actual)
 
 
 def test_merge_subtitles__with_multi_enabled(monkeypatch):
