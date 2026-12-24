@@ -3,37 +3,43 @@ daily:
     RSS: ['']
   results:
     - seeders: 1
-      pubdate: 2017-11-16 00:00:00
-      title: '[Erai-raws] Mahou Shoujo Tokushusen Asuka - 06 [1080p][Multiple Subtitle].mkv'
+      pubdate: 2026-12-24 11:50:00
+      title: '[Orphan] Santa Company - Christmas no Himitsu (1080p) [28ACD756].mkv'
       leechers: 0
-      link: https://www.shanaproject.com/download/188184/
-      size:  878916403
+      link: https://www.shanaproject.com/download/358818/
+      size: 2426656522
     - seeders: 1
-      pubdate: 2017-11-16 00:00:00
-      title: '[HorribleSubs] Mahou Shoujo Tokushusen Asuka - 06 [1080p].mkv'
+      pubdate: 2026-12-23 23:38:00
+      title: '[SubsPlease] Tensei Shitara Ken Deshita S2 (01-12) (1080p) [Batch]'
       leechers: 0
-      link: https://www.shanaproject.com/download/188183/
-      size: 879199518
+      link: https://www.shanaproject.com/download/358817/
+      size: 11596411699
     - seeders: 1
-      pubdate: 2017-11-16 00:00:00
-      title: '[HorribleSubs] Mahou Shoujo Tokushusen Asuka - 06 [720p].mkv'
+      pubdate: 2026-12-23 23:38:00
+      title: '[SubsPlease] Tensei Shitara Ken Deshita S2 (01-12) (720p) [Batch]'
       leechers: 0
-      link: https://www.shanaproject.com/download/188182/
-      size: 392828026
+      link: https://www.shanaproject.com/download/358816/
+      size: 6227702579
 
 backlog:
   search_strings:
     Episode: ['Yu-Gi-Oh! VRAINS']
   results:
     - seeders: 1
-      pubdate: 2017-11-16 00:00:00
-      title: '[HorribleSubs] Yu-Gi-Oh! VRAINS - 89 [1080p].mkv'
+      pubdate: 2019-09-25 11:01:00
+      title: '[HorribleSubs] Yu-Gi-Oh! VRAINS - 120 [1080p].mkv'
       leechers: 0
-      link: https://www.shanaproject.com/download/188069/
-      size: 1428076625
+      link: https://www.shanaproject.com/download/197097/
+      size: 1460288880
     - seeders: 1
-      pubdate: 2017-11-15 00:00:00
-      title: '[HorribleSubs] Yu-Gi-Oh! VRAINS - 89 [720p].mkv'
+      pubdate: 2019-09-25 10:58:00
+      title: '[HorribleSubs] Yu-Gi-Oh! VRAINS - 120 [720p].mkv'
       leechers: 0
-      link: https://www.shanaproject.com/download/188068/
-      size: 566807756
+      link: https://www.shanaproject.com/download/197096/
+      size: 741290803
+    - seeders: 1
+      pubdate: 2019-09-25 10:57:00
+      title: '[HorribleSubs] Yu-Gi-Oh! VRAINS - 120 [480p].mkv'
+      leechers: 0
+      link: https://www.shanaproject.com/download/197095/
+      size: 376963072

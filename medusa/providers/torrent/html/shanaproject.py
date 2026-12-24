@@ -102,18 +102,23 @@ class ShanaProjectProvider(TorrentProvider):
 
         with BS4Parser(data, 'html5lib') as html:
 
-            torrent_rows = html('div', class_='release_block')
-            if len(torrent_rows) < 2:
+            # The first block is the header row (class release_head).
+            torrent_rows = [
+                row for row in html('div', class_='release_block')
+                if 'release_head' not in row.get('class', [])
+            ]
+            if not torrent_rows:
                 return items
 
-            for row in torrent_rows[1:]:
+            for row in torrent_rows:
 
                 try:
                     first_cell = row.find('div', class_='release_row_first')
-                    cells = row('div', class_='release_row')
 
-                    title = cells[1].find('div', class_='release_text_contents').get_text().strip()
-                    download_url = first_cell('a')[-1].get('href')
+                    # The "release_title" cell only holds the series name and
+                    # tags. The original release name is in the details section.
+                    title = row.find('div', class_='release_original_text').get_text().strip()
+                    download_url = first_cell.find('a', class_='release_download').get('href')
 
                     if not all([title, download_url]):
                         continue
@@ -124,15 +129,16 @@ class ShanaProjectProvider(TorrentProvider):
                     seeders = 1
                     leechers = 0
 
-                    torrent_size = first_cell.find('div', class_='release_size').get_text()
+                    torrent_size = first_cell.find('div', class_='release_size').get_text().strip()
                     match_size = ShanaProjectProvider.size_regex.match(torrent_size)
                     try:
-                        size = convert_size(match_size.group(1) + ' ' + match_size.group(2)) or -1
+                        # Sizes are listed as e.g. "329.7 MiB" or "7.67GB". convert_size only knows KB, MB, ...
+                        units = match_size.group(2).strip().replace('i', '')
+                        size = convert_size('{0} {1}'.format(match_size.group(1), units)) or -1
                     except AttributeError:
                         size = -1
 
-                    pubdate_raw = cells[0].find('div', class_='release_last').get_text()
-                    pubdate = self.parse_pubdate(pubdate_raw)
+                    pubdate = self.parse_pubdate(self._get_released(row))
 
                     item = {
                         'title': title,
@@ -151,6 +157,33 @@ class ShanaProjectProvider(TorrentProvider):
                     log.exception('Failed parsing provider.')
 
         return items
+
+    @staticmethod
+    def _get_released(row):
+        """
+        Get the release date from the details section of a result row.
+
+        The site uses Django's date format, e.g. "Dec. 23, 2026, 8:50 p.m.",
+        "Sept. 5, 2026, noon" or "Jan. 2, 2026, 8 a.m.". Convert it to
+        something dateutil understands.
+
+        :param row: The release_block element.
+        :returns: A date string or None.
+        """
+        for term in row('dt'):
+            if term.get_text().strip().lower() == 'released':
+                definition = term.find_next('dd')
+                break
+        else:
+            return None
+
+        released = definition.get_text().strip()
+        released = re.sub(r'\b([ap])\.m\.', lambda m: m.group(1).upper() + 'M', released)
+        released = re.sub(r'\bnoon\b', '12:00 PM', released)
+        released = re.sub(r'\bmidnight\b', '12:00 AM', released)
+        released = re.sub(r'^(Sept)\b\.?', 'Sep', released)
+        released = re.sub(r'^([A-Za-z]+)\.', r'\1', released)
+        return released
 
     def _get_episode_search_strings(self, episode, add_string=''):
         """Get episode search strings."""
