@@ -187,7 +187,7 @@ class MedusaSafeSession(MedusaSession):
                       url=url, err_msg=error)
             return resp or error.response
         except requests.exceptions.RequestException as error:
-            log.debug(u'Error requesting url {url} Error: {err_msg}', url=url, err_msg=error)
+            self._log_request_error(url, error)
             return resp or error.response
         except Exception as error:
             if ((isinstance(error, collections_abc.Iterable) and u'ECONNRESET' in error)
@@ -201,6 +201,14 @@ class MedusaSafeSession(MedusaSession):
             return None
 
         return resp
+
+    def _log_request_error(self, url, error):
+        """Log a failed request. Providers retry and fail often, so by default this is only a debug message.
+
+        :param url: The url that was requested.
+        :param error: The requests exception.
+        """
+        log.debug(u'Error requesting url {url} Error: {err_msg}', url=url, err_msg=error)
 
 
 class ProviderSession(MedusaSafeSession):
@@ -219,6 +227,19 @@ class IndexerSession(MedusaSafeSession):
         """Init super and hook in the proxy if configured for indexers."""
         # Initialize request.session
         super(IndexerSession, self).__init__(**kwargs)
+
+    def _log_request_error(self, url, error):
+        """Warn when an indexer could not be reached.
+
+        The callers only see an empty response and report e.g. 'Missing response', without the reason.
+        An HTTP error status is reported by the callers and stays a debug message.
+        """
+        if error.response is None:
+            log.warning(u'Could not connect to {url}. {error_type}: {err_msg}',
+                        url=url, error_type=type(error).__name__, err_msg=error)
+            return
+
+        super(IndexerSession, self)._log_request_error(url, error)
 
 
 class ClientSession(MedusaSession):
