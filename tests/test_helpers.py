@@ -152,3 +152,18 @@ def test_canonical_name(p):
 
     # Then
     assert expected == actual
+
+
+@pytest.mark.parametrize('value,expected', [
+    ('example title\xa0?', 'example.title'),
+    ('example\xa0title', 'example.title'),
+    ("L'exemple de titre", 'Lexemple.de.titre'),
+])
+def test_sanitize_scene_name(value, expected):
+    # Given
+
+    # When
+    actual = sut.sanitize_scene_name(value)
+
+    # Then
+    assert expected == actual

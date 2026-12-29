@@ -226,6 +226,11 @@ def test_replace_extension(p):
     (' . file\u2122name. .', 'filename'),
     (' . file\tname. .', 'filename'),
     (' . file\x00as\x08df\x1fname. .', 'fileasdfname'),
+    ('Example Show : Subtitle', 'Example Show Subtitle'),
+    ('Example Show ? (2016)', 'Example Show (2016)'),
+    ('example title\xa0?', 'example title'),
+    ('\xa0example\xa0\xa0title\xa0', 'example title'),
+    ('Example\xa0:\xa0Subtitle', 'Example Subtitle'),
 ])
 def test_sanitize_filename(value, expected):
     # Given
