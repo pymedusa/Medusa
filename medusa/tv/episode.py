@@ -1497,21 +1497,25 @@ class Episode(TV):
 
         return good_name
 
-    def __replace_map(self, show_name=None):
+    def __replace_map(self, show_name=None, search=False):
         """Generate a replacement map for this episode.
 
         Maps all possible custom naming patterns to the correct value for this episode.
 
+        :param search: Keep the scene style for apostrophes (Bob's -> Bobs), as releases are named.
+        :type search: bool
         :return: A dict with patterns as the keys and their replacement values as the values.
         :rtype: dict (str -> str)
         """
         ep_name = self.__ep_name()
 
         def dot(name):
+            if not search:
+                name = re.sub(r"['\u2019]", ' ', name)
             return helpers.sanitize_scene_name(name)
 
         def us(name):
-            return re.sub('[ -]', '_', name)
+            return re.sub('[ -]', '_', sanitize_filename(name))
 
         def release_name(name):
             if name:
@@ -1642,7 +1646,7 @@ class Episode(TV):
 
         return result_name
 
-    def _format_pattern(self, pattern=None, multi=None, anime_type=None, show_name=None):
+    def _format_pattern(self, pattern=None, multi=None, anime_type=None, show_name=None, search=False):
         """Manipulate an episode naming pattern and then fills the template in.
 
         :param pattern:
@@ -1666,7 +1670,7 @@ class Episode(TV):
         else:
             anime_type = 3
 
-        replace_map = self.__replace_map(show_name=show_name)
+        replace_map = self.__replace_map(show_name=show_name, search=search)
 
         result_name = pattern
 
@@ -1694,6 +1698,15 @@ class Episode(TV):
 
         if not replace_map['%RT']:
             result_name = re.sub('([ _.-]*)%RT([ _.-]*)', r'\2', result_name)
+
+        for token in ('%E.N', '%E_N', '%EN'):
+            if not sanitize_filename(replace_map[token]):
+                result_name = re.sub(
+                    r'([ _.-]*)' + re.escape(token) + r'([ _.-]*)',
+                    lambda match: match.group(2) if match.group(1) and match.group(2) else '',
+                    result_name,
+                    flags=re.I,
+                )
 
         # split off ep name part only
         name_groups = re.split(r'[\\/]', result_name)
@@ -1920,7 +1933,7 @@ class Episode(TV):
         # split off the dirs only, if they exist
         name_groups = re.split(r'[\\/]', pattern)
 
-        return sanitize_filename(self._format_pattern(name_groups[-1], multi, anime_type, show_name=title))
+        return sanitize_filename(self._format_pattern(name_groups[-1], multi, anime_type, show_name=title, search=True))
 
     def rename(self):
         """Rename an episode file and all related files to the location and filename as specified in naming settings."""

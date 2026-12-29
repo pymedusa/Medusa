@@ -766,6 +766,7 @@ def sanitize_scene_name(name, anime=False):
         name = name.replace(x, '')
 
     # tidy up stuff that doesn't belong in scene names
+    name = name.replace(u'\u00a0', ' ')
     name = name.replace('- ', '.').replace(' ', '.').replace('&', 'and').replace('/', '.').replace(': ', ' ')
     name = re.sub(r'\.\.*', '.', name)
 

@@ -309,8 +309,10 @@ def sanitize_filename(filename):
         ))
         remove = r'[' + remove + r']'
 
+        filename = filename.replace('\u00a0', ' ')
         filename = re.sub(r'[\\/\*]', '-', filename)
         filename = re.sub(remove, '', filename)
+        filename = re.sub(r' {2,}', ' ', filename)
         # Filenames cannot end in a space or dot on Windows systems
         filename = filename.strip(' .')
 
