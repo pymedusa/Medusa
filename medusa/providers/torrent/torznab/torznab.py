@@ -80,8 +80,9 @@ class TorznabProvider(TorrentProvider):
         :param search_strings: A dict with mode (key) and the search value (value)
         :param age: Not used
         :param ep_obj: Not used
-        :param force_query: Torznab will by default search using the tvdb/tmdb/imdb id for a show. As a backup it
-        can also search using a query string, like the showtitle with the season/episode number. The force_query
+        :param force_query: Torznab will by default search using the tvdb/tmdb/imdb id for a show. When the provider
+        accepts a query with season/episode parameters, it uses the show name instead. As a backup it can also
+        search using a query string, like the showtitle with the season/episode number. The force_query
         parameter can be passed to force a search using the query string.
         :param manual_search: If the search is started through a manual search, we're utilizing the force_query param.
         :returns: A list of search results (structure)
@@ -102,57 +103,84 @@ class TorznabProvider(TorrentProvider):
         for mode in search_strings:
             log.debug('Search mode: {0}', mode)
 
+            match_indexer = {}
+            query_tvsearch = False
             if mode != 'RSS':
-
                 match_indexer = self._match_indexer()
                 if match_indexer and not force_query:
                     search_params['t'] = 'tvsearch'
                     search_params.update(match_indexer)
-
-                    if ep_obj.series.air_by_date or ep_obj.series.sports:
-                        date_str = str(ep_obj.airdate)
-                        search_params['season'] = date_str.partition('-')[0]
-                        search_params['ep'] = date_str.partition('-')[2].replace('-', '/')
-                    else:
-                        search_params['season'] = ep_obj.scene_season
-                        search_params['ep'] = ep_obj.scene_episode
+                    self._set_tvsearch_episode_params(search_params, ep_obj)
+                elif (
+                    not force_query
+                    and ep_obj is not None
+                    and self._supports_query_tvsearch(mode)
+                    and not any(
+                        proper_string in search_string
+                        for search_string in search_strings[mode]
+                        for proper_string in self.proper_strings
+                    )
+                ):
+                    search_params['t'] = 'tvsearch'
+                    self._set_tvsearch_episode_params(search_params, ep_obj)
+                    query_tvsearch = True
                 else:
                     search_params['t'] = 'search'
+                    for parameter in itervalues(INDEXERS_PARAM):
+                        search_params.pop(parameter, None)
+                    search_params.pop('season', None)
+                    search_params.pop('ep', None)
 
             if mode == 'Season':
-                search_params.pop('ep', '')
+                search_params.pop('ep', None)
 
-            for search_string in search_strings[mode]:
+            queries = (
+                self._get_query_tvsearch_queries(ep_obj, mode)
+                if query_tvsearch else search_strings[mode]
+            )
+
+            for query in queries:
 
                 if mode != 'RSS':
-                    # If its a PROPER search, need to change param to 'search'
-                    # so it searches using 'q' param
-                    if any(proper_string in search_string
-                           for proper_string in self.proper_strings):
-                        search_params['t'] = 'search'
+                    if query_tvsearch:
+                        search_params['q'] = query
+                        log.debug(
+                            'Search show using search string: {search_string}',
+                            {'search_string': query}
+                        )
+                    else:
+                        # If its a PROPER search, need to change param to 'search'
+                        # so it searches using 'q' param
+                        if any(proper_string in query
+                               for proper_string in self.proper_strings):
+                            search_params['t'] = 'search'
 
-                    log.debug(
-                        'Search show using {search}', {
-                            'search': 'search string: {search_string}'.format(
-                                search_string=search_string if search_params['t'] != 'tvsearch' else
-                                'indexer_id: {indexer_id}'.format(indexer_id=match_indexer)
-                            )
-                        }
-                    )
+                        log.debug(
+                            'Search show using {search}', {
+                                'search': 'search string: {search_string}'.format(
+                                    search_string=query if search_params['t'] != 'tvsearch' else
+                                    'indexer_id: {indexer_id}'.format(indexer_id=match_indexer)
+                                )
+                            }
+                        )
 
-                    if search_params['t'] != 'tvsearch':
-                        search_params['q'] = search_string
+                        if search_params['t'] != 'tvsearch':
+                            search_params['q'] = query
 
                 response = self.session.get(urljoin(self.url, 'api'), params=search_params)
                 if not response or not response.text:
                     log.debug('No data returned from provider')
                     continue
 
-                results += self.parse(response.text, mode)
+                request_results = self.parse(response.text, mode)
+                results += request_results
 
+                if query_tvsearch:
+                    if request_results:
+                        break
                 # Since we aren't using the search string,
                 # break out of the search string loop
-                if any(param in search_params for param in itervalues(INDEXERS_PARAM)):
+                elif any(param in search_params for param in itervalues(INDEXERS_PARAM)):
                     break
 
         # Reprocess but now use force_query = True if there are no results and we already tried a `tvsearch`
@@ -270,6 +298,38 @@ class TorznabProvider(TorrentProvider):
             return 'prowlarr.png'
 
         return 'jackett.png'
+
+    def _supports_query_tvsearch(self, mode):
+        """Whether the provider accepts a show name with season/episode params."""
+        supported_params = self.cap_tv_search
+        if 'q' not in supported_params or 'season' not in supported_params:
+            return False
+        return 'ep' in supported_params or mode == 'Season'
+
+    @staticmethod
+    def _set_tvsearch_episode_params(search_params, ep_obj):
+        """Add the season and episode search arguments for the episode."""
+        if ep_obj.series.air_by_date or ep_obj.series.sports:
+            date_str = str(ep_obj.airdate)
+            search_params['season'] = date_str.partition('-')[0]
+            search_params['ep'] = date_str.partition('-')[2].replace('-', '/')
+        else:
+            search_params['season'] = ep_obj.scene_season
+            search_params['ep'] = ep_obj.scene_episode
+
+    @staticmethod
+    def _get_query_tvsearch_queries(ep_obj, mode):
+        """Return the show names to try as ``q`` for a query-based tvsearch."""
+        if mode == 'Season':
+            names = ep_obj.series.get_all_possible_names(season=ep_obj.scene_season)
+        else:
+            names = ep_obj.series.get_all_possible_names()
+            if ep_obj.scene_season is not None:
+                names = names.union(
+                    ep_obj.series.get_all_possible_names(season=ep_obj.scene_season)
+                )
+        primary = ep_obj.series.name
+        return [primary] + sorted(names - {primary})
 
     def _match_indexer(self):
         """Use the indexers id and externals, and return the most optimal indexer with value.
