@@ -79,10 +79,17 @@ def StopLogging(listener):
 
 
 class Connection(threading.Thread):
+    # A command that fails for a passing reason (no response, a corrupt packet, a socket
+    # error) is sent again, at most RETRIES times in all, waiting RETRY_BACKOFF seconds
+    # before the second try and twice as long before each next one.
+    RETRIES = 3
+    RETRY_BACKOFF = 5
+
     def __init__(self, clientname='adba', server='api.anidb.info', port=9000, myport=9876, user=None, password=None, session=None, keepAlive=False, commandDelay=4.1):
         super(Connection, self).__init__()
 
         self.link = AniDBLink(server, port, myport, delay=commandDelay)
+        self._link_args = (server, port, myport, commandDelay)
         self.link.session = session
         self.clientname = clientname
         self.clientver = version
@@ -126,8 +133,12 @@ class Connection(threading.Thread):
                 self.handle(response.req, response.req.callback)
 
     def handle(self, command, callback):
+        # The lock is released however this ends: a command that raises (not authed,
+        # banned, a dead socket) must not leave every later command waiting forever.
+        with self.lock:
+            return self._handle_locked(command, callback)
 
-        self.lock.acquire()
+    def _handle_locked(self, command, callback):
 
         # the lines changing the timing of requests is being disabled due to impracticality of implementation
         # once full session manager i.e. (one that works beyond a single run of the program)
@@ -155,33 +166,64 @@ class Connection(threading.Thread):
 
         logger.debug("handling({counter}-{delay}) command {command}".format(counter=self.counter, delay=self.link.delay, command=command.command))
 
+        attempt = 1
+        while True:
+            try:
+                return self._send(command, callback_wrapper)
+            except (AniDBCommandTimeoutError, AniDBPacketCorruptedError, OSError) as error:
+                if attempt >= self.RETRIES or self.link.banned:
+                    raise
+                wait = self.RETRY_BACKOFF * 2 ** (attempt - 1)
+                logger.warning("AniDB command %s failed (%r), trying again in %s seconds (%s of %s)",
+                               command.command, error, wait, attempt + 1, self.RETRIES)
+                attempt += 1
+                sleep(wait)
+                self._revive_link(command, error)
+
+    def _send(self, command, callback_wrapper):
+        """Send the command once and, in mode 1, wait for its response."""
+        if hasattr(command, 'resp'):
+            del command.resp
         # make live request
         command.authorize(self.mode, self.link.new_tag(), self.link.session, callback_wrapper)
         self.link.request(command)
 
         # handle mode 1 (wait for response)
         if self.mode == 1:
-            command.wait_response()
+            # The link releases the waiter on a response or after its own timeout; if the
+            # link thread has died, nothing would, so the wait is bounded here too.
+            command.wait_response(self.link.timeout + 5)
             try:
                 command.resp
-            except:
-                self.lock.release()
+            except AttributeError:
                 raise AniDBCommandTimeoutError("Command has timed out")
 
             self.handle_response(command.resp)
-            self.lock.release()
             return command.resp
-        else:
-            self.lock.release()
+
+    def _revive_link(self, command, error=None):
+        """Before sending again: a link whose thread stopped (it does on a socket error or a
+        packet it can't read), or whose socket failed, is replaced, and the session, gone
+        with it, is renewed."""
+        if self.link.is_alive() and not isinstance(error, OSError):
+            return
+        try:
+            self.link.stop()
+        except Exception:  # its socket may be gone already
+            pass
+        logger.warning("AniDB link thread stopped; opening a new connection")
+        server, port, myport, delay = self._link_args
+        self.link = AniDBLink(server, port, myport, delay=delay)
+        if command.command not in ('AUTH', 'PING', 'ENCRYPT'):
+            self._reAuthenticate()
 
     def authed(self, reAuthenticate=False):
-        self.lock.acquire()
-        authed = (self.link.session not in (None, ''))
-        if not authed and (reAuthenticate or self.keepAlive):
-            self._reAuthenticate()
+        with self.lock:
             authed = (self.link.session not in (None, ''))
-        self.lock.release()
-        return authed
+            if not authed and (reAuthenticate or self.keepAlive):
+                self._reAuthenticate()
+                authed = (self.link.session not in (None, ''))
+            return authed
 
     def _reAuthenticate(self):
         if self._username and self._password:
