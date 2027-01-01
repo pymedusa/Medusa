@@ -121,6 +121,13 @@ class AniDBLink(threading.Thread):
                 if not resp:
                     raise AniDBPacketCorruptedError("Either decrypting, decompressing or parsing the packet failed")
                 cmd = self._cmd_dequeue(resp)
+                if resp.restag and cmd is None:
+                    # a response to a command that already timed out (AniDB was slow):
+                    # nothing waits for it any more, so it is dropped, not a reason to panic
+                    logger.warning("Ignoring a late AniDB response (tag %s)", resp.restag)
+                    if resp.restag in self.tags:
+                        self.tags.remove(resp.restag)
+                    continue
                 resp = resp.resolve(cmd)
                 resp.parse()
                 if resp.rescode in ('200', '201'):
@@ -192,7 +199,7 @@ class AniDBLink(threading.Thread):
         if not resp.restag:
             return None
         else:
-            return self.cmd_queue.pop(resp.restag)
+            return self.cmd_queue.pop(resp.restag, None)
 
     def _delay(self):
         return self.delay < 2.1 and 2.1 or self.delay

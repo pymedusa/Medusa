@@ -53,8 +53,12 @@ class Command:
         elif self.mode == 2:
             self.callback(resp)
 
-    def wait_response(self):
-        self.waiter.acquire()
+    def wait_response(self, timeout=None):
+        """Wait for the response; with `timeout` (seconds), at most that long. True when
+        the waiter was released (a response, or the link gave up on the command)."""
+        if timeout is None:
+            return self.waiter.acquire()
+        return self.waiter.acquire(True, timeout)
 
     def flatten(self, command, parameters):
         tmp = []
