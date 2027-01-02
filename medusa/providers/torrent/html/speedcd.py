@@ -101,7 +101,16 @@ class SpeedCDProvider(TorrentProvider):
                     )
                     continue
 
-                html = response_json['Fs'][0][1][1][1]
+                try:
+                    html = response_json['Fs'][0][1][1][1]
+                except (IndexError, KeyError, TypeError):
+                    log.warning(
+                        'The response did not contain a list of results,'
+                        ' searching {provider}',
+                        provider=self.name
+                    )
+                    continue
+
                 results += self.parse(html, mode)
 
         return results
