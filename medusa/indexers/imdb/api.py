@@ -254,7 +254,7 @@ class Imdb(BaseIndexer):
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, RequestException) as error:
             raise IndexerUnavailable('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
@@ -274,7 +274,7 @@ class Imdb(BaseIndexer):
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, RequestException) as error:
             raise IndexerUnavailable('Could not get title releases for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
@@ -288,18 +288,20 @@ class Imdb(BaseIndexer):
             # If there was a release check if it was distributed.
             if companies.get('distribution'):
                 origins = self.imdb_api.get_title_versions(ImdbIdentifier(imdb_id).imdb_id)['origins'][0]
+                # Skip home video releases, which are listed with attributes like `DVD` or `Blu-ray`.
                 released_in_regions = [
                     dist for dist in companies['distribution']
-                    if dist.get('regions') and origins in dist['regions'] and dist['isOriginalAiring'] and dist['startYear']
+                    if origins in dist.get('regions', []) and dist.get('startYear')
+                    and {'TV', 'VOD', 'video'}.intersection(dist.get('attributes', []))
                 ]
 
                 if released_in_regions:
-                    # Used item.get('startYear') because a startYear is not always available.
-                    first_release = sorted(released_in_regions, key=lambda x: x.get('startYear'))
+                    # Prefer the TV network over a streaming service that started in the same year.
+                    first_release = sorted(released_in_regions, key=lambda x: (x['startYear'], 'TV' not in x['attributes']))
 
                     if first_release:
                         mapped_results['network'] = first_release[0]['company']['name']
-        except (AttributeError, LookupError, RequestException):
+        except (AttributeError, ImdbAPIError, LookupError, RequestException):
             log.info('No company data available for {0}, cant get a network', imdb_id)
 
         return OrderedDict({'series': mapped_results})
@@ -420,7 +422,7 @@ class Imdb(BaseIndexer):
         """
         try:
             results = self.imdb_api.get_title_episodes_detailed(imdb_id=ImdbIdentifier(imdb_id).imdb_id, season=season)
-        except (AttributeError, LookupError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, LookupError, RequestException) as error:
             raise IndexerShowIncomplete(
                 'Show episode search exception, '
                 'could not get any episodes. Exception: {e!r}'.format(
@@ -433,19 +435,22 @@ class Imdb(BaseIndexer):
 
         series_id = ImdbIdentifier(imdb_id).series_id
         for episode in results.get('episodes'):
+            episode_no = episode.get('episode')
+            if episode_no is None:
+                continue
+
             try:
-                if episode['releaseDate']['first']['date']:
+                # Unaired episodes can have no date, or only a year or month.
+                if episode.get('releaseDate'):
                     first_aired = self._parse_date_with_local(
-                        datetime.strptime(
-                            episode['releaseDate']['first']['date'], '%Y-%m-%d'
-                        ), '%Y-%m-%d', 'C', method='strftime'
+                        datetime.strptime(episode['releaseDate'], '%Y-%m-%d'), '%Y-%m-%d', 'C', method='strftime'
                     )
-                    self._set_item(series_id, season, episode['episodeNumber'], 'firstaired', first_aired)
+                    self._set_item(series_id, season, episode_no, 'firstaired', first_aired)
             except ValueError:
                 pass
 
-            self._set_item(series_id, season, episode['episodeNumber'], 'rating', episode['rating'])
-            self._set_item(series_id, season, episode['episodeNumber'], 'votes', episode['ratingCount'])
+            self._set_item(series_id, season, episode_no, 'rating', episode.get('rating'))
+            self._set_item(series_id, season, episode_no, 'votes', episode.get('ratingCount'))
 
     def _parse_images(self, imdb_id, language='en'):
         """Parse Show and Season posters.
@@ -465,7 +470,7 @@ class Imdb(BaseIndexer):
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, RequestException) as error:
             raise IndexerUnavailable('Could not get images for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
@@ -641,7 +646,7 @@ class Imdb(BaseIndexer):
             raise IndexerShowNotFound('Could not find show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))
-        except (AttributeError, RequestException) as error:
+        except (AttributeError, ImdbAPIError, RequestException) as error:
             raise IndexerUnavailable('Could not get actors for show {imdb_id} using indexer Imdb. Cause: {cause!r}'.format(
                 imdb_id=imdb_id, cause=error
             ))

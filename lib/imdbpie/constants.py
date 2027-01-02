@@ -6,3 +6,6 @@ BASE_URI = 'https://{0}'.format(HOST)
 SEARCH_BASE_URI = 'https://v2.sg.media-imdb.com'
 USER_AGENT = 'IMDb/8.3.1 (iPhone9,4; iOS 11.2.1)'
 APP_KEY = '76a6cc20-6073-4290-8a2c-951b4580ae4a'
+GRAPHQL_URI = 'https://api.graphql.imdb.com/'
+# The GraphQL edge answers 403 unless the request names a client.
+GRAPHQL_CLIENT_NAME = 'imdb-web-next-localized'
